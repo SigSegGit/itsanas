@@ -17,11 +17,12 @@
   <div class="bar-row">
     <a class="brand" href="/" id="to-settings" aria-label="Back to Settings"><img src="/icon.png" alt="" width="28" height="28"></a>
     <h1>Photos</h1>
-    <input id="find" type="search" placeholder="Search by name or folder" aria-label="Search by name or folder" spellcheck="false" autocapitalize="none">
+    <input id="find" type="search" placeholder="Search by name or folder" aria-label="Search by name or folder" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="none">
     <select id="jump" aria-label="Go to a month"></select>
     <button type="button" id="import">Import a folder</button>
     <select id="lang" aria-label="Language"><option value="en">English</option><option value="fr">Français</option><option value="zh">中文</option></select>
   </div>
+  <div id="hidden-found" class="controls" role="status" aria-live="polite" hidden></div>
   <nav class="views" id="views" aria-label="What to show">
     <button type="button" data-view="all" aria-pressed="true">All</button>
     <button type="button" data-view="favourites" aria-pressed="false">Favourites</button>

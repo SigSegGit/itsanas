@@ -309,6 +309,18 @@ impl Store {
         self.remove_here(path)
     }
 
+    /// [`Self::remove_file`] while it is still that `version`: an edit that came
+    /// since is not deleted for what was asked of the one before.
+    pub(crate) fn remove_file_at(&self, path: &str, version: &VersionVector) -> Result<bool> {
+        logical_path::validate(path)?;
+        let _guard = self.turn()?;
+        let now = self.index.get_file(path)?;
+        if now.is_none_or(|now| now.version != *version) {
+            return Ok(false);
+        }
+        self.remove_here(path)
+    }
+
     /// [`Self::remove_file`], in the turn of the caller.
     pub(super) fn remove_here(&self, path: &str) -> Result<bool> {
         if self.index.get_file(path)?.is_none() {

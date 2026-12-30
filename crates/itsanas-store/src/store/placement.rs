@@ -158,10 +158,12 @@ impl Store {
     /// holds. See [`Index::exposed_by`](crate::index::Index::exposed_by).
     pub fn exposed_by(&self, vault: &crate::Vault, device: &DeviceId, now: u64) -> Result<u64> {
         let files = crate::catalogue(self, vault)?.files;
+        let (_, private) = crate::private::here_and_elsewhere(self, vault)?;
         let elsewhere = files
             .into_iter()
             .filter(|known| known.presence == crate::Presence::Absent)
             .map(|known| known.path)
+            .chain(private)
             .collect();
         let absent = crate::chunks_for_all(self, vault, &elsewhere)?;
         self.index.exposed_by(device, now, &absent)

@@ -234,6 +234,11 @@
         <div class="controls"><button type="button" class="primary" id="st-news-ok">Got it</button></div>
       </section>
 
+      <section class="card" aria-labelledby="st-h-private">
+        <h2 id="st-h-private">Private folders</h2>
+        <p class="help">Folders that open with a password of their own, shown or hidden.</p>
+        <div class="controls"><a class="button" href="/private">Open the private folders</a></div>
+      </section>
       <section class="card" data-feature="photos" aria-labelledby="st-h-photos">
         <h2 id="st-h-photos">Photos</h2>
         <p class="help">See your photos and films by month, by album, and those that look alike.</p>
@@ -489,8 +494,9 @@
         <div class="controls">
           <button type="button" id="st-files-show">Show the files</button>
           <label for="st-files-filter">Find files by the words of their name, in any order</label>
-          <input id="st-files-filter" type="search" autocomplete="off">
+          <input id="st-files-filter" type="search" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
         </div>
+        <div id="st-files-hidden" class="controls" role="status" aria-live="polite" hidden></div>
         <ul id="st-files" class="devices"></ul>
         <div id="st-send" class="controls" hidden>
           <label for="st-send-name">Send the ticked files to a member: their account name</label>

@@ -18,6 +18,9 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
     private let standing = UILabel()
     /// The words searched, empty when none; what they found is `files`.
     private var asked = ""
+    /// The same as it was typed, and the hidden private folders it opened.
+    private var typed = ""
+    private var hidden: [[String: Any]] = [] { didSet { if !(hidden.isEmpty && oldValue.isEmpty) { layOutHeader() } } }
     /// The list asked for last: an answer that comes after it is an older one.
     private var listing = 0
 
@@ -75,6 +78,10 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
             search.obscuresBackgroundDuringPresentation = false
             search.searchBar.placeholder = NSLocalizedString("Search the whole account", comment: "")
             search.searchBar.autocapitalizationType = .none
+            // A password of a hidden folder may be typed here: no keyboard is
+            // to correct it, nor learn it.
+            search.searchBar.autocorrectionType = .no
+            search.searchBar.spellCheckingType = .no
             search.searchBar.searchTextField.accessibilityIdentifier = "files-search"
             search.searchBar.delegate = self
             search.searchBar.showsBookmarkButton = true
@@ -166,6 +173,17 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
             header.addSubview(label)
             below += height + 16
         }
+        for folder in hidden {
+            let line = NSLocalizedString("Open the private folder %@", comment: "")
+            let button = UIButton(type: .system, primaryAction: UIAction(
+                title: String(format: line, folder["title"] as? String ?? "")) { [weak self] _ in
+                    self?.openPrivate(folder["id"] as? String ?? "")
+                })
+            button.accessibilityIdentifier = "hidden-folder"
+            button.frame = CGRect(x: 16, y: below, width: width, height: 44)
+            header.addSubview(button)
+            below += 44
+        }
         header.frame = CGRect(x: 0, y: 0, width: tableView.bounds.width, height: below)
         tableView.tableHeaderView = below > 0 ? header : nil
     }
@@ -176,9 +194,32 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
         navigationController?.pushViewController(FilesViewController(folder: "", recent: true), animated: true)
     }
 
+    /// A hidden private folder whose password is what was typed: the way in
+    /// appears, with no need of Enter. Apart from the search, once nobody types.
+    private func lookHidden(_ typed: String) {
+        hidden = []
+        guard typed.count >= 6 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
+            guard self.typed == typed else { return }
+            DispatchQueue.global(qos: .userInitiated).async {
+                let found = (try? Core.privateLook(typed)) ?? []
+                DispatchQueue.main.async { if self.typed == typed { self.hidden = found } }
+            }
+        }
+    }
+
+    private func openPrivate(_ id: String) {
+        navigationController?.pushViewController(PageViewController(mode: "settings", folder: id), animated: true)
+    }
+
     /// As the person types: the last letters only, once they pause.
     func updateSearchResults(for search: UISearchController) {
-        let words = (search.searchBar.text ?? "").trimmingCharacters(in: .whitespaces)
+        let raw = search.searchBar.text ?? ""
+        if raw != typed {
+            typed = raw
+            lookHidden(raw)
+        }
+        let words = raw.trimmingCharacters(in: .whitespaces)
         guard words != asked else { return }
         let isFirst = asked.isEmpty
         asked = words
@@ -483,6 +524,13 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
             field.autocorrectionType = .no
         }
         alert.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel))
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Move to a private folder", comment: ""), style: .default) { _ in
+            var isChosen = false
+            self.work({
+                try Core.privateChoose(paths)
+                isChosen = true
+            }, then: { if isChosen { self.openPrivate("") } })
+        })
         alert.addAction(UIAlertAction(title: NSLocalizedString("Move", comment: ""), style: .default) { _ in
             let to = alert.textFields?.first?.text?.trimmingCharacters(in: .whitespaces) ?? ""
             self.work {

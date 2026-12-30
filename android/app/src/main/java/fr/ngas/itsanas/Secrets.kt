@@ -98,10 +98,22 @@ fun NewPassphrase(ask: Ask.NewPassphrase) {
 
 @Composable
 fun AskPassphrase(ask: Ask.Passphrase) {
-    var typed by remember { mutableStateOf("") }
-    SecretFrame(stringResource(R.string.ask_passphrase_title), { ask.answer.complete(null) }) {
-        Text(stringResource(R.string.ask_passphrase_help, ask.purpose))
-        PassphraseField(typed, { typed = it }, stringResource(R.string.passphrase_label), tag = "ask-pass")
+    // Of this question: asked again at once, it would hold what was typed before.
+    var typed by remember(ask) { mutableStateOf("") }
+    // The password of a private folder is not the passphrase: `FolderPassword::asked` in the core.
+    val folder = ask.purpose.split(':', limit = 3).takeIf { it.size == 3 && it[0] == "private" }
+    val title = folder?.let { stringResource(R.string.folder_password_title, it[2]) } ?: stringResource(R.string.ask_passphrase_title)
+    SecretFrame(title, { ask.answer.complete(null) }) {
+        Text(
+            when (folder?.get(1)) {
+                "new" -> stringResource(R.string.folder_password_new)
+                "again" -> stringResource(R.string.new_passphrase_again)
+                "open" -> stringResource(R.string.folder_password_open)
+                else -> stringResource(R.string.ask_passphrase_help, ask.purpose)
+            },
+        )
+        val label = if (folder == null) R.string.passphrase_label else R.string.folder_password_label
+        PassphraseField(typed, { typed = it }, stringResource(label), tag = "ask-pass")
         Button(
             onClick = { ask.answer.complete(typed) },
             enabled = typed.isNotEmpty(),

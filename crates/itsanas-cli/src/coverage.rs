@@ -217,11 +217,13 @@ pub(crate) fn spreading_report(candidates: usize, stored: u64, offered: Option<u
 /// unnoticed until one did not.
 pub(crate) fn chunks_not_here(node: &Node) -> Result<usize> {
     let listing = itsanas_store::catalogue(&node.store, &node.vault)?;
+    let (_, private) = itsanas_store::private::here_and_elsewhere(&node.store, &node.vault)?;
     let absent: std::collections::BTreeSet<String> = listing
         .files
         .into_iter()
         .filter(|file| file.presence == itsanas_store::Presence::Absent)
         .map(|file| file.path)
+        .chain(private)
         .collect();
 
     if absent.is_empty() {

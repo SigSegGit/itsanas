@@ -16,10 +16,11 @@ fn every_reason_a_username_is_refused_has_a_french_translation() {
     }
 }
 
-/// Settings and the photo gallery: the text of each, and its script.
-const PAGES: [(&str, &str); 2] = [
+/// Settings, the photo gallery and the private folders: the text of each, and its script.
+const PAGES: [(&str, &str); 3] = [
     (super::INDEX_HTML, super::APP_JS),
     (super::super::photos::HTML, super::super::photos::JS),
+    (super::super::private::HTML, super::super::private::JS),
 ];
 
 /// Every text a person reads in the page, as the English the translations

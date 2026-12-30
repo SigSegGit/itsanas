@@ -330,8 +330,7 @@ class DocumentsTest {
 
         compose.onAllNodesWithTag("file-row")[0].performSemanticsAction(SemanticsActions.OnLongClick)
         Flows.waitTag(compose, "files-more-chosen", "one file chosen offers no menu", 10)
-        Flows.click(compose, "files-more-chosen")
-        Flows.waitTag(compose, "files-choose-all", "there is no way to choose them all", 10)
+        Flows.menu(compose, "files-more-chosen", "files-choose-all", "there is no way to choose them all")
         Flows.click(compose, "files-choose-all")
         compose.waitUntil(10_000) { Flows.rowsChosen(compose) == 3 }
         Flows.click(compose, "files-delete-chosen")

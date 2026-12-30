@@ -1,7 +1,9 @@
 //! The Photos screen and the search: the account's photos, the content of one
 //! that is on the phone, and the small pictures kept of them.
 
-use itsanas_cli::phone::{bring_here, find, find_over, photos, read_part, thumbs};
+use itsanas_cli::phone::{
+    bring_here, find, find_over, photos, private_choose, private_look, read_part, thumbs,
+};
 use itsanas_cli::shell::Failure;
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JClass, JString};
@@ -50,6 +52,31 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_find(
         let asked = asked?;
         with_node(|node| find(node, &asked, again != 0))
     })
+}
+
+/// The hidden private folders a password typed in a search opens ([`private_look`]).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_ngas_itsanas_Native_privateLook(
+    mut env: JNIEnv,
+    _class: JClass,
+    typed: JString,
+) -> jstring {
+    let typed = text(&mut env, &typed, "the words");
+    answer(&mut env, move || {
+        let typed = typed?;
+        with_node(|node| private_look(node, &typed))
+    })
+}
+
+/// Files for the page of the private folders to move in ([`private_choose`]).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_ngas_itsanas_Native_privateChoose(
+    mut env: JNIEnv,
+    _class: JClass,
+    paths: JString,
+) -> jstring {
+    let paths = text(&mut env, &paths, "the files");
+    answer(&mut env, move || private_choose(&paths?))
 }
 
 /// The search is over ([`find_over`]).

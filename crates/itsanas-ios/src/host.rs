@@ -15,7 +15,9 @@ use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use crate::keychain;
-use itsanas_cli::shell::{CliError, Host, Result, Secret, SecretPrompt, ServiceControl};
+use itsanas_cli::shell::{
+    CliError, FolderPassword, Host, Result, Secret, SecretPrompt, ServiceControl,
+};
 use zeroize::Zeroizing;
 
 /// One question, or one piece of news, for the app.
@@ -183,6 +185,11 @@ impl SecretPrompt for PhonePrompt {
 
     fn passphrase(&mut self, purpose: &str) -> Result<Secret> {
         self.ask("askPassphrase", &[purpose])
+    }
+
+    /// The screen has its own words for each.
+    fn folder_password(&mut self, title: &str, which: FolderPassword) -> Result<Secret> {
+        self.passphrase(&which.asked(title))
     }
 
     fn show_words(&mut self, phrase: &str) -> Result<()> {

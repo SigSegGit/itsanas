@@ -348,4 +348,11 @@
     <string name="outside_not_there">Il ne peut pas aller là.</string>
     <string name="unsaved_title">%1$s n\'est pas encore dans votre compte</string>
     <string name="unsaved_text">%1$s Il est gardé sur ce téléphone et réessayé à l\'ouverture d\'ITSaNAS.</string>
+    <string name="private_open">Ouvrir le dossier privé %1$s</string>
+    <string name="private_title">Dossiers privés</string>
+    <string name="private_move">Déplacer dans un dossier privé</string>
+    <string name="folder_password_title">Mot de passe de %1$s</string>
+    <string name="folder_password_label">Mot de passe</string>
+    <string name="folder_password_new">Choisissez-le maintenant, 6 caractères ou plus. Personne ne pourra vous le redonner, et le contenu du dossier est perdu sans lui.</string>
+    <string name="folder_password_open">C’est celui choisi pour ce dossier, pas la phrase secrète de votre compte.</string>
 </resources>

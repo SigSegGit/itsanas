@@ -85,6 +85,8 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Devices of this account · `/api/devices` · `/api/withdraw` | ✅ | ✅ | ✅ | ✅ |
 | Files on this machine, searched by the words of their name (accents, case and order ignored) · `/api/files` | ✅ | ✅ | ✅ | ⬜ a phone has its Files screen, drawn by the app, with the same search on Android and on an iPhone |
 | Start at login · `/api/autostart` | ✅ | ✅ | ✅ | ⬜ a phone's system starts the app; it has no service to switch |
+| Private folders · `/api/private` (the page `/private`: folders of the account sealed under a password of their own, shown or hidden; files put in, looked at, moved, trashed and taken out; on a phone from the Files screen's lock and the menu of what is chosen) | ✅ | ✅ | ✅ | ✅ |
+| A hidden private folder opened by typing its password in the search of the files, with no key to press | ✅ | ✅ | ✅ | ✅ |
 | Trash · `/api/trash` | ✅ | ✅ | ✅ | ⬜ a phone has its trash on its Files screen, drawn by the app |
 | What a delete does, per machine or for the account · `/api/deletion` | ✅ | ✅ | ✅ | ✅ |
 | How long the traces of deletes are kept, for the account · `/api/traces` | ✅ | ✅ | ✅ | ✅ |
@@ -191,6 +193,7 @@ app, or it is not done there.
 | `itsanas sizes` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas rewind` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas activity` | ✅ | ✅ | ✅ | ✅ |
+| `itsanas private` | ✅ | ✅ | ✅ | ⬜ a phone has no terminal: its Files screen opens *Private folders* |
 | `itsanas photos` | ✅ | ✅ | ✅ | ⬜ the phone app has its own gallery, drawn by Android |
 | `itsanas import` | ✅ | ✅ | ✅ | ⬜ a phone sends its photos by itself |
 | `itsanas prove` | ✅ | ✅ | ✅ | ✅ |

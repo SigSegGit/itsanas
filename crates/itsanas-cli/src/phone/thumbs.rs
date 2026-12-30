@@ -98,6 +98,14 @@ fn put_within(node: &Node, key: &str, picture: &[u8], most: u64) -> Result<(), F
     Ok(())
 }
 
+/// Forget what a content looks like: it is in a private folder now.
+pub(crate) fn forget(node: &Node, content_hash: &[u8; 32]) {
+    let key = key(node, content_hash);
+    for dir in [THUMBS, PREVIEWS] {
+        let _ = fs::remove_file(node.home.join(dir).join(&key));
+    }
+}
+
 /// The thumbnail `key`, or `None` when it is to be made: never made, swept, or
 /// no longer readable, and then gone.
 ///

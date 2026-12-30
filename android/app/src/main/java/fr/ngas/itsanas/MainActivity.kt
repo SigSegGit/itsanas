@@ -162,7 +162,7 @@ private fun App(shared: (Int) -> List<Uri>) {
     suspend fun page(mode: String, section: String = ""): Screen = withContext(Dispatchers.IO) {
         val home = Vault.home(context).also { it.mkdirs() }
         val url = Native.pageStart(home.absolutePath, mode, Biometric.available(context))
-        Screen.Page(if (section.isEmpty()) url else "$url&section=$section", mode)
+        Screen.Page(PrivateFolders.page(url, section) ?: if (section.isEmpty()) url else "$url&section=$section", mode)
     }
 
     // Leaving the page: the screen changes first, so the engine's late

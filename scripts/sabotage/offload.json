@@ -48,8 +48,8 @@
     },
     "the small picture is kept for good": {
       "file": "crates/itsanas-cli/src/phone/thumbs.rs",
-      "live": "for dir in [THUMBS, PREVIEWS]",
-      "dead": "for dir in [THUMBS]"
+      "live": "for dir in [THUMBS, PREVIEWS] {\n        let picture",
+      "dead": "for dir in [THUMBS] {\n        let picture"
     },
     "a messaging application's photos are not offered": {
       "file": "crates/itsanas-cli/src/phone/offload.rs",

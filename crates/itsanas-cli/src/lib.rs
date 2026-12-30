@@ -93,6 +93,7 @@ mod joining;
 mod leaving;
 mod opening;
 mod ports;
+mod private;
 mod qr;
 mod refusals;
 mod registration;
@@ -464,69 +465,69 @@ fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> 
 
 /// A command `terminal` does not know.
 fn own_command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> {
-    let home = home.to_owned();
     match command {
-        Command::Init { username } => init(&home, &username),
+        Command::Init { username } => init(home, &username),
         Command::Login {
             username,
             phrase_file,
             from,
             device,
         } => login(
-            &home,
+            home,
             &username,
             phrase_file.as_deref(),
             from.as_deref(),
             device.as_deref(),
         ),
-        Command::Passphrase { recovery } => change_passphrase(&home, recovery),
-        Command::Status { brief } => status(&home, brief),
+        Command::Passphrase { recovery } => change_passphrase(home, recovery),
+        Command::Status { brief } => status(home, brief),
         command @ (Command::Setup { .. }
         | Command::Signout { .. }
         | Command::Signin
         | Command::Photos
         | Command::Settings { .. }
-        | Command::OpenLink { .. }) => setup_command(&home, instance, command),
+        | Command::OpenLink { .. }) => setup_command(home, instance, command),
         command @ (Command::Pause { .. }
         | Command::Resume
         | Command::SyncNow
         | Command::Interval { .. }
-        | Command::App { .. }) => steer(&home, &command),
+        | Command::App { .. }) => steer(home, &command),
         Command::Instances
         | Command::Migrate { .. }
         | Command::Update(_)
         | Command::Bench { .. }
         | Command::Portable { .. } => unreachable!("answered before a home is resolved"),
-        Command::CheckPassphrase => check_passphrase(&home),
-        Command::Ls { find } => list(&home, &find.join(" ")),
-        Command::Put { path, source } => put(&home, &path, &source),
-        Command::Get { path, destination } => get(&home, &path, destination.as_deref()),
-        Command::Rm { path, now } => remove(&home, &path, now),
-        Command::Free { path, keep } => free(&home, path.as_deref(), keep),
-        Command::Mv { from, to } => rename(&home, &from, &to),
-        Command::Versions { path, restore } => versions(&home, &path, restore),
-        Command::Trash { action } => trash_command(&home, action),
+        Command::CheckPassphrase => check_passphrase(home),
+        Command::Ls { find } => list(home, &find.join(" ")),
+        Command::Put { path, source } => put(home, &path, &source),
+        Command::Get { path, destination } => get(home, &path, destination.as_deref()),
+        Command::Rm { path, now } => remove(home, &path, now),
+        Command::Free { path, keep } => free(home, path.as_deref(), keep),
+        Command::Mv { from, to } => rename(home, &from, &to),
+        Command::Versions { path, restore } => versions(home, &path, restore),
+        Command::Private { action } => private::command::run(home, action),
+        Command::Trash { action } => trash_command(home, action),
         Command::Folder {
             path,
             confirm,
             undo,
-        } => folder(&home, path.as_deref(), confirm, undo),
-        Command::Backup { action } => backup_command(&home, action),
-        Command::Email { action } => email_command(&home, action),
-        command @ (Command::CopyToKey { .. } | Command::Vault { .. }) => to_a_drive(&home, command),
-        Command::Scan { deep } => scan(&home, deep),
+        } => folder(home, path.as_deref(), confirm, undo),
+        Command::Backup { action } => backup_command(home, action),
+        Command::Email { action } => email_command(home, action),
+        command @ (Command::CopyToKey { .. } | Command::Vault { .. }) => to_a_drive(home, command),
+        Command::Scan { deep } => scan(home, deep),
         Command::Space { .. } => {
-            usage::print_brief(&home);
+            usage::print_brief(home);
             Ok(())
         }
-        Command::Device { what } => device(&home, &what),
+        Command::Device { what } => device(home, &what),
         command @ (Command::Room { .. }
         | Command::Market { .. }
         | Command::Country { .. }
         | Command::Share { .. }
         | Command::Rewind { .. }
         | Command::Activity { .. }
-        | Command::Import { .. }) => across_accounts(&home, command),
+        | Command::Import { .. }) => across_accounts(home, command),
         command @ (Command::Coordinator { .. }
         | Command::Register { .. }
         | Command::Invite(_)
@@ -534,14 +535,14 @@ fn own_command(home: &Path, instance: Option<&str>, command: Command) -> Result<
         | Command::Rejoin
         | Command::DeleteAccount { .. }
         | Command::Listen { .. }
-        | Command::Announce { .. }) => in_the_network(&home, command),
-        Command::Serve { listen } => serve(&home, listen.as_deref()),
-        Command::Daemon(args) => start_daemon(&home, &args),
+        | Command::Announce { .. }) => in_the_network(home, command),
+        Command::Serve { listen } => serve(home, listen.as_deref()),
+        Command::Daemon(args) => start_daemon(home, &args),
         Command::Sync {
             address,
             metadata_only,
         } => sync(
-            &home,
+            home,
             address.as_deref(),
             if metadata_only {
                 session::Scope::Metadata
@@ -549,10 +550,10 @@ fn own_command(home: &Path, instance: Option<&str>, command: Command) -> Result<
                 session::Scope::Everything
             },
         ),
-        Command::Words => words(&home),
-        Command::Doctor { deep } => doctor(&home, deep),
-        Command::ConvertPacks => convert_packs(&home),
-        Command::Gc { grace } => gc(&home, grace),
+        Command::Words => words(home),
+        Command::Doctor { deep } => doctor(home, deep),
+        Command::ConvertPacks => convert_packs(home),
+        Command::Gc { grace } => gc(home, grace),
         Command::Whoami
         | Command::Holdings { .. }
         | Command::Prove

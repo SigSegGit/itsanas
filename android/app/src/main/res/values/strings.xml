@@ -350,4 +350,11 @@
     <string name="outside_not_there">It cannot go there.</string>
     <string name="unsaved_title">%1$s is not in your account yet</string>
     <string name="unsaved_text">%1$s It is kept on this phone and tried again when you open ITSaNAS.</string>
+    <string name="private_open">Open the private folder %1$s</string>
+    <string name="private_title">Private folders</string>
+    <string name="private_move">Move to a private folder</string>
+    <string name="folder_password_title">Password of %1$s</string>
+    <string name="folder_password_label">Password</string>
+    <string name="folder_password_new">Choose it now, 6 characters or more. Nobody can give it back to you, and what is in the folder is lost without it.</string>
+    <string name="folder_password_open">It is the one chosen for this folder, not the passphrase of your account.</string>
 </resources>

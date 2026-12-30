@@ -30,6 +30,9 @@ char *itsanas_list_at(const char *folder);
 /* Listed again when `again`; at each letter it would be waited for. */
 char *itsanas_find(const char *asked, bool again);
 void itsanas_find_over(void);
+/* A password typed in the search: {"found":[{"id","title"}]}. */
+char *itsanas_private_look(const char *typed);
+char *itsanas_private_choose(const char *paths);
 /* crates/itsanas-cli/src/phone/sharing.rs says the JSON. */
 char *itsanas_shared(const char *asked);
 char *itsanas_get(const char *path, const char *destination);

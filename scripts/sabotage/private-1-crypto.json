@@ -1,0 +1,43 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-crypto",
+    "--lib",
+    "--",
+    "folder::"
+  ],
+  "defences": {
+    "one label for every folder": {
+      "file": "crates/itsanas-crypto/src/folder.rs",
+      "live": "Keystore::from_bytes(sealed)?.unlock(password, &label(&id))?",
+      "dead": "Keystore::from_bytes(sealed)?.unlock(password, &label(&[0; 16]))?"
+    },
+    "a name with its length to be read": {
+      "file": "crates/itsanas-crypto/src/folder.rs",
+      "live": "        padded.resize(whole, 0);\n",
+      "dead": ""
+    },
+    "a name that opens for another file": {
+      "file": "crates/itsanas-crypto/src/folder.rs",
+      "live": "kdf::expand(&self.key, &labelled(b\"name/\", file))",
+      "dead": "kdf::expand(&self.key, &labelled(b\"name/\", &file.map(|_| 0)))"
+    },
+    "one key for every content": {
+      "file": "crates/itsanas-crypto/src/folder.rs",
+      "live": "FileKey(kdf::expand(&self.key, &labelled(b\"content/\", file)))",
+      "dead": "FileKey(kdf::expand(&self.key, &labelled(b\"content/\", &file.map(|_| 0))))"
+    },
+    "records that may change places": {
+      "file": "crates/itsanas-crypto/src/folder.rs",
+      "live": "    place[..8].copy_from_slice(&number.to_le_bytes());\n",
+      "dead": "    let _ = number;\n"
+    },
+    "a content that may be cut": {
+      "file": "crates/itsanas-crypto/src/folder.rs",
+      "live": "    place[8] = u8::from(last);\n",
+      "dead": "    let _ = last;\n"
+    }
+  }
+}

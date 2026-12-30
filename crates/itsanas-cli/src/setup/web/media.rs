@@ -15,6 +15,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+use itsanas_crypto::folder::RandomId;
+use itsanas_store::private::id_text;
 use serde_json::{Value, json};
 
 use super::{
@@ -26,6 +28,7 @@ use super::{
 use crate::{
     desk::{Ask, PART, part_of},
     failure::{Answer, Failure},
+    private::{File, Open, kept},
 };
 
 /// Addresses kept at once; past it the first given is no longer good.
@@ -44,6 +47,8 @@ struct Media {
     word: String,
     path: String,
     size: u64,
+    /// The private folder it is in, and which file it is there.
+    of: Option<(RandomId, File)>,
 }
 
 /// How long a failure nobody waited for is worth saying.
@@ -56,8 +61,15 @@ pub(super) struct Given(VecDeque<Arc<Media>>, HashMap<String, (Instant, String)>
 
 impl Given {
     /// The address of `path`, the one given before when nothing changed.
-    fn give(&mut self, path: &str, size: u64) -> std::result::Result<String, Failure> {
-        let known = self.0.iter().find(|it| it.path == path && it.size == size);
+    fn give(
+        &mut self,
+        path: &str,
+        size: u64,
+        of: Option<(RandomId, File)>,
+    ) -> std::result::Result<String, Failure> {
+        let one = |of: &Option<(RandomId, File)>| of.as_ref().map(|(id, file)| (*id, file.id));
+        let same = |it: &&Arc<Media>| it.path == path && it.size == size && one(&it.of) == one(&of);
+        let known = self.0.iter().find(same);
         if let Some(known) = known {
             return Ok(known.word.clone());
         }
@@ -70,6 +82,7 @@ impl Given {
             word: word.clone(),
             path: path.to_owned(),
             size,
+            of,
         }));
         Ok(word)
     }
@@ -138,10 +151,44 @@ pub(super) fn open(ctx: &Arc<Context>, request: &Request) -> Response {
     let Some(size) = answer["bytes"].as_u64() else {
         return still();
     };
-    match lock(&ctx.given).give(&path, size) {
-        Ok(word) => ok_json(json!({ "url": format!("/media/{word}"), "bytes": size }).to_string()),
+    match address(ctx, &path, size, None) {
+        Ok(json) => ok_json(json),
         Err(failure) => Response::refuse(409, &failure.message()),
     }
+}
+
+fn address(ctx: &Context, path: &str, size: u64, of: Option<(RandomId, File)>) -> Answer {
+    let word = lock(&ctx.given).give(path, size, of)?;
+    Ok(json!({ "url": format!("/media/{word}"), "bytes": size }).to_string())
+}
+
+/// [`open`], for `file` of the private folder `id`. The address opens nothing
+/// once the folder is closed.
+pub(super) fn open_private(ctx: &Arc<Context>, id: RandomId, file: File) -> Answer {
+    let of = id_text(&file.id);
+    if let Some(why) = lock(&ctx.given).why(&of) {
+        return Err(Failure::Usage(why));
+    }
+    if !file.here {
+        let (done, wait) = mpsc::channel();
+        let (worker, wanted) = (Arc::clone(ctx), file.clone());
+        let started = std::thread::Builder::new()
+            .name("private-open".to_owned())
+            .spawn(move || {
+                let brought = Open::bring(&|ask: &Ask| super::told(&worker, ask), &wanted);
+                if let Err(mpsc::SendError(Err(failure))) = done.send(brought)
+                    && !failure.message().contains(crate::desk::STILL)
+                {
+                    lock(&worker.given).failed(&of, failure.message());
+                }
+            });
+        started.map_err(|_| Failure::Usage("could not start".to_owned()))?;
+        match wait.recv_timeout(PATIENCE) {
+            Ok(brought) => brought?,
+            Err(_) => return Ok(json!({ "coming": true }).to_string()),
+        }
+    }
+    address(ctx, &file.name.clone(), file.size, Some((id, file)))
 }
 
 /// What a file is sent as, by its name. Never a page, a script or a drawing
@@ -206,6 +253,10 @@ fn saved_as(path: &str) -> String {
 
 fn read(ctx: &Context, media: &Media, at: u64) -> std::result::Result<Vec<u8>, Failure> {
     *lock(&ctx.last_action) = Instant::now();
+    if let Some((id, file)) = &media.of {
+        let open = kept::get(&ctx.home, id)?;
+        return open.read(&|ask: &Ask| super::told(ctx, ask), file, at);
+    }
     let form = [("path", media.path.as_str()), ("at", &at.to_string())];
     let part = part_of(&by_the_daemon(ctx, &Ask::new("photo-part", &form))?)?;
     if part.is_empty() && at < media.size {
@@ -331,11 +382,15 @@ mod tests {
     #[test]
     fn the_first_address_given_goes_when_there_are_too_many() {
         let mut given = Given::default();
-        let first = given.give("a", 1).expect("word");
-        assert_eq!(given.give("a", 1).expect("word"), first, "opened again");
-        assert_ne!(given.give("a", 2).expect("word"), first, "it changed");
+        let first = given.give("a", 1, None).expect("word");
+        assert_eq!(
+            given.give("a", 1, None).expect("word"),
+            first,
+            "opened again"
+        );
+        assert_ne!(given.give("a", 2, None).expect("word"), first, "it changed");
         for at in 0..MOST {
-            given.give(&format!("b{at}"), 1).expect("word");
+            given.give(&format!("b{at}"), 1, None).expect("word");
         }
         assert_eq!(given.0.len(), MOST);
         assert!(given.find(&first).is_none());

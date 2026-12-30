@@ -30,6 +30,7 @@ use super::{
     ok_json, photos,
     places::{name_save, places, places_ask, places_save},
     preferences::{choose_language, choose_theme, page_html},
+    private,
     rooms::{market_save, market_view, rooms_save, rooms_view},
     settings_actions::{
         autostart_change, autostart_json, copies_save, copies_values, disk_job, files_change, held,
@@ -115,6 +116,11 @@ pub(super) fn route(ctx: &Arc<Context>, request: &Request) -> Response {
         ("GET", "/photos") if ctx.backends.features.photos => {
             Response::new(200, HTML, page_html(ctx, request, photos::HTML))
         }
+        ("GET", "/private") if ctx.mode == Mode::Settings => {
+            Response::new(200, HTML, page_html(ctx, request, private::HTML))
+        }
+        ("GET", "/private.css") => Response::new(200, "text/css; charset=utf-8", private::CSS),
+        ("GET", "/private.js") => Response::new(200, "text/javascript; charset=utf-8", private::JS),
         ("GET", "/photos.css") => Response::new(200, "text/css; charset=utf-8", photos::CSS),
         ("GET", "/photos.js") => Response::new(200, "text/javascript; charset=utf-8", photos::JS),
         ("GET", "/app.css") => Response::new(200, "text/css; charset=utf-8", APP_CSS),
@@ -188,9 +194,7 @@ pub(super) fn api(ctx: &Arc<Context>, request: &Request) -> Response {
             "/api/proof" | "/api/activity" | "/api/rewind" | "/api/duplicates" | "/api/sizes"
             | "/api/always",
         ) if ctx.mode == Mode::Settings => about_files(ctx, request),
-        ("POST", path) if ctx.mode == Mode::Settings && path.starts_with("/api/photos") => {
-            photos::api(ctx, request)
-        }
+        ("POST", path) if own_page(path) => own(ctx, request),
         ("POST", "/api/signout") if ctx.mode == Mode::Settings => sign_out(ctx),
         ("POST", "/api/disk") if ctx.mode == Mode::Settings => disk_job(ctx, request),
         ("POST", "/api/name") if ctx.mode == Mode::Setup => check_name(ctx, request),
@@ -231,6 +235,24 @@ pub(super) fn api(ctx: &Arc<Context>, request: &Request) -> Response {
             ok_json(object(&[("said", quote("closed"))]))
         }
         _ => Response::refuse(404, "no such action"),
+    }
+}
+
+/// Whether `path` is asked by a page beside Settings.
+fn own_page(path: &str) -> bool {
+    ["/api/photos", "/api/private"]
+        .iter()
+        .any(|page| path.starts_with(page))
+}
+
+/// What the photo gallery and the private folders ask.
+fn own(ctx: &Arc<Context>, request: &Request) -> Response {
+    if ctx.mode != Mode::Settings {
+        Response::refuse(404, "no such action")
+    } else if request.path.starts_with("/api/photos") {
+        photos::api(ctx, request)
+    } else {
+        private::api(ctx, request)
     }
 }
 

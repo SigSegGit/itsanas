@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -193,6 +194,13 @@ internal fun Files(
         refresh()
         scope.launch { snackbar.showSnackbar(context.getString(if (on) R.string.always_said else R.string.always_over)) }
         if (on) syncOnce()
+    }
+
+    // Into a private folder, chosen and opened on its page.
+    fun hide(paths: List<String>) = act("could not move them") {
+        withContext(Dispatchers.IO) { Native.privateChoose(org.json.JSONArray(paths).toString()) }
+        chosen = emptySet()
+        onSettings(PrivateFolders.SECTION)
     }
 
     // As the row's button: each kept while no other machine holds it.
@@ -408,6 +416,7 @@ internal fun Files(
         Column(Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize()) {
             if (searching || level.folders.isNotEmpty() || level.files.isNotEmpty()) {
                 SearchField(asked, Shortcuts.asked == Shortcuts.Ask.SEARCH, { act("could not read the account") { recent = Account.recent() } }) { asked = it }
+                HiddenFolders(asked) { onSettings(PrivateFolders.section(it)) }
             }
             // The keyboard is open: what was found has the room.
             if (!searching) {
@@ -471,6 +480,9 @@ internal fun Files(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    IconButton({ onSettings(PrivateFolders.SECTION) }, Modifier.testTag("files-private")) {
+                        Icon(Icons.Default.Lock, stringResource(R.string.private_title))
+                    }
                     IconButton({ newFolder = true }, Modifier.testTag("files-new-folder")) {
                         Icon(Icons.Default.CreateNewFolder, stringResource(R.string.folder_new))
                     }
@@ -507,6 +519,7 @@ internal fun Files(
                     onSend = { giving = files.map { it.path }.filter { it in chosen } },
                     onMove = { placing = Placing(files.map { it.path }.filter { it in chosen }) },
                     onCopy = { placing = Placing(files.map { it.path }.filter { it in chosen }, copy = true) },
+                    onPrivate = { hide(files.map { it.path }.filter { it in chosen }) },
                     always = files.any { it.path in chosen && it.always == null },
                     onAlways = {
                         val picked = files.filter { it.path in chosen }
@@ -532,6 +545,7 @@ internal fun Files(
                         onDelete = { deletingFolder = folder },
                         onMove = { placing = Placing(listOf(folder.path), folder = folder.name) },
                         onCopy = { placing = Placing(listOf(folder.path), folder = folder.name, copy = true) },
+                        onPrivate = { hide(listOf("${folder.path}/")) },
                         onSave = { act("could not save it") { save(Account.below(folder.path), folder.path) } },
                         onFree = {
                             act("could not free them", bar = true) {
@@ -563,6 +577,7 @@ internal fun Files(
                         onSave = { save(listOf(file)) },
                         onDetails = { detailed = file },
                         onRename = { renaming = file },
+                        onPrivate = { hide(listOf(file.path)) },
                         onDelete = { confirmDelete = listOf(file) },
                         onFree = {
                             act("could not free it") {
@@ -761,28 +776,30 @@ private fun SearchField(asked: String, first: Boolean, onRecent: () -> Unit, onA
             focus.requestFocus()
         }
     }
-    OutlinedTextField(
-        asked,
-        onAsked,
-        Modifier.focusRequester(focus).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).testTag("files-search"),
-        placeholder = { Text(stringResource(R.string.search_hint)) },
-        leadingIcon = { Icon(Icons.Default.Search, null) },
-        trailingIcon = {
-            if (asked.isNotEmpty()) {
-                IconButton({ onAsked("") }, Modifier.testTag("search-clear")) {
-                    Icon(Icons.Default.Close, stringResource(R.string.search_clear))
+    Unlearnt {
+        OutlinedTextField(
+            asked,
+            onAsked,
+            Modifier.focusRequester(focus).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).testTag("files-search"),
+            placeholder = { Text(stringResource(R.string.search_hint)) },
+            leadingIcon = { Icon(Icons.Default.Search, null) },
+            trailingIcon = {
+                if (asked.isNotEmpty()) {
+                    IconButton({ onAsked("") }, Modifier.testTag("search-clear")) {
+                        Icon(Icons.Default.Close, stringResource(R.string.search_clear))
+                    }
+                } else {
+                    IconButton(onRecent, Modifier.testTag("files-recent")) {
+                        Icon(Icons.Default.History, stringResource(R.string.recent_title))
+                    }
                 }
-            } else {
-                IconButton(onRecent, Modifier.testTag("files-recent")) {
-                    Icon(Icons.Default.History, stringResource(R.string.recent_title))
-                }
-            }
-        },
-        singleLine = true,
-        shape = MaterialTheme.shapes.extraLarge,
-        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-    )
+            },
+            singleLine = true,
+            shape = MaterialTheme.shapes.extraLarge,
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+        )
+    }
 }
 
 /** A look at what is left reads the whole ledger: not each second. */

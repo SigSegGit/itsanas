@@ -714,12 +714,15 @@ fn save_protected(
     crate::whole::replace(dir, PROTECTED, bytes)
 }
 
-/// The account's own files this machine has in its index. A synced folder and
+/// The account's rules and its trash, as this machine has them in its index. A synced folder and
 /// the sync engine have no vault: on a computer, which takes in the account,
 /// the index holds every one of them. Asked for each delete applied, so it
 /// reads those paths alone and not the index.
 fn known_here(store: &Store) -> crate::Result<Vec<String>> {
-    store.paths_under(RESERVED_UNDER)
+    let mut found = store.paths_under(ACCOUNT)?;
+    found.extend(store.paths_under(MACHINES)?);
+    found.extend(store.paths_under(SHARED)?);
+    Ok(found)
 }
 
 /// [`rules_here`], from the index alone.
@@ -870,6 +873,10 @@ pub fn protect(
     else {
         return Ok(());
     };
+    // Kept here in clear, it would be listed as deleted, by its name.
+    if crate::catalogue::private::went_in(store, path, &entry)? {
+        return Ok(());
+    }
     let _turn = trash::edit();
     let mut kept = read_protected(store.root()).map_err(|error| StoreError::io(path, error))?;
     let due = now.saturating_add(days.clamp(1, trash::MAX_DAYS).saturating_mul(trash::DAY));

@@ -55,6 +55,7 @@ mod following;
 mod leftovers;
 mod moving;
 pub(crate) mod past;
+pub mod private;
 pub mod rewind;
 pub mod sample;
 pub mod taking_over;
@@ -166,6 +167,30 @@ pub(crate) fn reserved_under(store: &Store, vault: &Vault, prefix: &str) -> Resu
         }
     }
     Ok(found.into_iter().collect())
+}
+
+/// [`reserved_under`], with the date and size of each and whether it is here.
+fn known_under(store: &Store, vault: &Vault, prefix: &str) -> Result<Vec<Known>> {
+    let walk = walk_vault(store, vault)?;
+    let mut found = Vec::new();
+    for path in reserved_under(store, vault, prefix)? {
+        let here = store.stat(&path)?;
+        let presence = here.as_ref().map_or(Presence::Absent, |_| Presence::Local);
+        let elsewhere = walk
+            .latest
+            .get(&path)
+            .and_then(|latest| latest.file.as_ref());
+        if let Some(entry) = here.as_ref().or(elsewhere) {
+            found.push(Known {
+                size: entry.size,
+                modified_unix: entry.modified_unix,
+                presence,
+                content_hash: entry.content_hash,
+                path,
+            });
+        }
+    }
+    Ok(found)
 }
 
 /// Make `word` the account's only choice under `prefix`: an empty file whose
@@ -439,6 +464,8 @@ pub fn versions(store: &Store, vault: &Vault, path: &str) -> Result<Vec<Version>
         },
         &mut found,
     )?;
+    let gone = private::Gone::of(store, vault)?;
+    found.retain(|version| !gone.hides(path, version.recorded_unix));
     found.sort_by_key(|version| std::cmp::Reverse(version.recorded_unix));
     // Two machines that named the same copy wrote one version of it.
     let mut seen = std::collections::BTreeSet::new();

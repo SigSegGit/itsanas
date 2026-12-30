@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PersonAdd
@@ -65,6 +66,7 @@ internal fun FolderRow(
     onDelete: () -> Unit,
     onMove: () -> Unit,
     onCopy: () -> Unit,
+    onPrivate: () -> Unit,
     onSave: () -> Unit,
     onFree: () -> Unit,
     onOpen: () -> Unit,
@@ -109,6 +111,7 @@ internal fun FolderRow(
                 line("folder-rename", R.string.files_rename_chosen, Icons.Default.Edit, onRename)
                 line("folder-move", R.string.move_chosen, Icons.Default.Folder, onMove)
                 line("folder-copy", R.string.copy_chosen, Icons.Default.ContentCopy, onCopy)
+                if (folder.files > 0) line("folder-private", R.string.private_move, Icons.Default.Lock, onPrivate)
                 if (folder.files > 0) line("folder-save", R.string.file_save, Icons.Default.SaveAlt, onSave)
                 if (folder.files > folder.notHere) line("folder-free", R.string.file_free, Icons.Default.CloudUpload, onFree)
                 line("folder-delete", R.string.file_delete, Icons.Default.Delete, onDelete)
@@ -157,6 +160,7 @@ internal fun FileRow(
     onDetails: () -> Unit,
     onFree: () -> Unit,
     onRename: () -> Unit,
+    onPrivate: () -> Unit,
     onDelete: () -> Unit,
     /** Where it is, for a list that is not one folder's. */
     folder: String = "",
@@ -231,7 +235,7 @@ internal fun FileRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (!selecting) FileMenu(file, onOpen, onShare, onSave, onDetails, onFree, onRename, onDelete)
+            if (!selecting) FileMenu(file, onOpen, onShare, onSave, onDetails, onFree, onRename, onPrivate, onDelete)
         }
     }
 }
@@ -246,6 +250,7 @@ private fun FileMenu(
     onDetails: () -> Unit,
     onFree: () -> Unit,
     onRename: () -> Unit,
+    onPrivate: () -> Unit,
     onDelete: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -268,6 +273,7 @@ private fun FileMenu(
                 line("file-free", R.string.file_free, Icons.Default.CloudUpload, onFree)
             }
             line("file-rename", R.string.files_rename_chosen, Icons.Default.Edit, onRename)
+            line("file-private", R.string.private_move, Icons.Default.Lock, onPrivate)
             line("file-delete", R.string.file_delete, Icons.Default.Delete, onDelete)
         }
     }
@@ -382,6 +388,7 @@ internal fun ChosenBar(
     onSend: () -> Unit,
     onMove: () -> Unit,
     onCopy: () -> Unit,
+    onPrivate: () -> Unit,
     /** Whether the files chosen are to be always here from now on, or no longer. */
     always: Boolean,
     onAlways: () -> Unit,
@@ -410,7 +417,7 @@ internal fun ChosenBar(
         IconButton(onDelete, Modifier.testTag("files-delete-chosen")) {
             Icon(Icons.Default.Delete, stringResource(R.string.files_delete_chosen))
         }
-        ChosenMenu(onAll, onSave, onSend, onMove, onCopy, onRename, onVersions, always, onAlways)
+        ChosenMenu(onAll, onSave, onSend, onMove, onCopy, onPrivate, onRename, onVersions, always, onAlways)
     }
 }
 
@@ -422,6 +429,7 @@ private fun ChosenMenu(
     onSend: () -> Unit,
     onMove: () -> Unit,
     onCopy: () -> Unit,
+    onPrivate: () -> Unit,
     onRename: (() -> Unit)?,
     onVersions: (() -> Unit)?,
     always: Boolean,
@@ -440,6 +448,7 @@ private fun ChosenMenu(
             line("files-send-chosen", R.string.member_send, Icons.Default.PersonAdd, onSend)
             line("files-move-chosen", R.string.move_chosen, Icons.Default.Folder, onMove)
             line("files-copy-chosen", R.string.copy_chosen, Icons.Default.ContentCopy, onCopy)
+            line("files-private-chosen", R.string.private_move, Icons.Default.Lock, onPrivate)
             line("files-always-chosen", if (always) R.string.always_on else R.string.always_off, Icons.Default.PushPin, onAlways)
             onRename?.let { line("files-rename-chosen", R.string.files_rename_chosen, Icons.Default.Edit, it) }
             onVersions?.let { line("files-versions-chosen", R.string.files_versions_chosen, Icons.Default.History, it) }

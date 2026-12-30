@@ -344,4 +344,11 @@
     <string name="outside_not_there">无法移到那里。</string>
     <string name="unsaved_title">%1$s 尚未存入你的账户</string>
     <string name="unsaved_text">%1$s 它保留在此手机上，打开 ITSaNAS 时会重试。</string>
+    <string name="private_open">打开私密文件夹 %1$s</string>
+    <string name="private_title">私密文件夹</string>
+    <string name="private_move">移到私密文件夹</string>
+    <string name="folder_password_title">%1$s 的密码</string>
+    <string name="folder_password_label">密码</string>
+    <string name="folder_password_new">请现在设置，至少 6 个字符。没有人能帮您找回，没有密码，文件夹中的内容就会丢失。</string>
+    <string name="folder_password_open">这是为此文件夹设置的密码，不是您账户的密码短语。</string>
 </resources>

@@ -24,6 +24,7 @@ pub(super) const CSS: &str = include_str!("photos/photos.css");
 /// one function between them as `app.js` is.
 pub(super) const JS: &str = concat!(
     include_str!("app/page.js"),
+    include_str!("app/hidden.js"),
     include_str!("photos/grid.js"),
     include_str!("photos/pictures.js"),
     include_str!("photos/viewer.js"),

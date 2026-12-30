@@ -1,0 +1,390 @@
+use super::*;
+use crate::node::Node;
+
+const PASSWORD: &str = "un mot long";
+
+fn node() -> (tempfile::TempDir, Node) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (node, _) = Node::create(&dir.path().join("node"), "a passphrase", "a").expect("create");
+    (dir, node)
+}
+
+fn files(open: &Open, door: Door<'_>) -> Vec<(String, bool)> {
+    let files = open.files(door).expect("files");
+    let row = |file: File| (file.name, file.trashed.is_some());
+    files.into_iter().map(row).collect()
+}
+
+fn whole(open: &Open, door: Door<'_>, name: &str) -> Vec<u8> {
+    let files = open.files(door).expect("files");
+    let file = files.iter().find(|file| file.name == name).expect("there");
+    let mut clear = Vec::new();
+    while (clear.len() as u64) < file.size {
+        clear.extend(open.read(door, file, clear.len() as u64).expect("part"));
+    }
+    clear
+}
+
+/// In, seen, renamed, trashed, restored, out: what a person does, and the
+/// account never shows a name of it. Sabotage: the names left in the paths; or
+/// `take` without its delete.
+#[test]
+fn red_team_a_file_goes_into_a_private_folder_and_comes_out_as_it_was() {
+    let (_dir, node) = node();
+    let film: Vec<u8> = (0..=250u8).cycle().take(3 * 1024 * 1024 + 17).collect();
+    node.store
+        .write_file("Vacances/film.mp4", &film)
+        .expect("write");
+    node.store
+        .write_file("Vacances/été.txt", b"")
+        .expect("write");
+    let door = |ask: &Ask| ask.look(&node);
+    let open = create(&door, "Papiers", false, PASSWORD).expect("made");
+    let chosen = expand(&door, "Vacances/").expect("files");
+    let moved = open.take(&door, &chosen).expect("moved");
+    assert_eq!((moved.done, moved.failed.len()), (2, 0), "{moved:?}");
+    let listed = itsanas_store::catalogue(&node.store, &node.vault).expect("read");
+    assert!(listed.files.is_empty(), "still in the account");
+    for (path, entry) in node.store.entries().expect("entries") {
+        assert!(!path.contains("film"), "{path}");
+        assert_ne!(entry.size, film.len() as u64, "in clear");
+    }
+    assert_eq!(whole(&open, &door, "Vacances/film.mp4"), film);
+    let of = |name: &str| {
+        let files = open.files(&door).expect("files");
+        files
+            .into_iter()
+            .find(|file| file.name == name)
+            .expect("there")
+    };
+    let part = open.read(&door, &of("Vacances/film.mp4"), 2_000_003);
+    assert_eq!(part.expect("part")[..9], film[2_000_003..][..9]);
+
+    // The same name twice is two files.
+    node.store.write_file("film.mp4", b"other").expect("write");
+    let twice = [("film.mp4".to_owned(), "Vacances/film.mp4".to_owned())];
+    assert_eq!(open.take(&door, &twice).expect("moved").done, 1);
+    assert_eq!(whole(&open, &door, "Vacances/film (2).mp4"), b"other");
+
+    let film_file = of("Vacances/film.mp4");
+    open.rename(&door, &[(film_file, "vu.mp4".to_owned())], Some(5))
+        .expect("trashed");
+    assert!(files(&open, &door).contains(&("vu.mp4".to_owned(), true)));
+    open.rename(&door, &[(of("vu.mp4"), "vu.mp4".to_owned())], None)
+        .expect("restored");
+    let back = [(of("vu.mp4"), "Films/vu.mp4".to_owned())];
+    assert_eq!(open.give_back(&door, &back).expect("moved").done, 1);
+    assert_eq!(
+        node.store.read_file("Films/vu.mp4").expect("read"),
+        Some(film)
+    );
+    assert_eq!(files(&open, &door).len(), 2);
+
+    // Not over a file the account has, nor among its own.
+    for to in ["Films/vu.mp4", ".itsanas/x"] {
+        let back = [(of("Vacances/été.txt"), to.to_owned())];
+        let moved = open.give_back(&door, &back).expect("answered");
+        assert_eq!((moved.done, moved.failed.len()), (0, 1), "{to}");
+    }
+    assert_eq!(files(&open, &door).len(), 2, "one was lost");
+}
+
+/// A name that does not fit is said before anything is sealed or deleted.
+/// Sabotage: seal the names one by one as the files go.
+#[test]
+fn red_team_a_name_too_long_to_seal_is_refused_before_anything_is_removed() {
+    let (_dir, node) = node();
+    let long = format!("{}/{}.txt", "d".repeat(200), "é".repeat(100));
+    let longer = [long.as_str(), &long, &long].join("/");
+    node.store.write_file("a.txt", b"a").expect("write");
+    node.store.write_file("b.txt", b"b").expect("write");
+    let door = |ask: &Ask| ask.look(&node);
+    let open = create(&door, "a", false, PASSWORD).expect("made");
+    let files = [
+        ("a.txt".to_owned(), "a.txt".to_owned()),
+        ("b.txt".to_owned(), longer),
+    ];
+    assert!(open.take(&door, &files).is_err());
+    assert!(open.files(&door).expect("files").is_empty());
+    assert!(node.store.stat("a.txt").expect("read").is_some(), "deleted");
+}
+
+/// The account open is not the folder open: nothing changes a folder without
+/// having opened it, and none of the doors reads or writes another file.
+/// Sabotage: `opened` without its proof; or `private_path` that takes any.
+#[test]
+fn red_team_a_program_that_asks_cannot_change_a_folder_it_did_not_open() {
+    let (_dir, node) = node();
+    node.store.write_file("notes.txt", b"mine").expect("write");
+    let door = |ask: &Ask| ask.look(&node);
+    let open = create(&door, "Papiers", false, PASSWORD).expect("made");
+    let other = create(&door, "Autre", false, PASSWORD).expect("made");
+    let moves = [("notes.txt".to_owned(), "notes.txt".to_owned())];
+    open.take(&door, &moves).expect("moved");
+    let path = open.files(&door).expect("files")[0].paths[0].clone();
+    let id = id_text(open.id());
+    let key = BASE64.encode([1; 32]);
+    let forged = other.key.lock("mine now", params()).expect("lock");
+    for proof in [None, Some(other.key.proof())] {
+        let proof = proof.map_or_else(String::new, |proof| BASE64.encode(proof.expose()));
+        for (what, told) in [
+            ("private.delete", json!({ "paths": [path] })),
+            ("private.rename", json!({ "moves": [] })),
+            (
+                "private.back",
+                json!({ "files": [{ "path": path, "to": "x", "key": key }] }),
+            ),
+            (
+                "private.lock",
+                json!({ "title": "x", "lock": BASE64.encode(&forged) }),
+            ),
+        ] {
+            let mut told = told;
+            told["proof"] = proof.clone().into();
+            let ask = Ask::new(what, &[("id", &id)]).with_unsaid(Unsaid::new(&told));
+            assert!(door(&ask).is_err(), "{what} without the folder's key");
+        }
+    }
+    // Opened, one folder reaches no file of another.
+    let theirs = other.ask("private.delete", &[], json!({ "paths": [path] }));
+    assert!(door(&theirs).is_err(), "another folder's file was deleted");
+    node.store.write_file("clear.txt", b"mine").expect("write");
+    for what in ["private-open", "private-part"] {
+        let ask = Ask::new(what, &[("path", "clear.txt"), ("from", "0")]);
+        assert!(door(&ask).is_err(), "{what} reads any file");
+    }
+    for word in ["../keystore.bin", "/etc/passwd", ""] {
+        assert!(staged(&node.home, word).is_err(), "{word}");
+    }
+    let name = |of: &Open| of.sealed_path(&[9; 16], "x", None).expect("a path");
+    let forged = json!({ "from": "clear.txt", "to": name(&open), "key": key });
+    let done = other.ask("private.take", &[], json!({ "files": [forged] }));
+    let done: Value = serde_json::from_str(&door(&done).expect("answered")).expect("json");
+    assert_eq!(done["done"], 0, "a file put in another folder");
+    let word = "a".repeat(32);
+    let staged = staged(&node.home, &word).expect("place");
+    std::fs::write(&staged, b"sealed").expect("staged");
+    let path = name(&open);
+    let form = [("path", path.as_str()), ("staged", &word)];
+    assert!(door(&other.ask("private.put", &form, json!({}))).is_err());
+    assert_eq!(whole(&open, &door, "notes.txt"), b"mine");
+    assert_eq!(open.files(&door).expect("files").len(), 1);
+}
+
+/// A film takes a while to be sealed: an answer waited for less long says that
+/// it failed, and it is sent twice.
+#[test]
+fn a_file_put_in_a_folder_is_waited_for() {
+    let quick = Ask::new("private", &[]).waits();
+    for what in ["private.put", "private.take", "private.back"] {
+        assert!(Ask::new(what, &[]).waits() > quick, "{what}");
+    }
+}
+
+/// Another password: the old one opens the folder no more here, and what is in
+/// it is as it was. Sabotage: `set_lock` that keeps the old one.
+#[test]
+fn red_team_a_password_changed_is_the_only_one() {
+    let (_dir, node) = node();
+    node.store.write_file("notes.txt", b"mine").expect("write");
+    let door = |ask: &Ask| ask.look(&node);
+    let open = create(&door, "Papiers", false, PASSWORD).expect("made");
+    let moves = [("notes.txt".to_owned(), "notes.txt".to_owned())];
+    open.take(&door, &moves).expect("moved");
+    let next = open.change(&door, "Autres", true, Some("un second mot"));
+    assert!(next.expect("changed").hidden);
+    let (folders, _) = all(&door).expect("folders");
+    assert_eq!(folders.len(), 1);
+    assert!(folders[0].is_hidden(), "its title is still told");
+    assert!(folders[0].open(PASSWORD).is_none(), "the old one opens it");
+    let open = folders[0].open("un second mot").expect("the new one");
+    assert_eq!(open.title, "Autres");
+    assert_eq!(whole(&open, &door, "notes.txt"), b"mine");
+    for short in ["12345", &"a".repeat(200)] {
+        assert!(open.change(&door, "a", false, Some(short)).is_err());
+    }
+}
+
+/// Open here while another machine changes its password, a folder given another
+/// title would have the old password open it again, and the new one no more.
+/// Sabotage: `change` without `still`.
+#[test]
+fn red_team_a_folder_open_elsewhere_does_not_bring_the_old_password_back() {
+    let (_dir, node) = node();
+    let door = |ask: &Ask| ask.look(&node);
+    let here = create(&door, "Papiers", false, PASSWORD).expect("made");
+    let there = here.clone();
+    let there = there.change(&door, "Papiers", false, Some("un second mot"));
+    let there = there.expect("changed");
+    assert!(here.change(&door, "Autre titre", true, None).is_err());
+    let (folders, _) = all(&door).expect("folders");
+    assert!(folders[0].open("un second mot").is_some());
+    assert!(folders[0].open(PASSWORD).is_none(), "the old one is back");
+    there
+        .change(&door, "Autre titre", true, None)
+        .expect("changed");
+}
+
+/// Two files of one name cannot be told apart, and the wrong one would be
+/// deleted. Sabotage: `rename` without `free`.
+#[test]
+fn red_team_a_file_renamed_as_another_gets_a_name_of_its_own() {
+    let (_dir, node) = node();
+    let door = |ask: &Ask| ask.look(&node);
+    let open = create(&door, "a", false, PASSWORD).expect("made");
+    for name in ["a.txt", "b.txt"] {
+        node.store.write_file(name, name.as_bytes()).expect("write");
+    }
+    let both = ["a.txt", "b.txt"].map(|name| (name.to_owned(), name.to_owned()));
+    open.take(&door, &both).expect("moved");
+    let of = |name: &str| {
+        let mut files = open.files(&door).expect("files").into_iter();
+        files.find(|file| file.name == name).expect("there")
+    };
+    open.rename(&door, &[(of("a.txt"), "B.txt".to_owned())], None)
+        .expect("renamed");
+    assert_eq!(whole(&open, &door, "B (2).txt"), b"a.txt");
+    // Its own name, written otherwise, is free.
+    open.rename(&door, &[(of("b.txt"), "B.txt".to_owned())], None)
+        .expect("renamed");
+    assert_eq!(whole(&open, &door, "B.txt"), b"b.txt");
+}
+
+/// Renamed on two machines at once, a file has two names in the account: moved
+/// out, it is in the folder under neither. Sabotage: delete the newest alone.
+#[test]
+fn red_team_a_file_renamed_apart_leaves_the_folder_whole() {
+    let (_dir, node) = node();
+    let door = |ask: &Ask| ask.look(&node);
+    let open = create(&door, "a", false, PASSWORD).expect("made");
+    node.store.write_file("a.txt", b"mine").expect("write");
+    let moves = [("a.txt".to_owned(), "a.txt".to_owned())];
+    open.take(&door, &moves).expect("moved");
+    let file = open.files(&door).expect("files").remove(0);
+    let sealed = node.store.read_file(&file.paths[0]).expect("read");
+    let apart = open.sealed_path(&file.id, "b.txt", None).expect("a path");
+    let sealed = sealed.expect("there");
+    itsanas_store::private::put(&node.store, &apart, &sealed[..], None).expect("put");
+    let file = open.files(&door).expect("files").remove(0);
+    assert_eq!(file.paths.len(), 2);
+    let back = open.give_back(&door, &[(file, "back.txt".to_owned())]);
+    assert_eq!(back.expect("moved").done, 1);
+    assert!(open.files(&door).expect("files").is_empty(), "still there");
+}
+
+/// A new folder called as one whose password is lost, and the wrong one would
+/// be deleted. Sabotage: take the first of that title.
+#[test]
+fn red_team_two_folders_of_one_title_are_told_apart_by_their_number() {
+    let (_dir, node) = node();
+    let door = |ask: &Ask| ask.look(&node);
+    let first = create(&door, "Papiers", false, PASSWORD).expect("made");
+    create(&door, "Papiers", false, PASSWORD).expect("made");
+    create(&door, "Autre", false, PASSWORD).expect("made");
+    let (folders, _) = all(&door).expect("folders");
+    let why = command::named(&folders, "Papiers").expect_err("which one");
+    let number = id_text(first.id());
+    assert!(why.message().contains(&number), "{}", why.message());
+    let named = |said: &str| command::named(&folders, said).map(|one| one.id);
+    assert_eq!(named(&number).expect("by its number"), *first.id());
+    assert!(named("Autre").is_ok());
+    assert!(named("autre chose").is_err());
+}
+
+/// Typed in a search, the password of a hidden folder opens it; anything else
+/// says nothing, not that there is one. Sabotage: try the folders that are shown
+/// too; or answer why nothing was found.
+#[test]
+fn red_team_a_hidden_folder_opens_by_its_password_typed_in_a_search() {
+    let (_dir, node) = node();
+    let home = node.home.as_path();
+    let door = |ask: &Ask| ask.look(&node);
+    let nobody = |_: &Ask| -> Answer { panic!("too short to be one, and the account was read") };
+    assert!(
+        kept::look(home, &nobody, "photo")
+            .expect("asked")
+            .is_empty()
+    );
+    create(&door, "Montré", false, "le mot montré").expect("made");
+    assert!(
+        kept::look(home, &door, "le mot montré")
+            .expect("asked")
+            .is_empty()
+    );
+    create(&door, "Caché", true, PASSWORD).expect("made");
+    kept::close(home, None);
+    kept::changed(home);
+    for typed in ["vacances", "un mot lon", "un mot long "] {
+        assert!(
+            kept::look(home, &door, typed).expect("asked").is_empty(),
+            "{typed}"
+        );
+    }
+    let found = kept::look(home, &door, PASSWORD).expect("asked");
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].title, "Caché");
+    assert!(
+        kept::get(home, found[0].id()).is_ok(),
+        "found, and not open"
+    );
+    kept::close(home, None);
+    assert!(kept::get(home, found[0].id()).is_err(), "closed, and open");
+}
+
+/// Who types at random soon tries nothing, even the right one; the same word
+/// again costs no try. Sabotage: `look` without `tries::search`.
+#[test]
+fn red_team_a_search_is_no_way_to_guess_a_password() {
+    let (_dir, node) = node();
+    let home = node.home.as_path();
+    let door = |ask: &Ask| ask.look(&node);
+    create(&door, "Caché", true, PASSWORD).expect("made");
+    kept::close(home, None);
+    for _ in 0..50 {
+        assert!(
+            kept::look(home, &door, "le même mot")
+                .expect("asked")
+                .is_empty()
+        );
+    }
+    assert_eq!(kept::look(home, &door, PASSWORD).expect("asked").len(), 1);
+    for guess in 0..25 {
+        let typed = format!("essai {guess}");
+        assert!(kept::look(home, &door, &typed).expect("asked").is_empty());
+    }
+    assert!(
+        kept::look(home, &door, PASSWORD).expect("asked").is_empty(),
+        "guessed on"
+    );
+    let (folders, _) = all(&door).expect("folders");
+    for _ in 0..5 {
+        assert!(kept::unlock(home, &folders[0], "un autre mot").is_err());
+    }
+    let why = kept::unlock(home, &folders[0], PASSWORD).expect_err("tried on");
+    assert!(why.message().contains("too many"), "{}", why.message());
+}
+
+/// No file of the home holds a key, a name or a password, whatever was done.
+/// Sabotage: the proof or the keys in the form of the question; or the words of
+/// a search.
+#[test]
+fn red_team_no_question_about_a_private_folder_is_written_with_its_secrets() {
+    let (_dir, node) = node();
+    let door = |ask: &Ask| {
+        let written = ask.written_for_tests();
+        for secret in ["key", "proof", "notes.txt", PASSWORD] {
+            assert!(!written.contains(secret), "{written} says {secret}");
+        }
+        ask.look(&node)
+    };
+    node.store.write_file("notes.txt", b"mine").expect("write");
+    let open = create(&door, "Papiers", true, PASSWORD).expect("made");
+    let moves = [("notes.txt".to_owned(), "notes.txt".to_owned())];
+    open.take(&door, &moves).expect("moved");
+    let file = open.files(&door).expect("files").remove(0);
+    open.give_back(&door, &[(file, "b.txt".to_owned())])
+        .expect("back");
+    let search = Ask::new("files", &[("find", PASSWORD)]);
+    let written = search.written_for_tests();
+    assert!(!written.contains(PASSWORD), "{written}");
+}

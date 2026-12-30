@@ -10,8 +10,9 @@
 //! The 24 words and the passphrase. Every extension allowed to "read all
 //! sites" reads this page too, so the engine asks for secrets in the native
 //! windows of [`super::secrets`], and the page only says that a window opened
-//! and polls until it is done. Nothing in this module receives, holds or
-//! sends a secret: it hands the engine [`Answers`] (none of which is one) and
+//! and polls until it is done. One password alone is typed in the page, that of
+//! a hidden private folder, in the search that opens it ([`private`]). Nothing
+//! else in this module receives, holds or sends a secret: it hands the engine [`Answers`] (none of which is one) and
 //! relays its [`Event`]s, which carry none (the engine's own red-team test).
 //! `red_team_no_response_ever_carries_a_recovery_word_or_the_passphrase`
 //! drives a whole setup through the API and reads every byte that came back.
@@ -63,6 +64,7 @@ mod email;
 mod holdings;
 mod places;
 mod preferences;
+mod private;
 mod rooms;
 mod routing;
 mod settings_actions;
@@ -114,6 +116,7 @@ const TEXT: &str = "text/plain; charset=utf-8";
 /// in the last, so their order is the script's.
 const APP_JS: &str = concat!(
     include_str!("app/page.js"),
+    include_str!("app/hidden.js"),
     include_str!("app/setup.js"),
     include_str!("app/settings.js"),
     include_str!("app/trash.js"),
@@ -144,11 +147,13 @@ const I18N_JS: &str = concat!(
     include_str!("i18n/fr.js"),
     include_str!("i18n/fr-history.js"),
     include_str!("i18n/fr-photos.js"),
+    include_str!("i18n/fr-private.js"),
     include_str!("i18n/fr-invite.js"),
     include_str!("i18n/fr-market.js"),
     include_str!("i18n/zh.js"),
     include_str!("i18n/zh-history.js"),
     include_str!("i18n/zh-invite.js"),
+    include_str!("i18n/zh-private.js"),
     include_str!("i18n/zh-photos.js"),
 );
 /// The project's icon (docs/assets), in the header and as the favicon.
@@ -245,6 +250,8 @@ struct Context {
     copying: Mutex<Option<Running>>,
     /// The photos and films this page may read ([`media`]).
     given: Mutex<media::Given>,
+    /// The files on their way into private folders ([`private`]).
+    sent: Mutex<private::Sent>,
 }
 
 /// 128 random bits, in hexadecimal: what nobody can guess.
@@ -317,6 +324,7 @@ impl Server {
                 programs_asked: AtomicBool::new(false),
                 copying: Mutex::new(None),
                 given: Mutex::default(),
+                sent: Mutex::default(),
             }),
         })
     }
@@ -343,11 +351,14 @@ impl Server {
             return false;
         }
         while !self.ctx.should_stop(idle) {
-            match self.listener.accept() {
-                Ok((stream, _)) => self.dispatch(stream),
-                Err(_) => std::thread::sleep(Duration::from_millis(50)),
+            if let Ok((stream, _)) = self.listener.accept() {
+                self.dispatch(stream);
+            } else {
+                crate::private::kept::sweep();
+                std::thread::sleep(Duration::from_millis(50));
             }
         }
+        crate::private::kept::close(&self.ctx.home, None);
         lock(&self.ctx.run).phase == Phase::Done
     }
 

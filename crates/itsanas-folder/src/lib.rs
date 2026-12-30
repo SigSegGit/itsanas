@@ -61,6 +61,12 @@ pub use watch::{Change, Watcher};
 use renames::{Contents, pair_renames};
 use spelling::Recased;
 
+/// Whether `path` is in a private folder: sealed, it is nobody's to read here,
+/// and the store has it.
+fn is_private(path: &str) -> bool {
+    path.starts_with(itsanas_store::private::UNDER)
+}
+
 /// Whether a pass may write the deletions it found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Deletions {
@@ -303,6 +309,10 @@ impl Folder {
         let mut on_disk = std::mem::take(&mut scanned.found);
         let mut in_store = store.entries()?;
         let mut ledger = store.local_states()?;
+        self.let_go_of_private(store, &ledger)?;
+        on_disk.retain(|path, _| !is_private(path));
+        in_store.retain(|(path, _)| !is_private(path));
+        ledger.retain(|(path, _)| !is_private(path));
         let mut unseen = scanned.unseen(folds);
         on_disk.retain(|path, _| !unseen.hides(path));
         in_store.retain(|(path, _)| !unseen.hides(path));
@@ -316,7 +326,7 @@ impl Folder {
             if recased.any() {
                 in_store = store.entries()?;
                 ledger = store.local_states()?;
-                in_store.retain(|(path, _)| !unseen.hides(path));
+                in_store.retain(|(path, _)| !unseen.hides(path) && !is_private(path));
                 ledger.retain(|(path, _)| !unseen.hides(path));
             }
         }
@@ -337,6 +347,18 @@ impl Folder {
             self.skip_case_twins(store, &mut views, report)?;
         }
         Ok((views, recased))
+    }
+
+    /// The files of private folders a version before 0.1.38 wrote here, sealed
+    /// and of no use to anybody: the store has them.
+    fn let_go_of_private(&self, store: &Store, ledger: &[(String, LocalState)]) -> Result<()> {
+        for (path, _) in ledger.iter().filter(|(path, _)| is_private(path)) {
+            match std::fs::remove_file(self.root.join(path)) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {}
+                _ => store.clear_local_state(path)?,
+            }
+        }
+        Ok(())
     }
 
     /// [`trash::take_out_changed`], by what the store has now.

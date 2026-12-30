@@ -11,6 +11,7 @@ use super::{FREED_PER_ROUND, KeepingReport, round, turn_of};
 
 mod always;
 mod held;
+mod private;
 
 struct Machine {
     _dir: tempfile::TempDir,

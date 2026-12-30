@@ -32,8 +32,15 @@ use crate::node::Node;
 
 mod answers;
 mod photos;
+mod private;
+mod unsaid;
 
 pub(crate) use photos::{PART, part_of};
+pub(crate) use private::staged;
+pub(crate) use unsaid::Unsaid;
+
+/// The words of a search, in the form of a question.
+const FIND: &str = "find";
 
 /// The question waiting, in the node's home.
 pub(crate) const DESK: &str = "desk";
@@ -73,6 +80,8 @@ const MAX_ANSWER: u64 = 1024 * 1024 * 1024;
 pub struct Ask {
     what: String,
     form: Vec<(String, String)>,
+    /// What goes with it and is never written in a file.
+    unsaid: Option<Unsaid>,
 }
 
 impl Ask {
@@ -88,6 +97,16 @@ impl Ask {
         Self {
             what: what.to_owned(),
             form,
+            unsaid: None,
+        }
+    }
+
+    /// This question, with what must be in no file: handed to the daemon over
+    /// the loopback connection once it proved it read the question.
+    pub(crate) fn with_unsaid(self, unsaid: Unsaid) -> Self {
+        Self {
+            unsaid: Some(unsaid),
+            ..self
         }
     }
 
@@ -120,6 +139,8 @@ impl Ask {
                 | "photos.trash"
                 | "email.set"
                 | "email.remove"
+                | "private.take"
+                | "private.erase"
         ) || (self.what == "files.change"
             && self
                 .form
@@ -175,15 +196,42 @@ impl Ask {
         })
     }
 
-    fn waits(&self) -> Duration {
+    pub(crate) fn waits(&self) -> Duration {
         match self.what.as_str() {
-            "file" | "terminal" => TERMINAL_WAITS,
+            "file" | "terminal" | "private.put" | "private.take" | "private.back" => TERMINAL_WAITS,
             _ => ANSWERS,
         }
     }
 
     fn to_json(&self) -> Value {
-        json!({ "what": self.what, "form": self.form })
+        json!({ "what": self.what, "form": self.form, "unsaid": self.unsaid.is_some() })
+    }
+
+    /// The words of a search are in no file either: one may be the password of
+    /// a hidden folder.
+    fn quietly(&self) -> Self {
+        let mut next = self.clone();
+        if next.unsaid.is_none()
+            && let Some(at) = next.form.iter().position(|(key, _)| key == FIND)
+        {
+            let (_, words) = next.form.remove(at);
+            next.unsaid = Some(Unsaid::new(&json!({ FIND: words })));
+        }
+        next
+    }
+
+    /// What the file of this question says.
+    #[cfg(test)]
+    pub(crate) fn written_for_tests(&self) -> String {
+        self.quietly().to_json().to_string()
+    }
+
+    /// [`Self::quietly`], once heard.
+    fn hearing(&mut self, unsaid: Unsaid) {
+        match unsaid.value()[FIND].as_str() {
+            Some(words) => self.form.push((FIND.to_owned(), words.to_owned())),
+            None => self.unsaid = Some(unsaid),
+        }
     }
 
     fn from_json(value: &Value) -> Option<Self> {
@@ -195,6 +243,7 @@ impl Ask {
                 .iter()
                 .map(|pair| Some((text(&pair[0])?, text(&pair[1])?)))
                 .collect::<Option<_>>()?,
+            unsaid: None,
         })
     }
 }
@@ -365,6 +414,7 @@ pub(crate) fn ask(home: &Path, what: &Ask) -> Option<Answer> {
 
 /// Leave the question and wait for the daemon to come and carry it out.
 fn reach(home: &Path, what: &Ask, patience: Duration) -> Option<BufReader<TcpStream>> {
+    let what = &what.quietly();
     // The file holds one question, of this program or another. Let go of once
     // the daemon has taken it, so a long answer holds up no other; and of this
     // home alone, so a daemon that is deaf holds up no question to another's.
@@ -399,7 +449,7 @@ fn reach(home: &Path, what: &Ask, patience: Duration) -> Option<BufReader<TcpStr
         };
         // Anything on this computer can connect; only what read the file
         // knows the word.
-        if let Some(stream) = hear(stream, &said, what.waits()) {
+        if let Some(stream) = hear(stream, &said, what) {
             return Some(stream);
         }
     }
@@ -412,15 +462,21 @@ fn reach(home: &Path, what: &Ask, patience: Duration) -> Option<BufReader<TcpStr
 
 /// Whether what connected knows the word; if so it is told to go on, and from
 /// here the question is the daemon's to do, and no one else's.
-fn hear(mut stream: TcpStream, said: &str, waits: Duration) -> Option<BufReader<TcpStream>> {
+fn hear(mut stream: TcpStream, said: &str, what: &Ask) -> Option<BufReader<TcpStream>> {
     stream.set_nonblocking(false).ok()?;
     stream.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
     let mut reader = BufReader::new(stream.try_clone().ok()?);
     let mut first = String::new();
     let read = reader.by_ref().take(64).read_line(&mut first);
     read.ok().filter(|_| first.trim_end() == said)?;
-    stream.set_read_timeout(Some(waits)).ok()?;
+    // On the handle that reads: Windows keeps a wait by handle, not by socket,
+    // and an answer that took two seconds was "still being done".
+    let reads = reader.get_ref();
+    reads.set_read_timeout(Some(what.waits())).ok()?;
     stream.write_all(b"go\n").ok()?;
+    if let Some(unsaid) = &what.unsaid {
+        unsaid.send(&mut stream).ok()?;
+    }
     Some(reader)
 }
 
@@ -503,7 +559,7 @@ fn take(home: &Path) -> Option<Value> {
 /// asker was gone and nothing was done.
 fn reply(node: &Node, question: &Value, one_change: &Mutex<()>) -> Option<bool> {
     let port = u16::try_from(question["port"].as_u64()?).ok()?;
-    let ask = Ask::from_json(&question["ask"])?;
+    let mut ask = Ask::from_json(&question["ask"])?;
     if ask.is_kept_from_the_desk(&node.home) {
         return None;
     }
@@ -520,6 +576,9 @@ fn reply(node: &Node, question: &Value, one_change: &Mutex<()>) -> Option<bool> 
     stream.read_exact(&mut go).ok()?;
     if &go != b"go\n" {
         return None;
+    }
+    if question["ask"]["unsaid"].as_bool() == Some(true) {
+        ask.hearing(Unsaid::heard(&mut stream)?);
     }
     if let Some(job) = ask.job() {
         crate::jobs::clear_old(&node.home, job.path.as_path());
@@ -606,6 +665,27 @@ mod tests {
         while stance(home) != Some(Stance::Answering) {
             std::thread::sleep(Duration::from_millis(10));
         }
+    }
+
+    /// The first word has two seconds to come, and on Windows the answer had no
+    /// more: what took longer was said to be still being done. Sabotage: set
+    /// the longer wait on the handle that writes.
+    #[test]
+    fn red_team_an_answer_longer_to_come_than_the_first_word_is_heard() {
+        let door = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind");
+        let address = door.local_addr().expect("address");
+        let daemon = std::thread::spawn(move || {
+            let mut stream = TcpStream::connect(address).expect("connect");
+            stream.write_all(b"word\n").expect("word");
+            let mut go = [0; 3];
+            stream.read_exact(&mut go).expect("go");
+            std::thread::sleep(Duration::from_millis(2_600));
+            stream.write_all(br#"{"ok":"done"}"#).expect("answer");
+        });
+        let (stream, _) = door.accept().expect("accept");
+        let heard = hear(stream, "word", &Ask::new("private", &[])).expect("the word");
+        assert_eq!(listen(heard).expect("an answer"), "done");
+        daemon.join().expect("the daemon");
     }
 
     /// The bug of 2026-12-13: a look at the machines ended the daemon in the
@@ -823,7 +903,7 @@ mod tests {
             std::thread::scope(|scope| {
                 scope.spawn(|| {
                     let (stream, _) = listener.accept().expect("accept");
-                    drop(hear(stream, "w", Duration::from_secs(1)));
+                    drop(hear(stream, "w", &Ask::new("places", &[])));
                 });
                 reply(&node, &question, &Mutex::new(()));
             });
@@ -895,7 +975,7 @@ mod tests {
         });
         let (stream, _) = listener.accept().expect("accept");
         assert!(
-            hear(stream, "the word", ANSWERS).is_none(),
+            hear(stream, "the word", &Ask::new("places", &[])).is_none(),
             "a forger was believed"
         );
         forger.join().expect("forger");

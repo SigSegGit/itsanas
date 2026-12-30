@@ -1,0 +1,58 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-store",
+    "--lib",
+    "--",
+    "catalogue::private"
+  ],
+  "defences": {
+    "a folder without its lock is not told": {
+      "file": "crates/itsanas-store/src/catalogue/private.rs",
+      "live": "            let folder = found.entry(id).or_insert_with(|| Folder {\n                id,\n                locks: Vec::new(),\n                files: 0,\n                bytes: 0,\n            });\n            folder.files += 1;",
+      "dead": "            let Some(folder) = found.get_mut(&id) else {\n                continue;\n            };\n            folder.files += 1;"
+    },
+    "any file is a private one": {
+      "file": "crates/itsanas-store/src/catalogue/private.rs",
+      "live": "    if let Some(stray) = paths.iter().find(|path| object_at(path).is_none()) {\n        return Err(refused(stray, \"not a file of a private folder\"));\n    }\n",
+      "dead": ""
+    },
+    "a private file written over": {
+      "file": "crates/itsanas-store/src/catalogue/private.rs",
+      "live": "entry.ok_or_else(|| refused(path, \"a private file is never written over\"))",
+      "dead": "entry.map_or_else(|| store.stat(path).map(|now| now.expect(\"there\")), Ok)"
+    },
+    "its history can be read": {
+      "file": "crates/itsanas-store/src/catalogue.rs",
+      "live": "found.retain(|version| !gone.hides(path, version.recorded_unix));",
+      "dead": "let _ = gone;"
+    },
+    "what changed names it": {
+      "file": "crates/itsanas-store/src/catalogue/activity.rs",
+      "live": "said.retain(|word| !gone.hides(&word.path, word.at));",
+      "dead": "let _ = gone;"
+    },
+    "a folder as it was brings it back": {
+      "file": "crates/itsanas-store/src/catalogue/rewind.rs",
+      "live": "then.retain(|path, _| !gone.hides(path, at));",
+      "dead": "let _ = gone;"
+    },
+    "an edit deleted unread": {
+      "file": "crates/itsanas-store/src/store/write.rs",
+      "live": "if now.is_none_or(|now| now.version != *version) {",
+      "dead": "let _ = version;\n        if now.is_none() {"
+    },
+    "a file that stays loses its history": {
+      "file": "crates/itsanas-store/src/catalogue/private.rs",
+      "live": "        // Still an ordinary file, with all that it was.\n        store.remove_file(&gone)?;\n",
+      "dead": ""
+    },
+    "one that went in before is told again": {
+      "file": "crates/itsanas-store/src/catalogue/private.rs",
+      "live": "if !went && before.is_none() {",
+      "dead": "let _ = before;\n    if !went {"
+    }
+  }
+}

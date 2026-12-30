@@ -66,6 +66,13 @@ enum Core {
     /// The files that every word of `asked` names, the account listed `again`.
     static func find(_ asked: String, again: Bool) throws -> [String: Any] { try object(itsanas_find(asked, again)) }
     static func findOver() { itsanas_find_over() }
+    /// The hidden private folders whose password is `typed`, open. It tries a
+    /// password, which takes a moment: never waited for by the search.
+    static func privateLook(_ typed: String) throws -> [[String: Any]] {
+        try object(itsanas_private_look(typed))["found"] as? [[String: Any]] ?? []
+    }
+    /// Files for the page of the private folders to move in.
+    static func privateChoose(_ paths: [String]) throws { _ = try take(itsanas_private_choose(json(paths))) }
     /// What accounts share (crates/itsanas-cli/src/phone/sharing.rs).
     static func shared(_ asked: [String: Any]) throws -> [String: Any] { try object(itsanas_shared(json(asked))) }
     static func get(_ path: String, to destination: String) throws { _ = try take(itsanas_get(path, destination)) }

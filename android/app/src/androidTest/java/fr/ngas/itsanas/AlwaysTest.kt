@@ -36,8 +36,7 @@ class AlwaysTest {
             compose.onAllNodesWithText(Flows.string(R.string.always_here), substring = true)
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        Flows.click(compose, "file-more")
-        Flows.waitTag(compose, "file-details", "the menu of a file does not offer its details", 10)
+        Flows.menu(compose, "file-more", "file-details", "the menu of a file does not offer its details")
         assertTrue("a file kept always here is still offered to be freed", !Flows.has(compose, "file-free"))
         Flows.click(compose, "file-details")
         Flows.waitTag(compose, "file-details-body", "the details of a file never opened", 10)
@@ -61,8 +60,7 @@ class AlwaysTest {
     private fun change() {
         compose.onAllNodesWithTag("file-row")[0].performSemanticsAction(SemanticsActions.OnLongClick)
         Flows.waitTag(compose, "files-more-chosen", "one file chosen offers no menu", 10)
-        Flows.click(compose, "files-more-chosen")
-        Flows.waitTag(compose, "files-always-chosen", "the menu cannot keep a file always here", 10)
+        Flows.menu(compose, "files-more-chosen", "files-always-chosen", "the menu cannot keep a file always here")
         Flows.click(compose, "files-always-chosen")
         Flows.waitNoTag(compose, "files-more-chosen", "the file stayed chosen")
     }

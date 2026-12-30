@@ -23,6 +23,7 @@
     $('jump').addEventListener('change', jumpTo);
     let typing = 0;
     $('find').addEventListener('input', function () {
+      lookHidden($('find'), $('hidden-found'), toPrivate);
       clearTimeout(typing);
       typing = setTimeout(function () { chosen.clear(); draw(); }, 200);
     });

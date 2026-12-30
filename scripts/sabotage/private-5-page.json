@@ -1,0 +1,29 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "page_runs",
+    "desk::"
+  ],
+  "defences": {
+    "the key read before the folder": {
+      "file": "crates/itsanas-cli/src/setup/web/private/start.js",
+      "live": "    const asked = /(?:^#|&)folder=([0-9a-f]{32})$/.exec(location.hash);\n    readToken();\n",
+      "dead": "    readToken();\n    const asked = /(?:^#|&)folder=([0-9a-f]{32})$/.exec(location.hash);\n"
+    },
+    "where it was ticked is not said": {
+      "file": "crates/itsanas-cli/src/setup/web/private/files.js",
+      "live": "{ files: some, from: from }",
+      "dead": "{ files: some }"
+    },
+    "an answer has two seconds": {
+      "file": "crates/itsanas-cli/src/desk.rs",
+      "live": "let reads = reader.get_ref();",
+      "dead": "let reads = &stream;"
+    }
+  }
+}

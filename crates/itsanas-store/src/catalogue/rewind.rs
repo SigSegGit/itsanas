@@ -125,6 +125,8 @@ pub fn changed_since(
             then.insert(path, entry);
         }
     }
+    let gone = super::private::Gone::of(store, vault)?;
+    then.retain(|path, _| !gone.hides(path, at));
     then.retain(|path, entry| !hidden(trashed_then.get(*path), entry.modified_unix, entry.size));
 
     let trashed = deletion::shared(store, vault)?;

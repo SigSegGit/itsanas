@@ -54,8 +54,7 @@ class FolderGesturesTest {
 
     private fun folderMenu(tag: String) {
         Flows.waitTag(compose, "folder-more", "the folder is not listed, or has no menu")
-        Flows.click(compose, "folder-more")
-        Flows.waitTag(compose, tag, "the menu of a folder does not offer $tag", 10)
+        Flows.menu(compose, "folder-more", tag, "the menu of a folder does not offer $tag")
         Flows.click(compose, tag)
     }
 

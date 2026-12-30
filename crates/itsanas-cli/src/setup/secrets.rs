@@ -68,6 +68,31 @@ pub(crate) enum Ask<'a> {
     RecoveryPhrase { again: Option<(&'a str, &'a str)> },
 }
 
+/// Which password of a private folder is asked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FolderPassword {
+    /// A new one.
+    New,
+    /// The new one again, to be sure of it.
+    Again,
+    /// The one it has.
+    Open,
+}
+
+impl FolderPassword {
+    /// The question of the folder `title` in one word, for a screen that has its
+    /// own words for it: `private:new:Papers`.
+    #[must_use]
+    pub fn asked(self, title: &str) -> String {
+        let which = match self {
+            Self::New => "new",
+            Self::Again => "again",
+            Self::Open => "open",
+        };
+        format!("private:{which}:{title}")
+    }
+}
+
 /// Where the questions are put. The engine knows nothing else about it.
 pub trait SecretPrompt {
     /// Show the words and return what was typed at `positions`, or `None`
@@ -81,6 +106,20 @@ pub trait SecretPrompt {
     fn new_passphrase(&mut self) -> Result<Secret>;
     /// An existing passphrase.
     fn passphrase(&mut self, purpose: &str) -> Result<Secret>;
+    /// A password of the private folder `title`: not the passphrase, and said so.
+    fn folder_password(&mut self, title: &str, which: FolderPassword) -> Result<Secret> {
+        self.passphrase(&match which {
+            FolderPassword::New => format!(
+                "Choose the password of the private folder {title}. Nobody can give it back to you, and what is in the folder is lost without it."
+            ),
+            FolderPassword::Again => {
+                format!("The password of {title} again, to be sure of it.")
+            }
+            FolderPassword::Open => format!(
+                "The password of the private folder {title}, chosen when it was made. It is not the passphrase of the account."
+            ),
+        })
+    }
     /// Show the 24 words of an account that already exists, for someone who
     /// wants to read them again. Nothing is asked back that matters: a window
     /// that wants three words typed is satisfied by whatever is typed, because
