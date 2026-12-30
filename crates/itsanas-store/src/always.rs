@@ -97,10 +97,8 @@ pub(crate) fn joined(dir: &Path, from: &str, moves: &[(String, String)]) -> std:
     let always = list(dir);
     let mut next = always.clone();
     for (old, new) in moves {
-        if by(&always, old).is_some() {
-            if by(&next, new).is_none() {
-                next.insert(new.clone());
-            }
+        if by(&always, old).is_some() && by(&next, new).is_none() {
+            next.insert(new.clone());
         }
     }
     if next == always {
