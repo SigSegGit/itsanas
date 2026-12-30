@@ -31,8 +31,9 @@ mod withdrawn;
 #[cfg(test)]
 pub(crate) use account_files::shown;
 pub use account_files::{
-    PLEDGES_FRESH_FOR, bring_back, file_at, free_path, get_file, list_all, list_at, move_into,
-    new_folder, put_beside, put_file, refresh_old_pledges, rename, versions_of, write_file,
+    PLEDGES_FRESH_FOR, bring_back, copy_into, file_at, free_path, get_file, list_all, list_at,
+    move_into, new_folder, put_beside, put_file, refresh_old_pledges, rename, versions_of,
+    write_file,
 };
 pub use albums::album;
 pub use alerts::alert_due;
@@ -211,6 +212,12 @@ pub fn status_of(node: &Node) -> Answer {
         stats.bytes_on_disk,
         itsanas_discover::now_unix(),
     );
+    let short = crate::left_to_send::short_bytes(
+        node,
+        &coverage,
+        stats.bytes_on_disk,
+        itsanas_discover::now_unix(),
+    )?;
     // The wait starts here too: a phone whose scheduled sync never runs would
     // otherwise have no date to age from, and read as fine for ever.
     crate::note_phone_contact(&node.home, false, itsanas_discover::now_unix());
@@ -236,6 +243,7 @@ pub fn status_of(node: &Node) -> Answer {
         "liveChunks": coverage.live_chunks,
         "copiesWanted": crate::SAFE_COPIES,
         "leftBytes": left.bytes,
+        "shortBytes": short,
         "leftSeconds": left.seconds,
         "safe": crate::account_is_safe(&coverage),
         "settling": crate::left_to_send::settling(&node.home, &coverage, itsanas_discover::now_unix()),

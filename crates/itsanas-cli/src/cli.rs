@@ -238,6 +238,15 @@ pub(crate) enum Command {
         #[arg(long, value_parser = ["key", "news"])]
         section: Option<String>,
     },
+    /// Open an invitation's link: what the system runs when one is clicked.
+    #[command(hide = true)]
+    OpenLink {
+        /// In this process: on Windows another one, without a window, does it.
+        #[arg(long)]
+        here: bool,
+        /// The link, `itsanas://join#...`.
+        link: String,
+    },
     /// Open the account's photos and films in the browser: by month, by album,
     /// the favourites, those that look alike.
     Photos,

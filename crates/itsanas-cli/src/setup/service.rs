@@ -24,11 +24,13 @@
 //! runs the platform's tools.
 
 mod launchd;
+mod links;
 mod mac_app;
 mod passphrase_file;
 mod refresh;
 mod texts;
 
+pub(crate) use self::links::open as open_link;
 pub(crate) use self::passphrase_file::{
     fits_service_file, launchd_disabled, read_passphrase_file, write_passphrase_file,
 };
@@ -500,6 +502,7 @@ impl Platform {
             std::fs::write(&ico, TRAY_ICO).map_err(io_at(&ico))?;
             run_powershell(&windows_tray_script(&self.names, &script, &bin_dir))
                 .map_err(failed("could not put the tray icon in the Startup folder"))?;
+            self.open_links(&bin_dir.join("itsanas.exe"));
             let _ = write!(said, ", tray icon at logon ({})", self.names.tray_shortcut);
         }
         Ok(said)
@@ -538,6 +541,7 @@ impl Platform {
             write_file(&entry, &autostart_desktop(&self.names, &script))?;
             let _ = write!(said, ", tray at login ({})", entry.display());
             // And now, when there is a desktop to draw in, as on Windows.
+            self.open_links(&exe);
             if std::env::var_os("DISPLAY").is_some()
                 || std::env::var_os("WAYLAND_DISPLAY").is_some()
             {
@@ -765,6 +769,7 @@ impl ServiceControl for Platform {
     }
 
     fn uninstall(&self) -> Result<()> {
+        self.forget_links();
         let gone = |path: PathBuf| match std::fs::remove_file(&path) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(CliError::Io {
                 path,

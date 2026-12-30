@@ -25,7 +25,7 @@ pub(super) fn xml_escape(text: &str) -> String {
 
 /// One argument of a `.desktop` file's `Exec=`, quoted as its specification
 /// asks.
-fn desktop_quote(text: &str) -> String {
+pub(super) fn desktop_quote(text: &str) -> String {
     let mut out = String::from("\"");
     for character in text.chars() {
         if matches!(character, '"' | '`' | '$' | '\\') {

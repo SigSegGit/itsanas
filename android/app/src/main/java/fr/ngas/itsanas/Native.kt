@@ -236,6 +236,9 @@ object Native {
     external fun trashPutFolder(folder: String): String
 
     /** All of these files into [folder], the top of the account when it is empty; or none, and why. */
+    /** Copy files and folders into a folder, each beside what is there: `{"copied"}`. */
+    external fun copyInto(pathsJson: String, folder: String): String
+
     external fun moveInto(pathsJson: String, folder: String): String
 
     /** Delete many files of the trash for good at once; [pathsJson] is a JSON list. */
@@ -344,6 +347,8 @@ data class Status(
     /** What no other machine holds yet, and how long sending it takes when a recent pace says so. */
     val leftBytes: Long,
     val leftSeconds: Long?,
+    /** About what has fewer copies elsewhere than wanted, that part included. */
+    val shortBytes: Long,
     val safe: Boolean,
     /** Not safe for a moment only: a file just added is on its way. */
     val settling: Boolean,
@@ -418,6 +423,7 @@ object Answers {
             copiesWanted = o.getInt("copiesWanted"),
             leftBytes = o.optLong("leftBytes"),
             leftSeconds = if (o.isNull("leftSeconds")) null else o.getLong("leftSeconds"),
+            shortBytes = o.optLong("shortBytes"),
             safe = o.getBoolean("safe"),
             settling = o.optBoolean("settling"),
             failing = o.getInt("failing"),

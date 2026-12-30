@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-30 — 3007 test functions across 58 binaries, 29 of them
-`#[ignore]`d, plus 2 doctests. 1615 are red-team tests.**
+**Last updated: 2026-12-30 — 3013 test functions across 58 binaries, 29 of them
+`#[ignore]`d, plus 2 doctests. 1619 are red-team tests.**
 
-**2723 of the 3007 tests have an entry of their own on this page** — an *entry*,
+**2729 of the 3013 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -167,7 +167,7 @@ guarantee and is not one.
 | `itsanas-sync` deletion rules (`tests/deletion.rs`) | 13 |
 | `itsanas-sync` replay from nothing (`tests/replay.rs`) | 4 |
 | `itsanas-net` unit | 101 |
-| `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 134 (1 `#[ignore]`d) |
+| `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 135 (1 `#[ignore]`d) |
 | `itsanas-net` relay (`tests/relay.rs`) | 7 |
 | `itsanas-net` eviction (`tests/eviction.rs`) | 4 |
 | `itsanas-net` placement (`tests/placement/main.rs`) | 26 |
@@ -189,7 +189,7 @@ guarantee and is not one.
 | `itsanas-folder` copies no log names (`tests/leftovers.rs`) | 1 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 852 (3 `#[ignore]`d) |
+| `itsanas-cli` unit | 857 (3 `#[ignore]`d) |
 | `itsanas-android` unit | 38 |
 | `itsanas-ios` unit | 30 |
 | `itsanas-drive` unit | 41 |
@@ -236,9 +236,9 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `placement-audit` | where copies go, audits, reliability, release | 75 |
 | `ledger` | what several coordinators agree on | 93 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
-| `peers-sync` | two nodes over sockets, logs and convergence | 245 |
+| `peers-sync` | two nodes over sockets, logs and convergence | 246 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 148 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 561 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 564 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -1543,7 +1543,7 @@ and is catalogued with that crate.
 | **`red_team_a_strangers_long_log_is_not_read_whole`** | One page a session of a chain signed by a key off the roster, and the sibling's log is applied without waiting for it. Sabotaged (`scripts/sabotage/whole-restore.json`): red. |
 | **`red_team_a_host_that_invents_devices_fills_nothing`** | Of a hundred chains signed by keys made for it, a host has a few kept, one page of each and once; the sibling's log is read. Sabotaged (`scripts/sabotage/audit-2b.json`): red. |
 
-# `itsanas-net` — two-node tests (134)
+# `itsanas-net` — two-node tests (135)
 
 Real stores, real chunking, real sealing, real signatures, real TCP.
 `tests/two_nodes/`.
@@ -1691,6 +1691,7 @@ Real stores, real chunking, real sealing, real signatures, real TCP.
 | **`red_team_a_stop_ends_a_session_that_waits_or_sends_on_a_silent_line`** | `Limits::halt` ends a session within a second or two, blocked reading or blocked writing. A stop or a pause waited for the thirty seconds of a silent machine, or the five minutes of a slow one. On Windows neither a shutdown from another thread nor a write timeout does it, hence the write that never blocks. Sabotaged (`bad-network.json`): red. |
 | **`red_team_a_stopping_listener_does_not_wait_for_a_peer_that_says_nothing`** | A stopping listener gives the answers under way two seconds, then ends every session: a caller connected and silent held the stop for thirty. Sabotaged (`bad-network.json`): red. |
 | **`red_team_a_session_with_nothing_new_does_not_read_every_record_of_the_machine`** | 300 files and 300 segments on a host that holds them all: once a session has found every recorded chunk on this disk, the next reads under a quarter of its bytes and under 64 KB, counted at the storage backend with next to no cache. Before, each session read every record of the machine and looked for each chunk on the disk, and read this one's whole log. Sabotaged (the records, or the log, read again): red each. Plan: `scripts/sabotage/idle-session.json`. |
+| **`red_team_a_copy_the_other_machine_got_by_itself_counts_at_the_next_round`** | A computer gives one file to a phone and to a third machine of the account: at the phone's next round with that machine, the copy it got by itself is recorded, whether the two hold all the same or differ elsewhere, and also when the phone's program was started again in between. Before, a round with nothing to send recorded nothing until the walk of the ledger days later, and a phone warned of a whole account over five chunks. Sabotaged (`scripts/sabotage/copies-38.json`): red. |
 | **`red_team_a_host_that_refuses_costs_one_chunk_an_hour_and_takes_all_once_it_can`** | A host refusing for lack of proof (`UNPROVEN_FULL`, `CONTRADICTED`) is offered one chunk, then none for `FULL_RETRY`, then one again; the first time it accepts, it gets all four. One that has only not confirmed the device (`UNCONFIRMED`) is tried with one chunk at each round. Either is offered the first segment of the log and not the three chained to it. Sabotaged (the hour dropped, or kept for ever; every chunk; every segment): red each. Plan: `scripts/sabotage/idle-session.json`. |
 | **`red_team_a_machine_with_little_left_still_has_something_to_ask`** | A machine with one chunk left among two thousand a host holds for it asks about that one, and the host has proved it. Sabotaged (`scripts/sabotage/audit-2b.json`): red. |
 
@@ -1872,7 +1873,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_the_only_copy_in_a_country_is_not_let_go`** | With copies kept in countries apart, a full host releases one only when its country has another. Sabotaged (`scripts/sabotage/countries.json`): red. |
 | **`red_team_a_choice_of_countries_holds_from_the_pull_that_brings_it`** | A choice made on another machine shuts out a host nobody asked about as soon as it is pulled, and "anywhere" lets it in again. Sabotaged (`scripts/sabotage/countries.json`): red. |
 
-# `itsanas-cli` — unit tests (852)
+# `itsanas-cli` — unit tests (857)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2176,6 +2177,9 @@ tested: no window was opened by a test.
 | `an_update_gives_a_mac_with_a_menu_bar_item_its_app_and_no_other` | `update` writes the application only where the node's menu-bar item is installed (a server, `--no-service`, gets none), rewrites it when the program moved, leaves an up-to-date one alone, and removal takes it away. Sabotaged (the condition inverted): red. |
 | `the_stop_file_is_the_wrappers_and_a_start_lifts_it` | `Paths::stop_flag` names `%LOCALAPPDATA%\itsanas\stopped-NAME`, the path the wrapper reads. `hold_stopped(true)`, used by `stop()`, creates it with its folder. `hold_stopped(false)`, used by `start()` and uninstall, removes it, and a missing file is not an error. |
 | **`red_team_a_start_menu_entry_a_person_deleted_stays_deleted`** | Windows: the tray's own script makes "ITSaNAS settings (tester).lnk", which opens that node's settings; deleted by a person, it is not made again. Sabotaged (`menu-37.json`): red. |
+| **`red_team_a_link_gives_the_program_no_other_order`** | `itsanas://join#...` as Windows and Linux hand it over: one word after `--`; an option or a command written into it is refused. Sabotaged (`scripts/sabotage/copies-38.json`): red. |
+| **`red_team_a_link_that_is_no_invitation_opens_nothing`** | Another address, another word than `join`, nothing, or 4 KiB of it: no page opens. Sabotaged: red. |
+| `windows_opens_the_links_with_the_program_where_it_is_now` | Windows, in a key of the test's own: the command written names the program with its quotes, and follows it when it moves. |
 | **`red_team_a_program_that_runs_is_replaced_by_the_one_that_sets_up`** | `setup` run from a newer download while the program it replaces runs (a real process holds it): the new one takes its place, and nothing is left beside it. Sabotaged (`scripts/sabotage/audit-3-ship.json`: renamed over it): red on Windows. |
 | **`red_team_the_program_the_services_run_follows_the_one_updated`** | Installed under a prefix, the program updated is not the copy the services run: that copy is brought to the same version when it is older or answers nothing, never taken back, and never made where there is none. Sabotaged (`scripts/sabotage/audit-3-ship.json`: nothing brought; a newer one replaced): red each. |
 
@@ -2968,7 +2972,7 @@ Two accounts on real nodes, met by hand. Plan: `scripts/sabotage/albums-36.json`
 |---|---|
 | `the_recent_files_are_each_there_once_under_their_present_name` | The last files added, edited or renamed, newest first, each once under its name of now, with the machine that did it, and none that is in the trash. Sabotaged (`scripts/sabotage/always.json`): red. |
 
-## `account_files` — several files moved, a folder deleted (5)
+## `account_files` — several files moved, a folder deleted (6)
 
 `src/phone/account_files.rs`.
 
@@ -2976,6 +2980,7 @@ Two accounts on real nodes, met by hand. Plan: `scripts/sabotage/albums-36.json`
 |---|---|
 | `files_move_together_into_a_folder_or_not_at_all` | Files of several folders go into one, new or not; a name taken there, the same name twice or a file the account does not have moves none of them. Sabotaged (`scripts/sabotage/always.json`): red. |
 | `a_folder_deleted_takes_what_is_below_it_and_nothing_else` | Every file below the folder waits in the trash; `Trip-old/` and `Trip.txt` stay. Sabotaged (`scripts/sabotage/always.json`): red. |
+| **`red_team_a_copy_takes_the_place_of_nothing`** | Files and folders copied, into the top, beside themselves, into themselves and two of one name at once: each lands on a free name with all that is below it, folders with no file too, the first ones unchanged; one asked that is not there, and nothing is copied. Sabotaged (`scripts/sabotage/copies-38.json`): red. |
 | `what_is_new_in_a_folder_takes_a_name_nothing_there_has` | A new file or folder is `name (2)` beside a file, a folder, one made here or one in the trash, whatever the case, in that folder alone; a name that climbs is its last part. Sabotaged (`scripts/sabotage/outside.json`): red. |
 | `a_folder_made_here_lives_and_goes_as_any_other` | A folder made on a phone is listed, renamed and deleted while empty; a folder deleted says which files went, for them to come back; a file's name is refused. Sabotaged (`scripts/sabotage/outside.json`): red. |
 | `red_team_another_application_deletes_nothing_for_good` | Where a delete goes to no trash, by the mode or by zero days, another application's is refused, of a file or a folder; one file asked about alone is what its folder says of it, and none once in the trash. Sabotaged (`scripts/sabotage/outside.json`): red. |
@@ -3365,6 +3370,7 @@ output of `install/provision.sh`, which pipes `status` into `head` itself.
 
 | Test | What it proves |
 |---|---|
+| `the_room_set_aside_for_the_pledge_is_no_index` | The file that keeps the pledge's room is said as room set aside, not as indexes, and is in the total: a phone's indexes were said to take 8.8 GiB. Sabotaged (`scripts/sabotage/copies-38.json`): red. |
 | **`red_team_a_key_back_after_a_month_reads_catching_up_not_only_on_this_machine`** | A key back after a month reached a machine again, its holder records aged out, and read `exposed`, red, "only on this machine", while the rounds proved the copies again. The contact that ends a silence of `ISOLATED_AFTER` or more writes `back T` on the snapshot; the brief reads `catching-up` (blue on every tray and the page) for at most that long, never after an evening closed, and past the bound a missing copy is said as it is. A first contact is no return. Sabotaged (no `catching-up` arm; `back` kept for ever): red each. |
 | **`red_team_a_twin_is_drawn_red_over_a_healthy_snapshot`** | A store that recorded a twin reads `twin`, red on every tray and the page, over a fresh healthy snapshot: what it writes reaches nobody. Sabotaged (no `twin` arm): red. |
 | **`red_team_files_on_this_machine_alone_are_never_drawn_green`** | MVP.md test L in `brief_status`: `copies 0 of 2` is `exposed 60 0 2` and `1 of 2` is `exposed 60 1 2`; a shortfall that began a round ago (`since`) is still `healthy`, past two intervals it is `exposed`; `2 of 2` and no count are `healthy`; and `exposed` wins over `short` (the pledge the disk cannot hold), since it is about the person's own files. Sabotaged (the `exposed` arm dropped; `short` put before it): red. |

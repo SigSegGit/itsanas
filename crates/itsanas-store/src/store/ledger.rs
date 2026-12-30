@@ -323,6 +323,12 @@ impl Store {
             .note_in_order(device, bucket, at, recorded_only, oldest);
     }
 
+    /// See [`Index::first_look`](crate::index::Index::first_look).
+    #[must_use]
+    pub fn first_look(&self, device: &DeviceId) -> bool {
+        self.index.first_look(device)
+    }
+
     /// [`Index::away_moved`](crate::index::Index::away_moved).
     #[must_use]
     pub fn away_moved(&self) -> u64 {

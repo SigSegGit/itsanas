@@ -28,13 +28,39 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** What goes to another folder, itself or a copy of it: files, or one [folder] by its name. */
+internal class Placing(val paths: List<String>, val folder: String? = null, val copy: Boolean = false) {
+    /** Do it; how many files were copied. */
+    suspend fun into(at: String): Int = withContext(Dispatchers.IO) {
+        when {
+            copy -> JSONObject(Native.copyInto(JSONArray(paths).toString(), at)).getInt("copied")
+            folder != null -> {
+                val to = if (at.isEmpty()) folder else "$at/$folder"
+                if (to != paths[0]) Native.rename(paths[0], to)
+                0
+            }
+            else -> {
+                Native.moveInto(JSONArray(paths).toString(), at)
+                0
+            }
+        }
+    }
+
+    /** A folder does not go inside itself; its copy may. */
+    fun canGoTo(at: String): Boolean = copy || folder == null || (at != paths[0] && !at.startsWith(paths[0] + "/"))
+}
 
 /**
  * Where files go: the account's folders, one level at a time, and a new one in the folder
  * shown. A folder exists once a file is in it, so its name is asked with the move.
  */
 @Composable
-internal fun MoveDialog(count: Int, from: String, onClose: () -> Unit, onMove: (String) -> Unit) {
+internal fun MoveDialog(what: Placing, from: String, onClose: () -> Unit, onMove: (String) -> Unit) {
     var asked by remember { mutableStateOf(from) }
     var level by remember { mutableStateOf<Level?>(null) }
     var new by remember { mutableStateOf("") }
@@ -42,7 +68,15 @@ internal fun MoveDialog(count: Int, from: String, onClose: () -> Unit, onMove: (
     val at = level?.at.orEmpty()
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(stringResource(R.string.move_title, count)) },
+        title = {
+            Text(
+                when {
+                    what.folder != null -> stringResource(if (what.copy) R.string.copy_folder_title else R.string.move_folder_title, what.folder)
+                    what.copy -> stringResource(R.string.copy_title, what.paths.size)
+                    else -> stringResource(R.string.move_title, what.paths.size)
+                },
+            )
+        },
         text = {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -54,7 +88,7 @@ internal fun MoveDialog(count: Int, from: String, onClose: () -> Unit, onMove: (
                     Text(at.ifEmpty { stringResource(R.string.move_top) }, Modifier.testTag("move-at"))
                 }
                 LazyColumn(Modifier.heightIn(max = 220.dp)) {
-                    items(level?.folders.orEmpty(), key = { it.path }) { folder ->
+                    items(level?.folders.orEmpty().filter { what.canGoTo(it.path) }, key = { it.path }) { folder ->
                         Row(
                             Modifier.fillMaxWidth().clickable { asked = folder.path }.padding(vertical = 12.dp).testTag("move-folder"),
                             verticalAlignment = Alignment.CenterVertically,
@@ -78,7 +112,7 @@ internal fun MoveDialog(count: Int, from: String, onClose: () -> Unit, onMove: (
                 { onMove(listOf(at, new.trim().trim('/')).filter { it.isNotEmpty() }.joinToString("/")) },
                 Modifier.testTag("move-confirm"),
                 enabled = level != null,
-            ) { Text(stringResource(R.string.move_confirm)) }
+            ) { Text(stringResource(if (what.copy) R.string.copy_confirm else R.string.move_confirm)) }
         },
         dismissButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
     )

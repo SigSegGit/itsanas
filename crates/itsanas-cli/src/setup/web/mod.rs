@@ -76,6 +76,7 @@ pub use self::backends::{Backends, MakePrompt, MakeService};
 #[cfg(test)]
 pub(crate) use self::desktop::section_url;
 pub(crate) use self::desktop::{desktop_here, photos as open_photos, settings, wizard};
+pub(crate) use self::features::this_program;
 pub(crate) use self::preferences::{saved_language, saved_theme};
 
 use std::{

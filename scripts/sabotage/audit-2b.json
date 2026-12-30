@@ -79,8 +79,8 @@
     },
     "iphone: a free name": {
       "file": "crates/itsanas-cli/src/phone/account_files.rs",
-      "live": "        .find(|name| !taken.contains(&name.to_lowercase()));",
-      "dead": "        .find(|name| !taken.contains(name) || name.len() < 1 << 20);"
+      "live": "        .find(|name| !taken.contains(&name.to_lowercase()))",
+      "dead": "        .find(|name| !taken.contains(name) || name.len() < 1 << 20)"
     },
     "drain: what was deleted does not": {
       "file": "crates/itsanas-store/src/index/peer_notes.rs",

@@ -120,6 +120,12 @@ impl Platform {
         if !installed {
             return;
         }
+        let icon = |(places, _): ([PathBuf; 2], _)| places.iter().any(|script| script.exists());
+        if let Ok(exe) = std::env::current_exe()
+            && (service.os == "windows" || service.icon_scripts().is_some_and(icon))
+        {
+            service.open_links(&exe);
+        }
         if let Some(said) = service.refresh_windows_wrapper() {
             println!("itsanas: {said}");
         }

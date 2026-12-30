@@ -125,6 +125,9 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | `feature:metered` | ⬜ a computer has no mobile-data choice to make | ⬜ a computer has no mobile-data choice to make | ⬜ a computer has no mobile-data choice to make | ✅ |
 | The files that came last, from whichever machine, with when and which one: the page's *What changed* on a computer; on a phone the clock in the search field of the Files screen | ✅ | ✅ | ✅ | ✅ |
 | A folder renamed or deleted with all that is in it, and files chosen moved together into a folder: on a computer the file manager, in the synced folder; on a phone the folder's own menu and the bar of the files chosen | ✅ | ✅ | ✅ | ✅ |
+| Copy files, or a folder with all that is in it, into another folder: on a computer the file manager, in the synced folder; on an Android phone the bar of the files chosen and the folder's own menu, nothing sent again (not yet on an iPhone) | ✅ | ✅ | ✅ | ✅ |
+| On an Android phone, a folder saved whole to the phone or freed from it, a photo taken into the folder shown, a photo of a folder opened on the whole screen with the next one a swipe away, and the search, an addition or the photos from a long press on the application's icon | ⬜ the synced folder, the file manager and `/photos` do it | ⬜ the synced folder, the Finder and `/photos` do it | ⬜ the synced folder, the file manager and `/photos` do it | ✅ |
+| An invitation's link, `itsanas://join#...`, opened by a click on the page that shows it | ✅ | ⬜ pasted in the page: the application of a Mac is a script, which takes no link | ✅ | ✅ |
 | Sort a folder by name, date, size or type, and read a file's whole name, size and date: in the file manager on a computer, in the Files screen on a phone | ✅ | ✅ | ✅ | ✅ |
 | Choose several files and share, free or delete them together: on a computer the file manager's own selection in the synced folder; on Android a long press in the Files screen, on an iPhone its Select button, then the bar | ✅ | ✅ | ✅ | ✅ |
 | A new folder, several files added at once, all of them chosen at once: on a computer the file manager, in the synced folder; on a phone the Files screen | ✅ | ✅ | ✅ | ✅ |
@@ -154,6 +157,7 @@ app, or it is not done there.
 | `itsanas signout` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas signin` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas settings` | ✅ | ✅ | ✅ | ✅ |
+| `itsanas open-link` | ✅ | ⬜ nothing gives it a link there | ✅ | ✅ |
 | `itsanas status` | ✅ | ✅ | ✅ | ✅ |
 | How many of the account's files are here, and how much of its history is still to come, on a machine just set up (`status`, and the files in Settings) | ✅ | ✅ | ✅ | ⬜ the files here and not here are shown, not what is left to read |
 | `itsanas pause` | ✅ | ✅ | ✅ | ⬜ a phone syncs on the policy's schedule |

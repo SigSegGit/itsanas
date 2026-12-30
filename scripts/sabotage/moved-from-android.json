@@ -29,8 +29,8 @@
     },
     "put: no refresh": {
       "file": "crates/itsanas-cli/src/phone/account_files.rs",
-      "live": "    refresh_old_pledges(node, std::time::SystemTime::now());\n",
-      "dead": ""
+      "live": "    refresh_old_pledges(node, std::time::SystemTime::now());\n    node.bound_writes()?;\n    node.store.check_room(path, incoming)?;\n",
+      "dead": "    node.bound_writes()?;\n    node.store.check_room(path, incoming)?;\n"
     },
     "put: no age check": {
       "file": "crates/itsanas-cli/src/phone/account_files.rs",

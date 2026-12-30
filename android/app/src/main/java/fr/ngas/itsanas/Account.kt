@@ -110,6 +110,11 @@ object Account {
         Answers.level(Native.listAt(folder))
     }
 
+    /** Every file in [folder] and below it. */
+    suspend fun below(folder: String): List<Known> = withContext(Dispatchers.IO) {
+        Answers.files(Native.list()).filter { it.path.startsWith("$folder/") }
+    }
+
     suspend fun find(asked: String, again: Boolean): Found = withContext(Dispatchers.IO) {
         val answer = Native.find(asked, again)
         Found(Answers.files(answer), org.json.JSONObject(answer).getInt("found"))

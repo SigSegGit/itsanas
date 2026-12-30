@@ -192,7 +192,7 @@ impl Features {
 }
 
 /// The program installed now, started with nothing to read and no window.
-fn this_program() -> std::io::Result<std::process::Command> {
+pub(crate) fn this_program() -> std::io::Result<std::process::Command> {
     use std::process::{Command, Stdio};
     let mut command = Command::new(crate::opening::this_program()?);
     command.stdin(Stdio::null());
@@ -221,6 +221,8 @@ pub struct ComputerUnlock {
     pub instance: Option<String>,
     /// What `itsanas setup --invitation` was given.
     pub invitation: Option<String>,
+    /// It was said yes or no to: not shown again.
+    pub answered: std::sync::atomic::AtomicBool,
 }
 
 impl ComputerUnlock {
@@ -258,6 +260,10 @@ impl Host for ComputerUnlock {
             }
             return;
         }
+        if name == "invitation" {
+            self.answered
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+        }
         if name != "biometric" {
             return;
         }
@@ -276,7 +282,8 @@ impl Host for ComputerUnlock {
 
     fn value(&self, name: &str) -> Option<String> {
         if name == "invitation" {
-            return self.invitation.clone();
+            let answered = self.answered.load(std::sync::atomic::Ordering::Relaxed);
+            return self.invitation.clone().filter(|_| !answered);
         }
         (name == "biometric").then(|| {
             if crate::setup::unlock::is_on(&self.home) {

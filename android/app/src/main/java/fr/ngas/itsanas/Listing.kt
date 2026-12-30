@@ -152,6 +152,12 @@ internal fun FileDetails(file: Known, onClose: () -> Unit) {
 internal fun notSafeLine(context: Context, status: Status): String =
     if (status.leftBytes in 1 until status.bytesOnDisk) {
         context.getString(R.string.not_safe_part, humanSize(status.leftBytes))
+    } else if (isShortOnly(status)) {
+        context.getString(R.string.not_safe_short, humanSize(status.shortBytes), status.copiesWanted)
     } else {
         context.getString(R.string.not_safe_yet, status.copiesElsewhere, status.copiesWanted)
     }
+
+/** Whether all of it is on another machine, and only a part short of one more. */
+internal fun isShortOnly(status: Status): Boolean =
+    status.onlyHere == 0 && status.leftBytes == 0L && status.shortBytes in 1 until status.bytesOnDisk

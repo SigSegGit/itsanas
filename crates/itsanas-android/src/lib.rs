@@ -666,6 +666,22 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_moveInto(
     })
 }
 
+/// Copy files and folders into a folder ([`itsanas_cli::phone::copy_into`]).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_ngas_itsanas_Native_copyInto(
+    mut env: JNIEnv,
+    _class: JClass,
+    paths: JString,
+    folder: JString,
+) -> jstring {
+    let paths = text(&mut env, &paths, "the paths");
+    let folder = text(&mut env, &folder, "the folder");
+    answer(&mut env, move || {
+        let (paths, folder) = (paths_of(&paths?)?, folder?);
+        with_node(|node| itsanas_cli::phone::copy_into(node, &paths, &folder))
+    })
+}
+
 /// Delete many files of the trash for good at once, one segment for all.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_fr_ngas_itsanas_Native_trashDeleteMany(

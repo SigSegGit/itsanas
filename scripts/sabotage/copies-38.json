@@ -1,0 +1,57 @@
+{
+  "command": [
+    "cargo",
+    "nextest",
+    "run",
+    "-p",
+    "itsanas-cli",
+    "-p",
+    "itsanas-net",
+    "-p",
+    "itsanas-node",
+    "-E",
+    "test(red_team_a_copy_the_other_machine) + test(red_team_a_copy_takes_the_place) + test(red_team_a_link_) + test(the_room_set_aside_for)"
+  ],
+  "defences": {
+    "a copy that came by itself is recorded": {
+      "file": "crates/itsanas-net/src/session/sweep.rs",
+      "live": "let mut buckets: BTreeSet<u8> = (0..=u8::MAX).filter(came).collect();",
+      "dead": "let mut buckets: BTreeSet<u8> = (0..=u8::MAX).filter(came).take(0).collect();"
+    },
+    "after a program started again too": {
+      "file": "crates/itsanas-net/src/session/sweep.rs",
+      "live": "if store.first_look(peer) {",
+      "dead": "if store.first_look(peer) && now == 0 {"
+    },
+    "a copy takes a free name": {
+      "file": "crates/itsanas-cli/src/phone/account_files.rs",
+      "live": "        let to = free_among(&mut taken, folder, path);",
+      "dead": "        let to = free_among(&mut BTreeSet::new(), folder, path);"
+    },
+    "a copy of a folder holds its empty ones": {
+      "file": "crates/itsanas-cli/src/phone/account_files.rs",
+      "live": "folders.extend(empty.into_iter().map(",
+      "dead": "folders.extend(empty.into_iter().take(0).map("
+    },
+    "no copy by halves": {
+      "file": "crates/itsanas-cli/src/phone/account_files.rs",
+      "live": "if copied.is_empty() && empty.is_empty() {",
+      "dead": "if copied.is_empty() && empty.is_empty() && paths.len() == 1 {"
+    },
+    "a link is one word after --": {
+      "file": "crates/itsanas-cli/src/setup/service/links.rs",
+      "live": "\\\"{}\\\" open-link -- \\\"%1\\\"",
+      "dead": "\\\"{}\\\" open-link \\\"%1\\\""
+    },
+    "nothing but an invitation": {
+      "file": "crates/itsanas-cli/src/setup/service/links.rs",
+      "live": "if !ours || link.len() > LONGEST {",
+      "dead": "if !ours && link.len() > LONGEST {"
+    },
+    "the reserve is no index": {
+      "file": "crates/itsanas-cli/src/status/disk.rs",
+      "live": ".filter(|entry| entry.file_name() != itsanas_node::pledges::RESERVE_FILE)",
+      "dead": ".filter(|entry| entry.file_name() != \"nothing\")"
+    }
+  }
+}

@@ -27,6 +27,8 @@ struct DiskUse {
     /// entries rather than to their size. On a nearly empty account it is most
     /// of the total.
     indexes: u64,
+    /// The room kept for the rest of the pledge, taken from the disk already.
+    set_aside: u64,
 }
 
 impl DiskUse {
@@ -34,6 +36,7 @@ impl DiskUse {
         self.mine
             .saturating_add(self.vault)
             .saturating_add(self.indexes)
+            .saturating_add(self.set_aside)
     }
 }
 
@@ -50,6 +53,9 @@ fn disk_use(node: &Node) -> Result<DiskUse> {
         };
         entries
             .flatten()
+            // As large as the pledge: counted here, a phone's indexes took
+            // 8.8 GiB (2026-12-30).
+            .filter(|entry| entry.file_name() != itsanas_node::pledges::RESERVE_FILE)
             .filter_map(|entry| entry.metadata().ok())
             .filter(std::fs::Metadata::is_file)
             .map(|metadata| metadata.len())
@@ -60,6 +66,7 @@ fn disk_use(node: &Node) -> Result<DiskUse> {
         mine: node.store.stats()?.bytes_on_disk,
         vault: node.vault.stats()?.bytes,
         indexes: databases(node.store.root()) + databases(&node.vault_dir()),
+        set_aside: itsanas_node::pledges::reserved(&node.vault_dir()),
     })
 }
 
@@ -114,15 +121,45 @@ pub(super) fn disk_lines(node: &Node) -> Result<String> {
     let disk = disk_use(node)?;
     let mut out = String::from("disk used by this node\n");
     for (what, bytes) in [
-        ("your content    ", disk.mine),
-        ("vault           ", disk.vault),
-        ("indexes         ", disk.indexes),
-        ("total           ", disk.total()),
+        ("your content    ", Some(disk.mine)),
+        ("vault           ", Some(disk.vault)),
+        ("indexes         ", Some(disk.indexes)),
+        (
+            "set aside       ",
+            Some(disk.set_aside).filter(|bytes| *bytes > 0),
+        ),
+        ("total           ", Some(disk.total())),
     ] {
-        let _ = writeln!(out, "  {what}{}", format_size(bytes));
+        if let Some(bytes) = bytes {
+            let _ = writeln!(out, "  {what}{}", format_size(bytes));
+        }
     }
     if node.config.keep_bytes.is_some() {
         out.push_str("  `keep` bounds the first line only; the rest is index and vault.\n");
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The reserve is as large as the pledge, and was said to be the indexes.
+    /// Sabotage: count it among the databases.
+    #[test]
+    fn the_room_set_aside_for_the_pledge_is_no_index() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (node, _) =
+            Node::create(&dir.path().join("me"), "a passphrase", "camille").expect("node");
+        let before = disk_use(&node).expect("disk");
+        let reserve = node.vault_dir().join(itsanas_node::pledges::RESERVE_FILE);
+        std::fs::File::create(reserve)
+            .and_then(|file| file.set_len(before.set_aside + (3 << 20)))
+            .expect("reserve");
+        let after = disk_use(&node).expect("disk");
+        assert_eq!(after.indexes, before.indexes);
+        assert_eq!(after.set_aside, before.set_aside + (3 << 20));
+        assert_eq!(after.total(), before.total() + (3 << 20));
+        assert!(disk_lines(&node).expect("lines").contains("set aside"));
+    }
 }

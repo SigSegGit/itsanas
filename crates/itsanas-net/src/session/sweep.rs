@@ -380,16 +380,71 @@ fn restamp_agreeing(
         if differing.contains(&bucket) {
             continue;
         }
-        let chunks = bucket_chunks(store, bucket)?;
-        if summary::bucket_digest(bucket, &chunks) != theirs[usize::from(bucket)] {
+        if !restamp_bucket(store, peer, theirs, bucket, now, report)? {
             relist.push(bucket);
-            continue;
         }
-        let stale = store.without_fresh_record(&chunks, peer)?;
-        report.holders_restamped += stale.len();
-        store.record_holders_at(&stale, peer, now)?;
     }
     Ok(relist)
+}
+
+/// One bucket of [`restamp_agreeing`]; false, with nothing recorded, when the
+/// two sides do not hold the same in it.
+fn restamp_bucket(
+    store: &Store,
+    peer: &DeviceId,
+    theirs: &[summary::Digest],
+    bucket: u8,
+    now: u64,
+    report: &mut PushReport,
+) -> Result<bool> {
+    let at = store.bucket_moved(bucket);
+    let chunks = bucket_chunks(store, bucket)?;
+    if theirs.get(usize::from(bucket)) != Some(&summary::bucket_digest(bucket, &chunks)) {
+        return Ok(false);
+    }
+    let since = now.saturating_sub(itsanas_store::holders::REFRESH_AFTER);
+    let (stale, oldest) = store.record_ages(&chunks, peer, since)?;
+    report.holders_restamped += stale.len();
+    store.record_holders_at(&stale, peer, now)?;
+    store.note_in_order(peer, bucket, at, false, oldest.min(now));
+    Ok(true)
+}
+
+/// Record at once that the peer holds what came to this device by another way,
+/// where the two sides agree and no walk is due.
+///
+/// What came from one machine is recorded on that one alone. Another that got
+/// it by itself then says the same summary, and a round with nothing to send
+/// recorded nothing: its copy went uncounted until the next due walk, days
+/// later, and a phone warned of a whole account over five chunks (2026-12-30).
+///
+/// Nothing is asked on the wire. Read are the buckets a chunk came into since
+/// they were last found in order; and, at the first session with this peer
+/// since the program started, those of the chunks short of copies, which came
+/// while another process ran.
+fn restamp_new(
+    store: &Store,
+    peer: &DeviceId,
+    theirs: &[summary::Digest],
+    differing: &[u8],
+    now: u64,
+    report: &mut PushReport,
+) -> Result<()> {
+    let came =
+        |bucket: &u8| store.bucket_moved(*bucket) > 0 && !store.in_order(peer, *bucket, false, now);
+    let mut buckets: BTreeSet<u8> = (0..=u8::MAX).filter(came).collect();
+    if store.first_look(peer) {
+        let risks = store.most_at_risk(itsanas_store::REPLICATION_TARGET, now)?;
+        let short: Vec<ChunkId> = risks.worst.iter().map(|risk| risk.chunk).collect();
+        let unheard = store.without_fresh_record(&short, peer)?;
+        buckets.extend(unheard.iter().map(summary::bucket_of));
+    }
+    for bucket in buckets {
+        if !differing.contains(&bucket) {
+            restamp_bucket(store, peer, theirs, bucket, now, report)?;
+        }
+    }
+    Ok(())
 }
 
 /// Pages read from as many of the differing buckets to tell a library still
@@ -727,7 +782,8 @@ pub(super) fn sweep_everything(
     match reconciled {
         // Nothing to send and nothing owed to the ledger: the round is over,
         // and it cost one hash.
-        Reconciled::Identical(_) if !due => {
+        Reconciled::Identical(theirs) if !due => {
+            restamp_new(store, &peer, &theirs, &[], now, report)?;
             report.holders_recorded += refresh_released(store, client, &peer)?;
             return Ok(());
         }
@@ -766,7 +822,8 @@ pub(super) fn sweep_everything(
         }
         // Not due: only the differing buckets, and within them only what the
         // peer has not confirmed lately (§8 4a).
-        Reconciled::Buckets(differing, _) => {
+        Reconciled::Buckets(differing, theirs) => {
+            restamp_new(store, &peer, &theirs, &differing, now, report)?;
             ask_what_is_new(store, client, report, &differing, &mut full)?;
         }
     }

@@ -1,6 +1,8 @@
 //! A phone's files: fetched, added, renamed, an earlier version brought back,
 //! and listed, the trash hidden.
 
+use std::collections::BTreeSet;
+
 use itsanas_node::Node;
 use itsanas_store::catalogue::Known;
 
@@ -73,26 +75,30 @@ pub fn put_beside(node: &Node, name: &str, source: &str) -> Answer {
 /// When the store cannot be read.
 pub fn free_path(node: &Node, folder: &str, name: &str) -> Result<String, Failure> {
     let folder = folder.trim_matches('/');
+    Ok(free_among(&mut names_in(node, folder)?, folder, name))
+}
+
+/// The names the files and the folders of `folder` have, in small letters, in
+/// the trash or not.
+fn names_in(node: &Node, folder: &str) -> Result<BTreeSet<String>, Failure> {
     let inside = |path: &str| match folder {
         "" => format!("/{path}"),
         folder => path.strip_prefix(folder).unwrap_or_default().to_owned(),
     };
     let known = itsanas_store::catalogue(&node.store, &node.vault)?.files;
     let made = itsanas_store::made::list(node.store.root());
-    let taken: std::collections::BTreeSet<String> = known
-        .iter()
-        .map(|known| &known.path)
-        .chain(&made)
+    let paths = known.iter().map(|known| &known.path).chain(&made);
+    Ok(paths
         .filter_map(|path| {
-            Some(
-                inside(path)
-                    .strip_prefix('/')?
-                    .split('/')
-                    .next()?
-                    .to_lowercase(),
-            )
+            let within = inside(path);
+            let name = within.strip_prefix('/')?.split('/').next()?;
+            Some(name.to_lowercase())
         })
-        .collect();
+        .collect())
+}
+
+/// [`free_path`] among the names `taken` in `folder`, one of them from now on.
+fn free_among(taken: &mut BTreeSet<String>, folder: &str, name: &str) -> String {
     let place = |name: &str| match folder {
         "" => itsanas_store::path::holdable(name),
         folder => itsanas_store::path::holdable(&format!("{folder}/{name}")),
@@ -104,8 +110,10 @@ pub fn free_path(node: &Node, folder: &str, name: &str) -> Result<String, Failur
     let others = (2..).map(|n| format!("{} ({n}){}", &name[..dot], &name[dot..]));
     let free = std::iter::once(name.to_owned())
         .chain(others)
-        .find(|name| !taken.contains(&name.to_lowercase()));
-    Ok(place(&free.unwrap_or_else(|| name.to_owned())))
+        .find(|name| !taken.contains(&name.to_lowercase()))
+        .unwrap_or_else(|| name.to_owned());
+    taken.insert(free.to_lowercase());
+    place(&free)
 }
 
 /// Make the folder `path` on this phone, empty until a file is in it: what is
@@ -212,6 +220,60 @@ pub fn move_into(node: &Node, paths: &[String], folder: &str) -> Answer {
             .map_err(|error| Failure::Usage(error.to_string()))?;
     }
     Ok(answer)
+}
+
+/// Copy files, and folders with all that is below them, into `folder`, the top
+/// of the account when it is empty: each under its own name, or "name (2)"
+/// where that one is taken. Nothing is read or sent again, so a file that is
+/// not on this phone is copied too.
+pub fn copy_into(node: &Node, paths: &[String], folder: &str) -> Answer {
+    let folder = folder.trim().trim_matches('/');
+    let files = shown(node)?.0;
+    let made = itsanas_store::made::list(node.store.root());
+    let mut taken = names_in(node, folder)?;
+    let (mut pairs, mut folders, mut bytes) = (Vec::new(), Vec::new(), 0u64);
+    for path in paths.iter().map(|path| path.trim_matches('/')) {
+        let below = format!("{path}/");
+        let under = |other: &str| other == path || other.starts_with(&below);
+        let copied: Vec<&Known> = files.iter().filter(|file| under(&file.path)).collect();
+        let empty: Vec<&String> = made.iter().filter(|made| under(made)).collect();
+        if copied.is_empty() && empty.is_empty() {
+            return Err(Failure::Usage(format!("{path} is not in the account")));
+        }
+        let to = free_among(&mut taken, folder, path);
+        let new = |old: &str| format!("{to}{}", &old[path.len()..]);
+        bytes = copied
+            .iter()
+            .fold(bytes, |sum, file| sum.saturating_add(file.size));
+        pairs.extend(
+            copied
+                .iter()
+                .map(|file| (file.path.clone(), new(&file.path))),
+        );
+        folders.extend(empty.into_iter().map(|made| new(made)));
+    }
+    if let Some((_, first)) = pairs.first() {
+        refresh_old_pledges(node, std::time::SystemTime::now());
+        node.bound_writes()?;
+        node.store.check_room(first, bytes)?;
+    }
+    let asked: Vec<(&str, &str)> = pairs
+        .iter()
+        .map(|(old, new)| (old.as_str(), new.as_str()))
+        .collect();
+    let named = itsanas_store::catalogue::keep_beside_many(&node.store, &node.vault, &asked)?;
+    node.store.flush_segment()?;
+    for folder in &folders {
+        itsanas_store::made::add(node.store.root(), folder)?;
+    }
+    if named.len() < pairs.len() {
+        return Err(Failure::Usage(format!(
+            "{} of {} files were copied; the others changed meanwhile",
+            named.len(),
+            pairs.len()
+        )));
+    }
+    Ok(serde_json::json!({ "copied": named.len() }).to_string())
 }
 
 fn moved(renamed: itsanas_store::Renamed, from: &str) -> Answer {
@@ -406,6 +468,46 @@ mod tests {
         node.store.write_file("Old/C.TXT", b"c").expect("write");
         go(&["Old/C.TXT"], "").expect_err("one name for a Windows folder");
         assert!(paths(&node).contains(&"c.txt".to_owned()));
+    }
+
+    /// A copy is a second file: the first is left alone, a name that is taken
+    /// is not written over, and a folder comes with all that is below it, the
+    /// empty ones too. Sabotage: copy onto the name as it is.
+    #[test]
+    fn red_team_a_copy_takes_the_place_of_nothing() {
+        let (_dir, node) = node(&["a.txt", "trip/a.txt", "trip/day 1/b.txt"]);
+        new_folder(&node, "trip/later").expect("made");
+        let copy = |paths: &[&str], folder: &str| {
+            let paths: Vec<String> = paths.iter().map(|path| (*path).to_owned()).collect();
+            copy_into(&node, &paths, folder)
+        };
+        copy(&["a.txt", "trip"], "").expect("beside themselves");
+        assert_eq!(
+            paths(&node),
+            [
+                "a (2).txt",
+                "a.txt",
+                "trip (2)/a.txt",
+                "trip (2)/day 1/b.txt",
+                "trip/a.txt",
+                "trip/day 1/b.txt"
+            ]
+        );
+        let made = itsanas_store::made::list(node.store.root());
+        assert!(made.contains("trip (2)/later"), "{made:?}");
+        // A folder into itself holds what it held when it was asked.
+        copy(&["trip", "a.txt"], "trip").expect("into itself");
+        assert!(paths(&node).contains(&"trip/trip/day 1/b.txt".to_owned()));
+        assert!(paths(&node).contains(&"trip/a (2).txt".to_owned()));
+        // Two of one name, asked together.
+        copy(&["a.txt", "trip/a.txt"], "both").expect("two of one name");
+        for (path, held) in [("both/a.txt", "a.txt"), ("both/a (2).txt", "trip/a.txt")] {
+            let read = |path: &str| node.store.read_file(path).expect("read").expect("a file");
+            assert_eq!(read(path), read(held), "{path}");
+        }
+        let before = paths(&node);
+        copy(&["a.txt", "nowhere.txt"], "new").expect_err("one is not there");
+        assert_eq!(paths(&node), before, "nothing is copied by halves");
     }
 
     /// A folder deleted takes what is below it to the trash and nothing that

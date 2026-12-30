@@ -7,6 +7,8 @@ use std::path::Path;
 
 use itsanas_store::Coverage;
 
+use crate::{error::Result, node::Node};
+
 /// Where a machine keeps the pace of its last sending.
 const PACE: &str = "sending-pace";
 
@@ -127,16 +129,31 @@ fn pace(home: &Path, now: u64) -> Option<u64> {
         .filter(|rate| *rate > 0)
 }
 
+/// `part` of `whole` chunks, as a share of `on_disk` bytes.
+fn share(on_disk: u64, part: usize, whole: usize) -> u64 {
+    let bytes = u128::from(on_disk) * part as u128 / (whole.max(1) as u128);
+    u64::try_from(bytes).unwrap_or(u64::MAX).min(on_disk)
+}
+
+/// About how many of the `on_disk` bytes have fewer copies elsewhere than the
+/// account wants, at least one when any has: a phone warned of the whole
+/// account over five chunks of fifty thousand (2026-12-30).
+///
+/// # Errors
+///
+/// If the index cannot be read.
+pub(crate) fn short_bytes(node: &Node, coverage: &Coverage, on_disk: u64, now: u64) -> Result<u64> {
+    let short = node.store.most_at_risk(crate::SAFE_COPIES + 1, now)?.count;
+    let short = short.max(coverage.only_here);
+    Ok(share(on_disk, short, coverage.live_chunks).max(u64::from(short > 0)))
+}
+
 /// The chunks no other machine holds, as a share of the `on_disk` bytes this
 /// one keeps: an estimate, since reading each one's size would cost a walk of
 /// the disk at every look.
 #[must_use]
 pub fn left(home: &Path, coverage: &Coverage, on_disk: u64, now: u64) -> Left {
-    let share = |part: usize, whole: usize| {
-        let bytes = u128::from(on_disk) * part as u128 / (whole.max(1) as u128);
-        u64::try_from(bytes).unwrap_or(u64::MAX).min(on_disk)
-    };
-    let bytes = share(coverage.only_here, coverage.live_chunks);
+    let bytes = share(on_disk, coverage.only_here, coverage.live_chunks);
     let seconds = pace(home, now)
         .filter(|_| bytes > 0)
         .map(|rate| (bytes / rate).max(1));

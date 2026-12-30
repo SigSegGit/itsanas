@@ -205,5 +205,10 @@
     });
     usbScan();
     if (section === 'key') { openAt($('st-usb'), $('st-h-usb')); }
+    // A phone's line on a machine not seen for long: where it is taken out.
+    if (section === 'machines') {
+      openAt($('st-devices-card'), $('st-h-devices'));
+      showDevices($('st-devices'), $('st-devices-said'));
+    }
   }
 

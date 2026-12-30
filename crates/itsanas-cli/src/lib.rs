@@ -436,14 +436,17 @@ fn dispatch() -> Result<()> {
     done
 }
 
-/// The instance an installer's `settings --section news` opens on a machine
+/// The instance an installer's `settings --section news` or an invitation's
+/// link opens on a machine
 /// with named instances only: what is new is the same for each, so the first,
 /// where every other command asks which.
 fn shown_news(cli: &Cli, base: &Path) -> Option<String> {
-    let Command::Settings { section } = &cli.command else {
-        return None;
+    let first = match &cli.command {
+        Command::Settings { section } => section.as_deref() == Some("news"),
+        Command::OpenLink { .. } => true,
+        _ => false,
     };
-    if section.as_deref() != Some("news") || cli.instance.is_some() || cli.home.is_some() {
+    if !first || cli.instance.is_some() || cli.home.is_some() {
         return None;
     }
     let (name, _) = config::node_homes(base).into_iter().next()?;
@@ -482,7 +485,8 @@ fn own_command(home: &Path, instance: Option<&str>, command: Command) -> Result<
         | Command::Signout { .. }
         | Command::Signin
         | Command::Photos
-        | Command::Settings { .. }) => setup_command(&home, instance, command),
+        | Command::Settings { .. }
+        | Command::OpenLink { .. }) => setup_command(&home, instance, command),
         command @ (Command::Pause { .. }
         | Command::Resume
         | Command::SyncNow
@@ -628,7 +632,10 @@ fn setup_command(home: &Path, instance: Option<&str>, command: Command) -> Resul
         }
         Command::Signout { .. } => setup::sign::signout(home, instance),
         Command::Signin => setup::sign::signin(home, instance),
-        Command::Settings { section } => setup::web::settings(home, instance, section.as_deref()),
+        Command::Settings { section } => {
+            setup::web::settings(home, instance, section.as_deref(), None)
+        }
+        Command::OpenLink { here, link } => setup::service::open_link(home, instance, link, here),
         Command::Photos => setup::web::open_photos(home, instance),
         _ => unreachable!("only setup, signout, signin and settings are sent here"),
     }

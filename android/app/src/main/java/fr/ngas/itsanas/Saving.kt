@@ -4,10 +4,12 @@ import android.content.Context
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.ParcelFileDescriptor
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -161,6 +163,31 @@ internal object Saving {
             if (error is IOException) throw IllegalStateException(error.message)
             throw error
         }
+    }
+
+    /**
+     * [files] of ours, with no other copy, into [folder]: how many the account has now. One that
+     * could not go in waits here as any other save, and is said.
+     */
+    suspend fun take(context: Context, files: List<File>, folder: String): Int = withContext(Dispatchers.IO) {
+        val given = files.map { file ->
+            val path = free(context, folder, file.name)
+            try {
+                val id = fresh(context)
+                val content = File(id + CONTENT)
+                if (!file.renameTo(content)) {
+                    file.copyTo(content)
+                    file.delete()
+                }
+                FileInputStream(content).use { it.fd.sync() }
+                write(File(id + CLOSED), path, 0)
+            } finally {
+                promised.remove(path)
+            }
+            path
+        }
+        Passes.outlast { carryNow(context) }
+        given.count { waiting(context, it) == null }
     }
 
     private fun stamp(content: File) = content.lastModified() to content.length()
