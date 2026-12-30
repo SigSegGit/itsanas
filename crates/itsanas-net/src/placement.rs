@@ -234,7 +234,9 @@ impl Placement {
                     && !full
                     && !draining
                     && fence.admits(&device),
-                proven: reliability.passed > 0 && !reliability.paused && !draining,
+                // Lately: one that no longer answers the challenges says
+                // nothing of what it holds.
+                proven: passed_lately.contains(&device) && !reliability.paused && !draining,
                 recent,
                 // Only a network seen within `LIVE_FOR`: an old row may name
                 // an address since handed to somebody else.

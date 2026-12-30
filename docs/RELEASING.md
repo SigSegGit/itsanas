@@ -65,7 +65,9 @@ node that does not take that release.
 
 All of it is one command in PowerShell, `scripts\release.ps1 -Pr <the PR
 bumping the version>` (or double-click `scripts\release.cmd` to release `main`
-as it is). It turns on the PR's auto-merge and waits until GitHub has merged it, updates `main`, tags the
+as it is). It lists every commit since the last release, and apart those that touch what builds,
+signs or installs one: read them, or whoever can write to `main` ships what they like under
+this key. It turns on the PR's auto-merge and waits until GitHub has merged it, updates `main`, tags the
 version `Cargo.toml` says, deletes a tag of that version left on another
 commit and its draft, waits for the workflow (a job no runner took, as GitHub's Mac runners
 sometimes leave one, runs again, three times at most; a job that failed stops
@@ -85,7 +87,10 @@ the only questions come at the end, after a beep. The steps by hand:
    repository, and a manifest rewritten together with the binaries passes that
    check: it then downloads what the workflow's run for the tag kept (thirty
    days) and `itsanas-release same-as-built` refuses unless every file of the
-   draft, the Windows installer included, is one of them byte for byte. It then shows the
+   draft, the Windows installer included, is one of them byte for byte. The run is the one of the commit the tag is on, named by
+   `-Commit` when `release.ps1` starts it: a tag moved to another commit, before
+   or during the signing, stops it. What is signed is compared a second time, with
+   the files downloaded again, right before it is published. It then shows the
    draft's version and targets, asks "Sign it and publish it?", asks the passphrase, signs, uploads
    `manifest.txt.sig`, publishes, and says what it published. Keys pressed
    before the question (during `release.ps1`'s wait, or at the previous run's
@@ -98,7 +103,8 @@ from the checkout, so the code that touches the key is the reviewed code).
 **Unattended.** `release.ps1 -Unattended` asks nothing: the passphrase is
 read from `ITSANAS_RELEASE_PASSPHRASE`, typed hidden into that PowerShell
 window only (never into a profile or a file), and checked against the key file with `itsanas-release check-key`
-before anything is tagged. `sign-release.ps1 -Unattended` then signs and
+before anything is tagged. It refuses without `-Commit <the head of main>`: whoever starts it
+says which commit they read the changes of. `sign-release.ps1 -Unattended` then signs and
 publishes without the question. `keygen` never reads the variable, and an
 unattended run with no key file stops: a key is made by hand. Close the
 window afterwards; the variable goes with it.

@@ -73,7 +73,11 @@ pub struct DiskFile {
 pub fn is_ignored(path: &str) -> bool {
     let (folders, name) = path.rsplit_once('/').unwrap_or(("", path));
     let top = folders.split('/').next().unwrap_or_default();
-    if folders.split('/').any(is_never_synced) || is_never_synced(name) || is_the_systems(top) {
+    if itsanas_store::deletion::looks_reserved(path)
+        || folders.split('/').any(is_never_synced)
+        || is_never_synced(name)
+        || is_the_systems(top)
+    {
         return true;
     }
     let name = name.to_ascii_lowercase();
@@ -404,23 +408,20 @@ fn walk(root: &Path, directory: &Path, scanned: &mut Scanned) -> Result<()> {
 }
 
 /// Mark this folder's own directories hidden, as the dot does on every other
-/// system: seen in the Explorer, the trash's empty markers read as the files
-/// themselves. Best effort, and only when it is not done yet.
+/// system. Best effort, and only when it is not done yet.
 #[cfg(windows)]
 pub(crate) fn hide(root: &Path) {
     use std::os::windows::{fs::MetadataExt, process::CommandExt};
     const HIDDEN: u32 = 0x2;
     const NO_WINDOW: u32 = 0x0800_0000;
-    for name in [itsanas_store::deletion::RESERVED, STAGING_DIR] {
-        let dir = root.join(name);
-        if std::fs::metadata(&dir).is_ok_and(|meta| meta.file_attributes() & HIDDEN == 0) {
-            let _ = std::process::Command::new("attrib")
-                .arg("+h")
-                .arg(&dir)
-                .creation_flags(NO_WINDOW)
-                .stdout(std::process::Stdio::null())
-                .status();
-        }
+    let dir = root.join(STAGING_DIR);
+    if std::fs::metadata(&dir).is_ok_and(|meta| meta.file_attributes() & HIDDEN == 0) {
+        let _ = std::process::Command::new("attrib")
+            .arg("+h")
+            .arg(&dir)
+            .creation_flags(NO_WINDOW)
+            .stdout(std::process::Stdio::null())
+            .status();
     }
 }
 

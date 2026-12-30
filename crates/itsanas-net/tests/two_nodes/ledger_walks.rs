@@ -56,6 +56,10 @@ fn a_release_rests_on_two_real_peers_and_notices_when_one_stops_holding() {
 
     push_to(&host_one);
     push_to(&host_two);
+    for host in [&host_one, &host_two] {
+        let owned = itsanas_testkit::of_its_own_account(host.store.device_id());
+        author.store.note_owners(&owned).unwrap();
+    }
 
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

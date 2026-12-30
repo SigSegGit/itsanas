@@ -43,12 +43,18 @@
     With -Tag of a version already out, it tries the script before the day a
     release waits for it.
 
+.PARAMETER Commit
+    The commit to release, which release.ps1 gives. Default: the one checked
+    out here. The tag has to be on it, before the build is looked at and again
+    before the signature: a tag is moved by whoever holds a GitHub token.
+
 .PARAMETER CheckKeyOnly
     Unattended, and only check that the passphrase opens the release key.
 #>
 param(
     [string] $Key = $(if ($env:ITSANAS_RELEASE_KEY) { $env:ITSANAS_RELEASE_KEY } else { "$env:USERPROFILE\itsanas-release-key\release-signing.key" }),
     [string] $Tag = '',
+    [string] $Commit = '',
     [string] $Repo = $(if ($env:ITSANAS_REPO) { $env:ITSANAS_REPO } else { 'SigSegGit/itsanas' }),
     # Leave the Android application out of this release (a PC without the
     # Android SDK). Phones then see no update until the next one carries it.
@@ -182,6 +188,26 @@ if (-not $Tag) {
     }
 }
 
+# What is signed is what is checked out here, never what GitHub says a tag is.
+$here = "$(& git -C $checkout rev-parse HEAD)".Trim()
+if ($CheckOnly -and -not $Commit) {
+    $here = "$(& git -C $checkout rev-list -n1 "refs/tags/$Tag")".Trim()
+}
+if ($Commit -and $Commit -ne $here) { Stop-Plain "this checkout is on $here, not on $Commit`: nothing was signed" }
+$Commit = $here
+if ($Commit -notmatch '^[0-9a-f]{40}$') { Stop-Plain "no commit is known here for ${Tag}: git fetch --tags, then run this again" }
+function Assert-Commit {
+    if (-not $CheckOnly -and (& git -C $checkout status --porcelain)) {
+        Stop-Plain "uncommitted changes in ${checkout}: nothing was signed"
+    }
+    $tagged = "$(& gh api "repos/$Repo/commits/$Tag" --jq .sha)".Trim()
+    if ($LASTEXITCODE -ne 0) { Stop-Plain "could not read the commit of ${Tag}: nothing was signed" }
+    if ($tagged -ne $Commit) {
+        Stop-Plain "$Tag is on $tagged on GitHub and this checkout is on ${Commit}: somebody moved it, or this is not the tag's checkout (git switch --detach $Tag); nothing was signed"
+    }
+}
+Assert-Commit
+
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ("itsanas-sign-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $work | Out-Null
 try {
@@ -203,14 +229,12 @@ try {
     if ($LASTEXITCODE -ne 0) { Stop-Plain "could not list the files of ${Tag}: nothing was signed" }
     $unknown = @($assets | Where-Object { $_ -notin 'manifest.txt', 'manifest.txt.sig' -and -not (Test-Path -LiteralPath (Join-Path $work $_)) })
     if ($unknown) { Stop-Plain "the draft $Tag has files no release has ($($unknown -join ', ')): nothing was signed" }
-    $commit = & gh api "repos/$Repo/commits/$Tag" --jq .sha
-    if ($LASTEXITCODE -ne 0) { Stop-Plain "could not read the commit of ${Tag}: nothing was signed" }
-    $run = & gh run list -R $Repo --workflow release.yml --commit $commit --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty'
+    $run = & gh run list -R $Repo --workflow release.yml --commit $Commit --branch $Tag --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty'
     if ($LASTEXITCODE -ne 0 -or -not $run) { Stop-Plain "no successful run of the release workflow for ${Tag}: nothing was signed" }
-    $built = Join-Path $work 'built'
-    & gh run download $run -R $Repo -D $built
+    $kept = Join-Path $work 'built'
+    & gh run download $run -R $Repo -D $kept
     if ($LASTEXITCODE -ne 0) { Stop-Plain "the files of run $run are not there any more (GitHub keeps them 30 days): delete the draft, then run all the jobs of the release workflow again for $Tag; nothing was signed" }
-    $same = @('same-as-built', '--dir', $work, '--run', $built)
+    $same = @('same-as-built', '--dir', $work, '--run', $kept)
     if (-not $NoApk) { $same += '--apk-next' }
     Invoke-ReleaseTool $same
     if ($LASTEXITCODE -ne 0) {
@@ -275,6 +299,18 @@ try {
         Write-Host 'Unattended: signing and publishing without asking.'
     } elseif (-not (Confirm-Yes 'Sign it and publish it?' 'type y to sign and publish, n to stop')) {
         Stop-Plain 'nothing was signed or published'
+    }
+
+    # Once more, against what the workflow kept fetched anew: the Android build
+    # ran other people's code on this PC since.
+    Assert-Commit
+    $again = Join-Path $work 'again'
+    & gh run download $run -R $Repo -D $again
+    if ($LASTEXITCODE -ne 0) { Stop-Plain "the files of run $run could not be fetched again: nothing was signed" }
+    $same[4] = $again
+    Invoke-ReleaseTool $same
+    if ($LASTEXITCODE -ne 0) {
+        Stop-Plain "what is about to be signed is not what the workflow built (the reason is just above): nothing was signed"
     }
 
     if ($Unattended) {

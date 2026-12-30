@@ -75,7 +75,7 @@ impl NameBudget {
 }
 
 /// The /48 an IPv6 address is in; `None` for an IPv4 one.
-fn block_key(from: IpAddr) -> Option<String> {
+pub(crate) fn block_key(from: IpAddr) -> Option<String> {
     let IpAddr::V6(v6) = from else {
         return None;
     };
@@ -99,6 +99,7 @@ pub(super) const fn is_a_question(request: &Request) -> bool {
             | Request::AskRecovery { .. }
             | Request::RecoverEscrow { .. }
             | Request::RemindUsername { .. }
+            | Request::BindEmail { address: Some(_) }
     )
 }
 
@@ -148,6 +149,9 @@ mod tests {
                 request.kind()
             );
         }
+        // A code goes to any address an account names, and accounts are free.
+        let address = Some("a@b.example".to_owned());
+        assert!(is_a_question(&Request::BindEmail { address }));
         for request in [Request::BindEmail { address: None }, Request::Email] {
             assert!(
                 !is_a_question(&request),

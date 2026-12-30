@@ -21,6 +21,12 @@ const FILE: &str = "private-tries";
 const SEARCHES: u64 = 20;
 const EVERY: u64 = 120;
 
+/// The same for what is only digits, counted apart: a code has ten thousand
+/// values and not one more, and no search in words takes its tries. As many
+/// times longer as there are hidden folders: any of them may be the one that a
+/// code typed at random opens, and nobody can say which was meant.
+const EVERY_CODE: u64 = 600;
+
 /// The wrong passwords of a folder that cost no wait; each one after doubles it.
 const FREE: u32 = 5;
 const FIRST_WAIT: u64 = 30;
@@ -32,6 +38,8 @@ static ONE: Mutex<()> = Mutex::new(());
 struct Tries {
     /// The searches that tried a password, and when that was last counted.
     searches: (u64, u64),
+    /// Those that were only digits.
+    codes: (u64, u64),
     /// By folder: the wrong ones in a row, and when the last was.
     wrong: BTreeMap<String, (u32, u64)>,
 }
@@ -51,12 +59,14 @@ impl Tries {
         });
         Self {
             searches: pair(&value["searches"]),
+            codes: pair(&value["codes"]),
             wrong: wrong.collect(),
         }
     }
 
     fn write(&self, home: &Path) -> std::io::Result<()> {
-        let value = json!({ "searches": self.searches, "wrong": self.wrong }).to_string();
+        let value = json!({ "searches": self.searches, "codes": self.codes, "wrong": self.wrong })
+            .to_string();
         itsanas_store::whole::replace_quick(home, FILE, value.as_bytes())
     }
 }
@@ -71,20 +81,31 @@ fn with<T>(home: &Path, body: impl FnOnce(&mut Tries) -> T) -> Result<T, Failure
     Ok(done)
 }
 
-/// Whether what was typed in a search may be tried now; this counts it.
-pub(crate) fn search(home: &Path, now: u64) -> Result<bool, Failure> {
+/// Whether `typed` is a code: only digits.
+fn is_code(typed: &str) -> bool {
+    typed.chars().all(|one| one.is_ascii_digit())
+}
+
+/// Whether `typed` in a search may be tried now on the `hidden` folders; this
+/// counts it.
+pub(crate) fn search(home: &Path, typed: &str, hidden: u64, now: u64) -> Result<bool, Failure> {
     with(home, |tries| {
-        let (used, at) = tries.searches;
+        let (count, every) = if is_code(typed) {
+            (&mut tries.codes, EVERY_CODE.saturating_mul(hidden.max(1)))
+        } else {
+            (&mut tries.searches, EVERY)
+        };
+        let (used, at) = *count;
         // A clock set back gives nothing, and holds nothing for ever.
-        let back = now.saturating_sub(at) / EVERY;
+        let back = now.saturating_sub(at) / every;
         let used = used.saturating_sub(back);
         let at = if used == 0 || at > now {
             now
         } else {
-            at + back * EVERY
+            at + back * every
         };
         let may = used < SEARCHES;
-        tries.searches = (used + u64::from(may), at);
+        *count = (used + u64::from(may), at);
         may
     })
 }
@@ -114,12 +135,17 @@ pub(crate) fn opened(home: &Path, id: &RandomId) -> Result<(), Failure> {
     })
 }
 
-/// A search opened the folder `id`: that try was none. Those before it still
+/// The search `typed` opened the folder `id`: that try was none. Those before it still
 /// count, or a folder made for it would give them all back.
-pub(crate) fn found(home: &Path, id: &RandomId) -> Result<(), Failure> {
+pub(crate) fn found(home: &Path, typed: &str, id: &RandomId) -> Result<(), Failure> {
     with(home, |tries| {
         tries.wrong.remove(&id_text(id));
-        tries.searches.0 = tries.searches.0.saturating_sub(1);
+        let count = if is_code(typed) {
+            &mut tries.codes
+        } else {
+            &mut tries.searches
+        };
+        count.0 = count.0.saturating_sub(1);
     })
 }
 
@@ -134,16 +160,46 @@ mod tests {
         let home = tempfile::tempdir().expect("tempdir");
         let home = home.path();
         let half_a_day = (1_000_000..1_043_200).step_by(30);
-        let tried = half_a_day.filter(|now| search(home, *now).expect("counted"));
+        let tried = half_a_day.filter(|now| search(home, "word", 1, *now).expect("counted"));
         assert_eq!(tried.count(), 20 + 359);
         // Opening another folder gives no try back.
         opened(home, &[1; 16]).expect("opened");
-        assert!(!search(home, 1_043_160).expect("counted"));
+        assert!(!search(home, "word", 1, 1_043_160).expect("counted"));
         // One that opened something was not a guess.
-        assert!(search(home, 1_043_280).expect("counted"));
-        found(home, &[1; 16]).expect("found");
-        assert!(search(home, 1_043_280).expect("counted"));
-        assert!(!search(home, 1_043_280).expect("counted"));
+        assert!(search(home, "word", 1, 1_043_280).expect("counted"));
+        found(home, "word", &[1; 16]).expect("found");
+        assert!(search(home, "word", 1, 1_043_280).expect("counted"));
+        assert!(!search(home, "word", 1, 1_043_280).expect("counted"));
+    }
+
+    /// A code of four digits typed in a search: 164 of the ten thousand a day,
+    /// and as many words before it as one likes. Sabotage: `is_code` that is
+    /// never so.
+    #[test]
+    fn red_team_a_code_is_not_found_by_typing_them_all_nor_kept_out_by_searches() {
+        let home = tempfile::tempdir().expect("tempdir");
+        let home = home.path();
+        for _ in 0..50 {
+            search(home, "lisbon", 1, 1_000_000).expect("counted");
+        }
+        let day = (1_000_000..1_086_400).step_by(60);
+        let tried = day.filter(|now| search(home, "1234", 1, *now).expect("counted"));
+        assert_eq!(tried.count(), 20 + 143);
+    }
+
+    /// THE ATTACK: fifty hidden folders, each with a code of its own, and one
+    /// code in two hundred opens one of them. Sabotage: count as for one.
+    #[test]
+    fn red_team_many_folders_with_a_code_are_not_as_many_chances() {
+        let tried = |hidden: u64| {
+            let home = tempfile::tempdir().expect("tempdir");
+            let days = (1_000_000..1_086_400).step_by(60);
+            let tried =
+                days.filter(|now| search(home.path(), "1234", hidden, *now).expect("counted"));
+            tried.count()
+        };
+        assert_eq!(tried(1), 20 + 143);
+        assert_eq!(tried(50), 20 + 2);
     }
 
     /// Sabotage: keep the count in memory; or a wait that does not grow.

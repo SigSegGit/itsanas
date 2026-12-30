@@ -321,6 +321,8 @@ mod tests {
                 if name != "f/unproved" {
                     let held = node.store.record_holders(&entry.chunks, &holder);
                     held.expect("record");
+                    let owned = itsanas_testkit::of_its_own_account(holder);
+                    node.store.note_owners(&owned).expect("owned");
                     node.store.note_audit(&holder, true).expect("audit");
                 }
             }

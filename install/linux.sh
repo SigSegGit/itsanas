@@ -518,17 +518,19 @@ else
         confirm "Install the Rust toolchain with rustup?" \
             || die "stopping: Rust ${MIN_RUST_MAJOR}.${MIN_RUST_MINOR} or newer is needed"
         info "downloading rustup (this takes a few minutes on a Pi)"
+        # In a directory of its own: under a fixed name in /tmp, another user
+        # of this machine chooses what runs here.
+        rustup_dir=$(mktemp -d) || die "could not make a temporary directory"
         if have curl; then
-            curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs -o /tmp/rustup-init.sh
+            curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs -o "$rustup_dir/init.sh"
         else
-            wget -q -O /tmp/rustup-init.sh https://sh.rustup.rs
-        fi
-        [ -s /tmp/rustup-init.sh ] || die "could not download rustup" \
+            wget -q -O "$rustup_dir/init.sh" https://sh.rustup.rs
+        fi && [ -s "$rustup_dir/init.sh" ] || die "could not download rustup" \
             "Check the network, or install Rust from your distribution and run" \
             "this again. It needs ${MIN_RUST_MAJOR}.${MIN_RUST_MINOR} or newer."
-        sh /tmp/rustup-init.sh -y --no-modify-path --profile minimal \
+        sh "$rustup_dir/init.sh" -y --no-modify-path --profile minimal \
             || die "rustup failed to install the toolchain"
-        rm -f /tmp/rustup-init.sh
+        rm -rf "$rustup_dir"
         # rustup puts it here; PATH is fixed for this shell and reported below.
         PATH="$HOME/.cargo/bin:$PATH"
         export PATH

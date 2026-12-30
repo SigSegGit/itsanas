@@ -32,7 +32,10 @@ pub struct ConnectionLimits {
 struct Tally {
     live: usize,
     by_address: HashMap<IpAddr, usize>,
+    /// By the /48 of an IPv6 caller, which one line may be handed whole.
+    by_block: HashMap<Ipv6Addr, usize>,
     by_device: HashMap<DeviceId, usize>,
+    strangers: usize,
 }
 
 impl ConnectionLimits {
@@ -54,17 +57,27 @@ impl ConnectionLimits {
     /// part and a caller that has not finished one has proved nothing.
     pub fn admit(&self, address: IpAddr) -> Option<Slot<'_>> {
         let address = counted_as(address);
+        let block = block_of(address);
         let mut tally = self.tally.lock().unwrap_or_else(PoisonError::into_inner);
         let from_here = tally.by_address.get(&address).copied().unwrap_or(0);
-        if tally.live >= self.total || from_here >= self.per_address {
+        let of_block = block.and_then(|block| tally.by_block.get(&block).copied());
+        let of_block = of_block.unwrap_or(0);
+        if tally.live >= self.total
+            || from_here >= self.per_address
+            || of_block >= 2 * self.per_address
+        {
             return None;
         }
         tally.live += 1;
+        if let Some(block) = block {
+            tally.by_block.insert(block, of_block + 1);
+        }
         tally.by_address.insert(address, from_here + 1);
         Some(Slot {
             limits: self,
             address,
             device: None,
+            stranger: false,
         })
     }
 
@@ -84,9 +97,26 @@ pub struct Slot<'a> {
     limits: &'a ConnectionLimits,
     address: IpAddr,
     device: Option<DeviceId>,
+    stranger: bool,
 }
 
 impl Slot<'_> {
+    /// Count this connection among those of callers this listener knows nothing
+    /// of. False when they hold three quarters of the slots already: keys are
+    /// free, and the last quarter is for the machines it is here for.
+    pub fn claim_stranger(&mut self) -> bool {
+        if self.stranger {
+            return true;
+        }
+        let mut tally = (self.limits.tally.lock()).unwrap_or_else(PoisonError::into_inner);
+        if tally.strangers >= self.limits.total - self.limits.total / 4 {
+            return false;
+        }
+        tally.strangers += 1;
+        self.stranger = true;
+        true
+    }
+
     /// Count this connection against the device it proved to be.
     ///
     /// False when that device already holds its share. Calling it a second
@@ -121,6 +151,12 @@ impl Drop for Slot<'_> {
             .unwrap_or_else(PoisonError::into_inner);
         tally.live = tally.live.saturating_sub(1);
         release(&mut tally.by_address, &self.address);
+        if let Some(block) = block_of(self.address) {
+            release(&mut tally.by_block, &block);
+        }
+        if self.stranger {
+            tally.strangers = tally.strangers.saturating_sub(1);
+        }
         if let Some(device) = self.device {
             release(&mut tally.by_device, &device);
         }
@@ -144,6 +180,14 @@ pub fn counted_as(address: IpAddr) -> IpAddr {
             IpAddr::V4,
         ),
     }
+}
+
+/// The /48 an address of [`counted_as`] is in; `None` for an IPv4 one.
+fn block_of(address: IpAddr) -> Option<Ipv6Addr> {
+    let IpAddr::V6(v6) = address else {
+        return None;
+    };
+    Some(Ipv6Addr::from(u128::from(v6) & !((1u128 << 80) - 1)))
 }
 
 fn release<K: Hash + Eq>(counts: &mut HashMap<K, usize>, key: &K) {
@@ -203,6 +247,39 @@ mod tests {
              the per-address cap stops nobody on IPv6",
             flood.len()
         );
+    }
+
+    /// THE ATTACK: the same from a line handed a whole /48, with a /64 for every
+    /// few connections. Sabotage: count the /64 alone.
+    #[test]
+    fn red_team_one_ipv6_line_cannot_take_every_slot_with_its_many_subnets() {
+        let limits = ConnectionLimits::new(64, 16, 4);
+        let from = |line: u128, net: u128, n: u128| {
+            IpAddr::V6(Ipv6Addr::from((line << 80) | (net << 64) | n))
+        };
+        let flood: Vec<_> = (0..200)
+            .filter_map(|n| limits.admit(from(0x2a01_0e0a_0001, n / 8, n)))
+            .collect();
+        assert_eq!(flood.len(), 32);
+        assert!(limits.admit(from(0x2a01_0e0a_0002, 0, 1)).is_some());
+        drop(flood);
+        assert!(limits.admit(from(0x2a01_0e0a_0001, 0, 1)).is_some());
+    }
+
+    /// THE ATTACK: idle sessions with keys made for the purpose, from enough
+    /// addresses, close a machine to its own account. Sabotage: count no
+    /// stranger.
+    #[test]
+    fn red_team_strangers_leave_a_quarter_of_the_slots_to_known_machines() {
+        let limits = ConnectionLimits::new(32, 8, 4);
+        let mut held: Vec<_> = (0..32).filter_map(|n| limits.admit(ip(n))).collect();
+        held.retain_mut(Slot::claim_stranger);
+        assert_eq!(held.len(), 24);
+        assert!(limits.admit(ip(99)).is_some(), "no slot for a known one");
+        assert!(held[0].claim_stranger(), "counted twice");
+        held.pop();
+        let mut next = limits.admit(ip(99)).expect("a slot");
+        assert!(next.claim_stranger(), "a slot given back stays taken");
     }
 
     #[test]

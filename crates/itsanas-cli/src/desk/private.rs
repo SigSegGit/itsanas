@@ -190,7 +190,7 @@ impl Ask {
     fn each(
         &self,
         node: &Node,
-        one: fn(&Node, &RandomId, &Value) -> Result<Option<[u8; 32]>, Failure>,
+        one: fn(&Node, &RandomId, &Value) -> Result<Content, Failure>,
     ) -> Answer {
         let told = self.told()?;
         let id = self.opened(node, &told)?;
@@ -248,6 +248,9 @@ impl Ask {
         Ok(json!({ "done": done.map_err(|error| failed(&error))? }).to_string())
     }
 }
+
+/// The content a file had in clear, for what else has to forget it.
+type Content = Option<[u8; 32]>;
 
 /// Whether `path` is a file of the folder the asker opened, and not another's.
 fn within(id: &RandomId, path: &str) -> Result<RandomId, Failure> {

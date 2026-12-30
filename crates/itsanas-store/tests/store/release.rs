@@ -59,6 +59,8 @@ fn content_is_not_released_until_two_other_machines_have_it() {
     // single copy is one disk failure from none.
     let first = DeviceKeys::generate().expect("device key").device_id();
     store.record_holders(&chunks, &first).expect("record");
+    let owned = itsanas_testkit::of_its_own_account(first);
+    store.note_owners(&owned).expect("owned");
     store.note_audit(&first, true).expect("audit");
     match store.release("report.pdf", now).expect("release") {
         itsanas_store::Release::NotSafeYet { evidence, .. } if evidence.live == 1 => {}
@@ -68,6 +70,8 @@ fn content_is_not_released_until_two_other_machines_have_it() {
     // Two are.
     let second = DeviceKeys::generate().expect("device key").device_id();
     store.record_holders(&chunks, &second).expect("record");
+    let owned = itsanas_testkit::of_its_own_account(second);
+    store.note_owners(&owned).expect("owned");
     store.note_audit(&second, true).expect("audit");
 
     let freed = match store.release("report.pdf", now).expect("release") {
@@ -182,6 +186,8 @@ fn red_team_a_stranger_that_only_claims_to_hold_a_chunk_cannot_make_it_releasabl
     // And the other side of the rule: one of them answers a challenge, so it
     // becomes a copy -- but one proved holder is still one short of the floor,
     // and the release stays refused. The bar moves with the evidence.
+    let owned = itsanas_testkit::of_its_own_account(liar_one);
+    store.note_owners(&owned).expect("owned");
     store.note_audit(&liar_one, true).expect("audit");
     match store.release("only-copy.txt", now).expect("release") {
         itsanas_store::Release::NotSafeYet { evidence, .. } => {
@@ -191,6 +197,8 @@ fn red_team_a_stranger_that_only_claims_to_hold_a_chunk_cannot_make_it_releasabl
     }
 
     // Both proved: this is a real pair of copies and letting go is correct.
+    let owned = itsanas_testkit::of_its_own_account(liar_two);
+    store.note_owners(&owned).expect("owned");
     store.note_audit(&liar_two, true).expect("audit");
     match store.release("only-copy.txt", now).expect("release") {
         itsanas_store::Release::Gone(_) => {}
@@ -222,8 +230,12 @@ fn a_holder_nobody_has_heard_from_does_not_authorise_letting_go() {
         .expect("a clock after 1970")
         .as_secs();
     store.record_holders(&chunks, &peer).expect("record");
+    let owned = itsanas_testkit::of_its_own_account(peer);
+    store.note_owners(&owned).expect("owned");
     store.note_audit(&peer, true).expect("audit");
     store.record_holders(&chunks, &other).expect("record");
+    let owned = itsanas_testkit::of_its_own_account(other);
+    store.note_owners(&owned).expect("owned");
     store.note_audit(&other, true).expect("audit");
     let seen = |device| store.last_seen(device).expect("last seen").expect("seen");
 
@@ -241,8 +253,12 @@ fn a_holder_nobody_has_heard_from_does_not_authorise_letting_go() {
     store.flush_segment().expect("flush");
     let chunks = store.stat("notes.txt").expect("stat").expect("here").chunks;
     store.record_holders(&chunks, &peer).expect("record");
+    let owned = itsanas_testkit::of_its_own_account(peer);
+    store.note_owners(&owned).expect("owned");
     store.note_audit(&peer, true).expect("audit");
     store.record_holders(&chunks, &other).expect("record");
+    let owned = itsanas_testkit::of_its_own_account(other);
+    store.note_owners(&owned).expect("owned");
     store.note_audit(&other, true).expect("audit");
     // Past the window for both, so measured from whichever was heard last.
     let latest = seen(&peer).max(seen(&other));
@@ -283,6 +299,8 @@ fn releasing_one_file_leaves_a_chunk_another_file_still_uses() {
     for _ in 0..itsanas_store::holders::SAFE_TO_RELEASE {
         let peer = DeviceKeys::generate().expect("device key").device_id();
         store.record_holders(&chunks, &peer).expect("record");
+        let owned = itsanas_testkit::of_its_own_account(peer);
+        store.note_owners(&owned).expect("owned");
         store.note_audit(&peer, true).expect("audit");
     }
 
@@ -325,6 +343,8 @@ fn red_team_release_does_not_rest_on_silent_low_presence_holders() {
     for _ in 0..itsanas_store::holders::SAFE_TO_RELEASE {
         let peer = DeviceKeys::generate().expect("device key").device_id();
         store.record_holders(&chunks, &peer).expect("record");
+        let owned = itsanas_testkit::of_its_own_account(peer);
+        store.note_owners(&owned).expect("owned");
         store.note_audit(&peer, true).expect("audit");
     }
     let now = std::time::SystemTime::now()
@@ -376,6 +396,8 @@ fn a_file_can_be_released_fetched_back_and_released_again() {
         .collect();
     for host in &hosts {
         store.record_holders(&chunks, host).expect("record");
+        let owned = itsanas_testkit::of_its_own_account(*host);
+        store.note_owners(&owned).expect("owned");
         store.note_audit(host, true).expect("audit");
     }
 
@@ -441,6 +463,8 @@ fn a_reachable_machine_with_stale_records_does_not_authorise_a_release() {
         .collect();
     for host in &hosts {
         store.record_holders(&chunks, host).expect("record");
+        let owned = itsanas_testkit::of_its_own_account(*host);
+        store.note_owners(&owned).expect("owned");
         store.note_audit(host, true).expect("audit");
     }
     let recorded = store
@@ -497,6 +521,8 @@ fn gc_counts_the_pack_bytes_a_release_left_behind() {
     for _ in 0..2 {
         let holder = DeviceKeys::generate().expect("device key").device_id();
         store.record_holders(&chunks, &holder).expect("record");
+        let owned = itsanas_testkit::of_its_own_account(holder);
+        store.note_owners(&owned).expect("owned");
         store.note_audit(&holder, true).expect("audit");
     }
     let now = std::time::SystemTime::now()

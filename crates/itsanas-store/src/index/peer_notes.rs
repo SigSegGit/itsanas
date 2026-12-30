@@ -263,6 +263,23 @@ mod tests {
         );
     }
 
+    /// THE ATTACK: the same with "I am leaving": a commit, and every figure
+    /// worked out again, for each key made. Sabotage: commit whatever went.
+    #[test]
+    fn red_team_a_stranger_leaving_writes_nothing() {
+        let (_dir, index) = index();
+        let kept = || index.kept.ledger.load(std::sync::atomic::Ordering::Acquire);
+        let before = kept();
+        assert_eq!(index.forget_device(&device(9)).expect("asked"), 0);
+        assert_eq!(kept(), before);
+        index
+            .record_holders(&[chunk(1)], &device(1), 100)
+            .expect("record");
+        let before = kept();
+        assert_eq!(index.forget_device(&device(1)).expect("asked"), 1);
+        assert!(kept() > before);
+    }
+
     /// Second audit, 2026-12-26: a file freed here has no row of its own, and
     /// one of its two holders was told, leaving, that another machine had all
     /// it held, whether the other was still there or not. Sabotage: count no

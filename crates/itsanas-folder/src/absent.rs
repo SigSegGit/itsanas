@@ -1,28 +1,10 @@
 //! Files absent on purpose: freed on this machine, or waiting in a trash.
 
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    path::Path,
-};
+use std::path::Path;
 
 use itsanas_store::{LocalState, Store, deletion, freed, trash};
 
 use crate::{Folder, FolderError, Result, disk::Seen, scan};
-
-/// The files whose marker, written in this folder, left the trash's directory:
-/// somebody moved it out by hand. A marker carries the file's name and nothing
-/// in it, so what they hold is an empty file.
-pub(crate) fn taken_out(
-    on_disk: &BTreeMap<String, scan::DiskFile>,
-    ledger: &[(String, LocalState)],
-) -> BTreeSet<String> {
-    ledger
-        .iter()
-        .filter(|(marker, _)| !on_disk.contains_key(marker))
-        .filter_map(|(marker, _)| deletion::parse_marker(marker))
-        .map(|trashed| trashed.path)
-        .collect()
-}
 
 impl Folder {
     /// Free `path` on this machine: its plain copy leaves this folder, the account
@@ -97,10 +79,21 @@ impl Folder {
         if ledger.is_none_or(|state| state.content_hash != disk) {
             return Ok(false);
         }
-        if self.delete_from_disk(&real, Some(seen))? {
+        if self.delete_as_known(&real, (seen, disk))? {
             store.clear_local_state(path)?;
         }
         Ok(true)
+    }
+
+    /// [`Folder::delete_from_disk`] of a file taken for the one the ledger has:
+    /// read first, since an edit of the same size within the same second looks
+    /// the same. False when it is another: it stays, and is looked at again.
+    fn delete_as_known(&self, real: &Path, (seen, kept): (Seen, [u8; 32])) -> Result<bool> {
+        let there = Self::hash_on_disk(real, None, true)?;
+        if there.is_some_and(|(_, hash)| hash != kept) {
+            return Ok(false);
+        }
+        self.delete_from_disk(real, Some(seen))
     }
 
     /// A path freed on this machine: true when this pass has nothing more to do
@@ -119,8 +112,8 @@ impl Folder {
                 .map_err(|error| FolderError::io(real.clone(), error))?;
             return Ok(false);
         }
-        if let Some((seen, _)) = disk
-            && !self.delete_from_disk(&real, Some(seen))?
+        if let Some(disk) = disk
+            && !self.delete_as_known(&real, disk)?
         {
             // Written to just now: the next pass looks again.
             return Ok(true);
@@ -138,33 +131,17 @@ impl Folder {
     /// saw it, the trash was emptied of it elsewhere: the plain copy goes, and
     /// the ledger with it, so its absence is never read as a delete. On disk
     /// changed, a person put it back by hand: out of the trash, and it syncs.
-    /// Empty and among `taken_out`, it is the marker they put back: the empty
-    /// file goes, and the account's own version is written in its place.
-    pub(crate) fn trashed_in_account(
-        &self,
-        store: &Store,
-        path: &str,
-        deep: bool,
-        taken_out: &BTreeSet<String>,
-    ) -> Result<bool> {
+    pub(crate) fn trashed_in_account(&self, store: &Store, path: &str, deep: bool) -> Result<bool> {
         let real = scan::to_filesystem(&self.root, path)?;
         let ledger = store.local_state(path)?;
         let Some((seen, disk)) = Self::hash_on_disk(&real, ledger.as_ref(), deep)? else {
             return Ok(true);
         };
         if ledger.is_some_and(|state| state.content_hash == disk) {
-            if self.delete_from_disk(&real, Some(seen))? {
+            if self.delete_as_known(&real, (seen, disk))? {
                 store.clear_local_state(path)?;
             }
             return Ok(true);
-        }
-        if seen.len() == 0 && taken_out.contains(path) {
-            if !self.delete_from_disk(&real, Some(seen))? {
-                return Ok(true);
-            }
-            store.clear_local_state(path)?;
-            deletion::restore_shared_known(store, path)?;
-            return Ok(false);
         }
         deletion::restore_shared_known(store, path)?;
         Self::put_back(store, path)?;

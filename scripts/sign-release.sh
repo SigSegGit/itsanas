@@ -86,6 +86,19 @@ if [ -z "$TAG" ]; then
         || fail "no draft release in $REPO: push a v* tag and wait for the release workflow to finish"
 fi
 
+# What is signed is what is checked out here, never what GitHub says a tag is:
+# a tag is moved by whoever holds a GitHub token.
+COMMIT=$(git -C "$CHECKOUT" rev-parse HEAD) || fail "$CHECKOUT is no git checkout"
+same_commit() {
+    [ -z "$(git -C "$CHECKOUT" status --porcelain)" ] \
+        || fail "uncommitted changes in $CHECKOUT: nothing was signed"
+    tagged=$(gh api "repos/$REPO/commits/$TAG" --jq .sha) \
+        || fail "could not read the commit of $TAG: nothing was signed"
+    [ "$tagged" = "$COMMIT" ] \
+        || fail "$TAG is on $tagged on GitHub and this checkout is on $COMMIT: somebody moved it, or this is not the tag's checkout (git switch --detach $TAG); nothing was signed"
+}
+same_commit
+
 WORK=$(mktemp -d) || fail "could not make a temporary directory"
 trap 'rm -rf "$WORK"' EXIT INT TERM
 
@@ -107,9 +120,7 @@ printf '%s\n' "$ASSETS" | while IFS= read -r asset; do
     case "$asset" in manifest.txt|manifest.txt.sig) continue ;; esac
     [ -f "$WORK/$asset" ] || exit 1
 done || fail "the draft $TAG has files no release has: nothing was signed"
-COMMIT=$(gh api "repos/$REPO/commits/$TAG" --jq .sha) \
-    || fail "could not read the commit of $TAG: nothing was signed"
-RUN=$(gh run list -R "$REPO" --workflow release.yml --commit "$COMMIT" --event push \
+RUN=$(gh run list -R "$REPO" --workflow release.yml --commit "$COMMIT" --branch "$TAG" --event push \
     --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty') \
     || fail "could not list the runs of the release workflow: nothing was signed"
 [ -n "$RUN" ] || fail "no successful run of the release workflow for $TAG: nothing was signed"
@@ -126,6 +137,7 @@ printf '%s\n' "$TARGETS" | sed 's/^/  /'
 confirm "Sign it and publish it?" "type y to sign and publish, n to stop" \
     || fail "nothing was signed or published"
 
+same_commit
 release_tool sign "$MANIFEST" --key "$KEY" \
     || fail "not signed (the reason is just above): nothing was published"
 gh release upload "$TAG" -R "$REPO" "$MANIFEST.sig" --clobber \

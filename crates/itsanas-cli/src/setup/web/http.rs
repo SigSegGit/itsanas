@@ -160,11 +160,14 @@ fn parse_head(head: &[u8]) -> Result<Request, u16> {
 /// script it did not serve itself. No CORS header is ever sent: another
 /// origin is not to read anything here, so the browser's default refusal is
 /// the policy.
-pub(super) const SECURITY_HEADERS: [(&str, &str); 5] = [
+pub(super) const SECURITY_HEADERS: [(&str, &str); 6] = [
     ("Cache-Control", "no-store"),
     ("X-Frame-Options", "DENY"),
     ("X-Content-Type-Options", "nosniff"),
     ("Referrer-Policy", "no-referrer"),
+    // A page of any site could show one of these files, and so tell that
+    // ITSaNAS is open here.
+    ("Cross-Origin-Resource-Policy", "same-origin"),
     (
         "Content-Security-Policy",
         "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; frame-ancestors 'none'",

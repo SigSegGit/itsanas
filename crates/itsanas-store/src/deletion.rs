@@ -60,6 +60,15 @@ pub fn is_reserved(path: &str) -> bool {
     path == RESERVED || path.starts_with(RESERVED_UNDER)
 }
 
+/// Whether a file of this name in a folder or a drive would be taken for one of
+/// the account's own, on a disk that tells no capital from another: a program,
+/// or an archive somebody unpacks there, would speak for the account.
+#[must_use]
+pub fn looks_reserved(path: &str) -> bool {
+    let top = path.split('/').next().unwrap_or_default();
+    top.eq_ignore_ascii_case(RESERVED)
+}
+
 /// What a delete made on a machine does to the rest of the account.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Mode {

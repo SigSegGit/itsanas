@@ -109,6 +109,13 @@ fn note_a_second_holder(machine: &Machine) {
     // attacker writes with `Request::Hosted`: a device that has been heard
     // from and has never proved it stores anything. `Store::release` used
     // to accept that, and these tests passed *because* it did.
+    // Of this account, as every machine here is: two of nobody known are one
+    // proof, and one member alone would have the others' logs refused.
+    let now = itsanas_store::now_unix();
+    let holders = machine.store.held_by_each(now).expect("holders");
+    for device in holders.iter().map(|held| &held.device) {
+        machine.store.admit_member(device, false).expect("member");
+    }
     machine.store.note_audit(&elsewhere, true).expect("audit");
 }
 
@@ -896,6 +903,8 @@ fn red_team_a_copy_goes_only_on_the_word_of_a_machine_that_has_one_now() {
         two.store
             .record_holders(&chunks.chunks, &holder)
             .expect("record");
+        let owned = itsanas_testkit::of_its_own_account(holder);
+        two.store.note_owners(&owned).expect("owned");
         two.store.note_audit(&holder, true).expect("audit");
     }
     let going = two.store.letting_go(["film.mov"], now).expect("going");
@@ -926,6 +935,8 @@ fn a_file_held_by_the_hosts_of_others_goes_on_what_they_proved() {
         one.store
             .record_holders(&entry.chunks, &holder)
             .expect("record");
+        let owned = itsanas_testkit::of_its_own_account(holder);
+        one.store.note_owners(&owned).expect("owned");
         one.store.note_audit(&holder, true).expect("audit");
     }
     let now = itsanas_store::now_unix();

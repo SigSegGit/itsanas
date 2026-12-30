@@ -129,6 +129,8 @@ fn red_team_a_chain_passed_over_or_a_file_let_go_is_not_marked_applied() {
     for seed in [0x89, 0x8A] {
         let host = DeviceKeys::from_seed(&SecretBytes::new([seed; 32])).device_id();
         pi.store.record_holders(&chunks, &host).expect("record");
+        let owned = itsanas_testkit::of_its_own_account(host);
+        pi.store.note_owners(&owned).expect("owned");
         pi.store.note_audit(&host, true).expect("audit");
     }
     let let_go = pi.store.release("a.txt", itsanas_store::now_unix());

@@ -40,6 +40,9 @@ service and partition attempts, not data.
 
 - A compromised endpoint. If an attacker has your unlocked device, they have
   your data. Nothing in this design changes that.
+- A machine withdrawn from the account keeps the account's key and the files it
+  had: withdrawn, no other machine answers it, and nothing makes it forget. One
+  that was stolen unlocked has read what it could.
 - Traffic analysis. Object sizes, object counts and access timing are visible to
   a host. Hiding them requires padding and cover traffic, a deliberate non-goal
   for now.

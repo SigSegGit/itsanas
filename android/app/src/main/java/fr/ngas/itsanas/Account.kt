@@ -172,6 +172,9 @@ object Account {
         destination
     }
 
+    /** What a copy leaves free: a phone with none left stops more than this application. */
+    private const val ROOM_LEFT = 200L * 1024 * 1024
+
     /**
      * Put a document the person picked into the account.
      *
@@ -183,15 +186,16 @@ object Account {
     suspend fun add(context: Context, uri: Uri, name: String, folder: String) =
         withContext(Dispatchers.IO) {
             val single = oneName(name)
-            val staged = File(context.cacheDir, "staged").also { it.mkdirs() }
-            val copy = File(staged, single)
-            require(copy.canonicalFile.parentFile == staged.canonicalFile) { "that file's name is not one name" }
-            context.contentResolver.openInputStream(uri).use { input ->
-                requireNotNull(input) { "that file could not be read" }
-                copy.outputStream().use { input.copyTo(it) }
-            }
+            val path = if (folder.isBlank()) single else "$folder/$single"
+            // Of its own: two files of one name, shared and picked at once, are two copies.
+            val copy = File.createTempFile("add", null, File(context.cacheDir, "staged").also { it.mkdirs() })
             try {
-                val path = if (folder.isBlank()) single else "$folder/$single"
+                context.contentResolver.openInputStream(uri).use { input ->
+                    requireNotNull(input) { "that file could not be read" }
+                    // What another application gives may have no end.
+                    val most = copy.usableSpace - ROOM_LEFT
+                    copy.outputStream().use { out -> Updater.copyAtMost(input, out, most) }
+                }
                 // The app may be left meanwhile: the pass that follows waits for it.
                 Passes.outlast { Native.put(path, copy.absolutePath) }
             } finally {

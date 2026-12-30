@@ -49,7 +49,7 @@ fn red_team_nothing_a_file_was_before_it_went_private_is_given_to_anybody() {
     assert!(live(&store).contains(&twin.chunks[0]));
     assert_ne!(store.chunk_summary().expect("summary"), summary);
     assert!(store.verify_integrity(true).expect("verify").is_healthy());
-    assert!(keep_apart(&store, &vault, 51).expect("apart").is_empty());
+    assert_eq!(keep_apart(&store, &vault, 51).expect("apart").len(), 0);
 }
 
 /// Set apart is not destroyed: a file that names a chunk again has it, and it
@@ -102,7 +102,9 @@ fn red_team_what_is_destroyed_leaves_no_byte_on_the_disk() {
     let mut secret = vec![0; 90_000];
     noise.finalize_xof().fill(&mut secret);
     let was = store.write_file("a.bin", &secret).expect("write");
-    store.write_file("kept.bin", &[7; 200_000]).expect("write");
+    store
+        .write_file("kept.bin", &vec![7; 200_000])
+        .expect("write");
     let sealed: Vec<Vec<u8>> = (was.chunks.iter())
         .map(|chunk| store.sound_chunk(chunk).expect("read").expect("there"))
         .collect();
@@ -137,7 +139,7 @@ fn red_team_what_is_destroyed_leaves_no_byte_on_the_disk() {
     assert!(!on_disk(), "its bytes are still there");
     assert_eq!(
         store.read_file("kept.bin").expect("read").as_deref(),
-        Some(&[7; 200_000][..])
+        Some(&*vec![7; 200_000])
     );
     assert!(store.verify_integrity(true).expect("verify").is_healthy());
 }

@@ -13,8 +13,8 @@
   "defences": {
     "two machines prove it, not one": {
       "file": "crates/itsanas-cli/src/phone/offload.rs",
-      "live": ".filter(|(_, proofs)| *proofs >= PROOFS)",
-      "dead": ".filter(|(_, proofs)| *proofs > 0)"
+      "live": ".filter(|(_, proofs)| proofs.count() >= PROOFS)",
+      "dead": ".filter(|(_, proofs)| proofs.count() > 0)"
     },
     "a machine counts once": {
       "file": "crates/itsanas-cli/src/phone/offload.rs",

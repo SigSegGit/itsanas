@@ -47,7 +47,7 @@
 //!
 //! [`docs/DESIGN.md`]: https://github.com/SigSegGit/itsanas/blob/main/docs/DESIGN.md
 
-use itsanas_crypto::{ChunkId, DeviceId, ID_LEN, SymmetricKey};
+use itsanas_crypto::{ChunkId, DeviceId, ID_LEN, SymmetricKey, UserId};
 
 #[allow(unused_imports)] // Referenced only from documentation links.
 use crate::index::Index;
@@ -402,8 +402,9 @@ pub struct HolderEvidence {
     pub live: usize,
     /// Holders whose record *for this chunk* was refreshed within the window.
     pub fresh: usize,
-    /// Those of [`Self::proved`] that are no machine of this account: none of
-    /// them lets go of what it holds without the account's word.
+    /// Those of [`Self::proved`] that are no machine of this account, by
+    /// [`Proofs`]: none of them lets go of what it holds without the account's
+    /// word.
     pub apart: usize,
     /// Holders that have ever answered a storage challenge correctly.
     ///
@@ -430,6 +431,46 @@ pub struct HolderEvidence {
     /// bytes, and was heard from and confirmed the chunk within [`LIVE_FOR`]. It
     /// is what [`SAFE_TO_RELEASE`] now counts.
     pub proved: usize,
+}
+
+/// Who proved to hold something: each machine of this account, and each other
+/// account once. Two machines of one stranger that throw it away together were
+/// one copy. Machines whose account nobody said are one when they are all there
+/// is, and nothing beside a known one, which may be the same person's.
+#[derive(Clone, Debug, Default)]
+pub struct Proofs {
+    own: usize,
+    accounts: std::collections::BTreeSet<UserId>,
+    unknown: bool,
+}
+
+impl Proofs {
+    /// One more machine of this account.
+    pub const fn met_own(&mut self) {
+        self.own += 1;
+    }
+
+    /// One more machine of another, of `account` if a claim said which.
+    pub fn met(&mut self, account: Option<UserId>) {
+        match account {
+            Some(account) => {
+                self.accounts.insert(account);
+            }
+            None => self.unknown = true,
+        }
+    }
+
+    /// How many others.
+    #[must_use]
+    pub fn apart(&self) -> usize {
+        self.accounts.len().max(usize::from(self.unknown))
+    }
+
+    /// How many in all.
+    #[must_use]
+    pub fn count(&self) -> usize {
+        self.own + self.apart()
+    }
 }
 
 /// Whether what is written down of a chunk lets its copy here go.

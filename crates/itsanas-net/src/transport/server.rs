@@ -298,6 +298,9 @@ impl PeerServer {
             IO_TIMEOUT,
         )?;
 
+        if !service.knows(peer) && !slot.claim_stranger() {
+            return Ok(());
+        }
         let within_limit = slot.claim_device(peer);
         if within_limit {
             service.note_session(peer, from);

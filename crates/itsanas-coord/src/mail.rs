@@ -134,7 +134,7 @@ impl Outbox {
                 ..Counts::default()
             };
         }
-        let folded = mail.to.to_lowercase();
+        let folded = one_mailbox(&mail.to);
         let (last, today) = counts.accounts.get(&account).copied().unwrap_or((0, 0));
         let spent = counts.sent[purpose as usize] >= DAILY[purpose as usize]
             || today >= PER_ACCOUNT_DAILY
@@ -151,6 +151,19 @@ impl Outbox {
         counts.accounts.insert(account, (now, today + 1));
         *counts.addresses.entry(folded).or_insert(0) += 1;
         Ok(())
+    }
+}
+
+/// `address` as its messages are counted: in lower case, without what follows
+/// a `+`, which most providers deliver to the same person.
+fn one_mailbox(address: &str) -> String {
+    let folded = address.to_lowercase();
+    match folded.split_once('@') {
+        Some((local, domain)) => {
+            let local = local.split('+').next().unwrap_or_default();
+            format!("{local}@{domain}")
+        }
+        None => folded,
     }
 }
 
@@ -202,6 +215,26 @@ mod tests {
 
     fn account(byte: u8) -> UserId {
         UserId::from_bytes([byte; 32])
+    }
+
+    /// THE ATTACK: one person mailed all day by accounts made for it, each to
+    /// an address spelled otherwise. Sabotage: count the address as written.
+    #[test]
+    fn red_team_one_mailbox_is_one_address_whatever_follows_its_plus() {
+        let (outbox, _sent) = Outbox::new();
+        let to = |n: u8| {
+            format!(
+                "{}+{n}@A.example",
+                if n.is_multiple_of(2) { "Bob" } else { "bob" }
+            )
+        };
+        let sent = (0..20).filter(|n| {
+            let verify = outbox.send(Purpose::Verify, account(*n), mail(&to(*n)), 1000);
+            verify.is_ok()
+        });
+        assert_eq!(sent.count(), PER_ADDRESS_DAILY as usize);
+        let other = outbox.send(Purpose::Verify, account(99), mail("bobby@a.example"), 1000);
+        assert_eq!(other, Ok(()));
     }
 
     #[test]

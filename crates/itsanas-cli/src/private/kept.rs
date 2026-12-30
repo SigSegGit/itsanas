@@ -185,13 +185,13 @@ pub(crate) fn look(home: &Path, door: Door<'_>, typed: &str) -> Result<Vec<Arc<O
     let _one = held(&TRYING);
     let mut before = false;
     known(&mut |searched| before |= searched.wrong.contains(&*word));
-    if before || !tries::search(home, now_unix())? {
+    if before || !tries::search(home, typed, folders.len() as u64, now_unix())? {
         return Ok(Vec::new());
     }
     let mut found = Vec::new();
     for folder in folders.iter() {
         if let Some(open) = folder.open(typed) {
-            tries::found(home, &folder.id)?;
+            tries::found(home, typed, &folder.id)?;
             found.push(keep(home, open));
         }
     }

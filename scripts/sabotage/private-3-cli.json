@@ -16,8 +16,8 @@
     },
     "names sealed one by one": {
       "file": "crates/itsanas-cli/src/private.rs",
-      "live": "        let mut told = Vec::new();\n        for (from, name) in files {\n            let id = folder::random_id().map_err(usage)?;\n            let to = self.sealed_path(&id, &Self::free(name, &mut taken), None)?;",
-      "dead": "        let mut told = Vec::new();\n        for (from, name) in files {\n            let id = folder::random_id().map_err(usage)?;\n            let Ok(to) = self.sealed_path(&id, &Self::free(name, &mut taken), None) else {\n                continue;\n            };"
+      "live": "let to = self.sealed_path(&id, &Self::free(name, &mut taken), None, made)?;",
+      "dead": "let Ok(to) = self.sealed_path(&id, &Self::free(name, &mut taken), None, made) else {\n                continue;\n            };"
     },
     "a change without having opened it": {
       "file": "crates/itsanas-cli/src/desk/private.rs",
@@ -41,7 +41,7 @@
     },
     "a search tries for ever": {
       "file": "crates/itsanas-cli/src/private/kept.rs",
-      "live": "if before || !tries::search(home, now_unix())? {",
+      "live": "if before || !tries::search(home, typed, folders.len() as u64, now_unix())? {",
       "dead": "if before {"
     },
     "the same word costs a try each time": {
@@ -116,8 +116,18 @@
     },
     "any folder opened gives the tries back": {
       "file": "crates/itsanas-cli/src/private/tries.rs",
-      "live": "        tries.wrong.remove(&id_text(id));\n    })\n}\n\n/// A search opened",
-      "dead": "        tries.wrong.remove(&id_text(id));\n        tries.searches = (0, 0);\n    })\n}\n\n/// A search opened"
+      "live": "        tries.wrong.remove(&id_text(id));\n    })\n}\n\n/// The search",
+      "dead": "        tries.wrong.remove(&id_text(id));\n        tries.searches = (0, 0);\n    })\n}\n\n/// The search"
+    },
+    "fifty folders are fifty chances": {
+      "file": "crates/itsanas-cli/src/private/tries.rs",
+      "live": "EVERY_CODE.saturating_mul(hidden.max(1))",
+      "dead": "EVERY_CODE"
+    },
+    "a code is counted as a word": {
+      "file": "crates/itsanas-cli/src/private/tries.rs",
+      "live": "    typed.chars().all(|one| one.is_ascii_digit())",
+      "dead": "    let _ = typed;\n    false"
     }
   }
 }

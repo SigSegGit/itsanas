@@ -200,7 +200,7 @@ fn red_team_a_password_changed_is_the_only_one() {
     let open = folders[0].open("un second mot").expect("the new one");
     assert_eq!(open.title, "Autres");
     assert_eq!(whole(&open, &door, "notes.txt"), b"mine");
-    for short in ["onze lettre", "123456789012", &"a".repeat(200)] {
+    for short in ["123", &"a".repeat(200)] {
         assert!(open.change(&door, "a", false, Some(short)).is_err());
     }
 }
@@ -302,11 +302,7 @@ fn red_team_a_hidden_folder_opens_by_its_password_typed_in_a_search() {
     let home = node.home.as_path();
     let door = |ask: &Ask| ask.look(&node);
     let nobody = |_: &Ask| -> Answer { panic!("too short to be one, and the account was read") };
-    assert!(
-        kept::look(home, &nobody, "photo")
-            .expect("asked")
-            .is_empty()
-    );
+    assert!(kept::look(home, &nobody, "pho").expect("asked").is_empty());
     create(&door, "Montré", false, "le mot montré").expect("made");
     assert!(
         kept::look(home, &door, "le mot montré")
@@ -350,6 +346,9 @@ fn red_team_a_search_is_no_way_to_guess_a_password() {
         );
     }
     assert_eq!(kept::look(home, &door, PASSWORD).expect("asked").len(), 1);
+    // A code of four digits is a password like another.
+    create(&door, "Code", true, "4071").expect("made");
+    kept::close(home, None);
     for guess in 0..25 {
         let typed = format!("essai numéro {guess}");
         assert!(kept::look(home, &door, &typed).expect("asked").is_empty());
@@ -358,7 +357,19 @@ fn red_team_a_search_is_no_way_to_guess_a_password() {
         kept::look(home, &door, PASSWORD).expect("asked").is_empty(),
         "guessed on"
     );
-    let (folders, _) = all(&door).expect("folders");
+    let coded = kept::look(home, &door, "4071").expect("asked");
+    assert_eq!(coded[0].title, "Code", "words took the tries of a code");
+    for guess in 1000..1030 {
+        assert!(
+            kept::look(home, &door, &guess.to_string())
+                .expect("asked")
+                .is_empty()
+        );
+    }
+    kept::close(home, None);
+    assert!(kept::look(home, &door, "4071").expect("asked").is_empty());
+    let (mut folders, _) = all(&door).expect("folders");
+    folders.retain(|folder| folder.open(PASSWORD).is_some());
     for _ in 0..5 {
         assert!(kept::unlock(home, &folders[0], "un autre mot").is_err());
     }

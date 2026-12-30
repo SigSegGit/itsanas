@@ -370,7 +370,7 @@ mod tests {
         node.take_places(&phone.place_rows().expect("rows"))
             .expect("taken");
         assert_eq!(of_node(&node, now), []);
-        assert!(silences_due(&node, now).is_empty());
+        assert_eq!(silences_due(&node, now).len(), 0);
         let later = of_node(&node, now + UNSEEN_AFTER + 60);
         assert_eq!(later.len(), 1, "silent since, and not said");
         let one = itsanas_node::places::totals::Totals {

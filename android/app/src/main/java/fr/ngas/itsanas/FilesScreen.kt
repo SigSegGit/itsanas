@@ -198,7 +198,11 @@ internal fun Files(
 
     // Into a private folder, chosen and opened on its page.
     fun hide(paths: List<String>) = act("could not move them") {
-        withContext(Dispatchers.IO) { Native.privateChoose(org.json.JSONArray(paths).toString()) }
+        withContext(Dispatchers.IO) {
+            Native.privateChoose(org.json.JSONArray(paths).toString())
+            // Those opened before are here in clear, one of them maybe.
+            Account.clearOpened(context, olderThanMillis = 0L)
+        }
         chosen = emptySet()
         onSettings(PrivateFolders.SECTION)
     }

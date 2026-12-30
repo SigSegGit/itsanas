@@ -1,0 +1,43 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-store",
+    "--lib",
+    "--",
+    "red_team_a_contact_noted",
+    "red_team_two_machines_of_one",
+    "red_team_a_stranger_leaving",
+    "red_team_a_version_that_counts",
+    "audible",
+    "red_team_a_host_that_answers"
+  ],
+  "defences": {
+    "store: a date to come vouches": {
+      "file": "crates/itsanas-store/src/index/coverage.rs",
+      "live": "    stamp >= since && (stamp <= now.saturating_add(AHEAD) || now < crate::traces::CLOCK_FLOOR)",
+      "dead": "    let _ = now;\n    stamp >= since"
+    },
+    "store: a clock never set trusts nothing": {
+      "file": "crates/itsanas-store/src/index/coverage.rs",
+      "live": " || now < crate::traces::CLOCK_FLOOR)",
+      "dead": ")"
+    },
+    "store: each machine of a stranger is a proof": {
+      "file": "crates/itsanas-store/src/index/coverage.rs",
+      "live": "                    proofs.met(super::owners::owner_in(&owners, &device)?);",
+      "dead": "                    proofs.met_own();"
+    },
+    "store: a stranger leaving is a commit": {
+      "file": "crates/itsanas-store/src/index/ledger.rs",
+      "live": "if !known && gone.is_empty() {",
+      "dead": "if false {"
+    },
+    "store: a machine of the account counts itself ahead": {
+      "file": "crates/itsanas-store/src/version.rs",
+      "live": "sequence.max(self.get(&device).saturating_add(1))",
+      "dead": "sequence"
+    }
+  }
+}

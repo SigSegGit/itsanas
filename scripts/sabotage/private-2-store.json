@@ -6,7 +6,8 @@
     "itsanas-store",
     "--lib",
     "--",
-    "catalogue::private"
+    "catalogue::private",
+    "catalogue::apart"
   ],
   "defences": {
     "a folder without its lock is not told": {
@@ -40,19 +41,29 @@
       "dead": "let _ = gone;"
     },
     "an edit deleted unread": {
-      "file": "crates/itsanas-store/src/store/write.rs",
+      "file": "crates/itsanas-store/src/store/apart.rs",
       "live": "if now.is_none_or(|now| now.version != *version) {",
       "dead": "let _ = version;\n        if now.is_none() {"
     },
     "a file that stays loses its history": {
-      "file": "crates/itsanas-store/src/catalogue/private.rs",
-      "live": "        // Still an ordinary file, with all that it was.\n        store.remove_file(&gone)?;\n",
-      "dead": ""
+      "file": "crates/itsanas-store/src/store/apart.rs",
+      "live": "            return Ok(false);\n        }\n        self.write_in_turn(marker, std::io::empty(), None)?;",
+      "dead": "            self.write_in_turn(marker, std::io::empty(), None)?;\n            return Ok(false);\n        }\n        self.write_in_turn(marker, std::io::empty(), None)?;"
     },
-    "one that went in before is told again": {
-      "file": "crates/itsanas-store/src/catalogue/private.rs",
-      "live": "if !went && before.is_none() {",
-      "dead": "let _ = before;\n    if !went {"
+    "what another file has is set apart too": {
+      "file": "crates/itsanas-store/src/catalogue/apart.rs",
+      "live": "chunks.difference(&needed).copied().collect()",
+      "dead": "chunks.iter().copied().collect()"
+    },
+    "a file made since is set apart": {
+      "file": "crates/itsanas-store/src/catalogue/apart.rs",
+      "live": "if went.iter().any(|move_| move_.dominates(&version)) {",
+      "dead": "if true {"
+    },
+    "what went in is set apart by nobody": {
+      "file": "crates/itsanas-store/src/catalogue/apart.rs",
+      "live": "            store.set_apart(&chunks, now)?;\n",
+      "dead": "            let _ = chunks;\n"
     }
   }
 }

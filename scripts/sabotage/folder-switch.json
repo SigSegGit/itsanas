@@ -12,11 +12,6 @@
       "file": "crates/itsanas-folder/src/guard.rs",
       "live": "            Marker::Missing if deletions == Deletions::ApplyWhateverTheCount => {\n                write_marker(&self.root, device);\n                return Ok(());\n            }",
       "dead": "            Marker::Missing if deletions == Deletions::ApplyWhateverTheCount && false => {\n                write_marker(&self.root, device);\n                return Ok(());\n            }"
-    },
-    "folder: the account's own files missing are written back": {
-      "file": "crates/itsanas-folder/src/lib.rs",
-      "live": "                if deletion::is_reserved(path) {\n                    store.clear_local_state(path)?;\n                    return Ok(());\n                }\n                Self::trash_or_remove(store, path, &real, &how.rules)?;",
-      "dead": "                Self::trash_or_remove(store, path, &real, &how.rules)?;"
     }
   }
 }

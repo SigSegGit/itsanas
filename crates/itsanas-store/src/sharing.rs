@@ -223,7 +223,9 @@ impl Shares {
                     path.strip_prefix(WITH)
                         .and_then(|rest| Share::parse(Side::Takes, rest))
                 });
-            let Some(share) = share else { continue };
+            let Some(mut share) = share else { continue };
+            // Written by no version of this program.
+            share.stands &= names_a_folder(&share.folder).is_none();
             match shares.iter_mut().find(|kept| kept.id == share.id) {
                 None => shares.push(share),
                 Some(kept) if kept.account != share.account || kept.side != share.side => {
@@ -281,14 +283,8 @@ impl Shares {
     /// not given further.
     #[must_use]
     pub fn refuses(&self, folder: &str, side: Side) -> Option<&'static str> {
-        if path::validate(folder).is_err() {
-            return Some("name a folder of the account, not the whole of it");
-        }
-        if deletion::is_reserved(folder) {
-            return Some("this folder is the account's own");
-        }
-        if folder == SHARED_WITH_ME {
-            return Some("this folder holds what others share with you");
+        if let Some(why) = names_a_folder(folder) {
+            return Some(why);
         }
         let inside = |one: &str, other: &str| {
             one.strip_prefix(other)
@@ -303,6 +299,19 @@ impl Shares {
                 None
             }
         })
+    }
+}
+
+/// Why `folder` is none that can be shared, whatever else is.
+fn names_a_folder(folder: &str) -> Option<&'static str> {
+    if path::validate(folder).is_err() {
+        Some("name a folder of the account, not the whole of it")
+    } else if deletion::is_reserved(folder) {
+        Some("this folder is the account's own")
+    } else if folder == SHARED_WITH_ME {
+        Some("this folder holds what others share with you")
+    } else {
+        None
     }
 }
 

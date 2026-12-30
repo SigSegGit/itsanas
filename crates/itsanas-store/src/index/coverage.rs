@@ -44,7 +44,10 @@ impl Index {
         let roster = txn.open_table(super::ROSTER)?;
         let last_pass = txn.open_table(super::DEVICE_PASSED)?;
 
+        let owners = txn.open_table(super::owners::DEVICE_OWNERS)?;
+
         let mut evidence = HolderEvidence::default();
+        let mut proofs = holders::Proofs::default();
         for row in holders_table
             .range(holders::range_start(chunk).as_slice()..=holders::range_end(chunk).as_slice())?
         {
@@ -56,14 +59,14 @@ impl Index {
             let last_seen = seen
                 .get(device.as_bytes().as_slice())?
                 .map_or(0, |v| v.value());
-            if last_seen < fresh_since {
+            if !told(last_seen, fresh_since, now) {
                 continue;
             }
             evidence.live += 1;
 
             // The timestamp on the record itself, which is written every time
             // that peer confirms this chunk and was never read until now.
-            if value.value() >= fresh_since {
+            if told(value.value(), fresh_since, now) {
                 evidence.fresh += 1;
             }
 
@@ -84,13 +87,19 @@ impl Index {
             // Nor has a host that answers everything but the challenges: what it
             // showed once it may have thrown away since.
             let lately = last_pass.get(device.as_bytes().as_slice())?;
-            let proved = proved && lately.is_some_and(|at| at.value() >= audible_since);
-            if proved && last_seen >= audible_since && value.value() >= audible_since {
-                evidence.proved += 1;
-                let ours = roster.get(device.as_bytes().as_slice())?;
-                evidence.apart += usize::from(ours.is_none());
+            let since = |at: u64| told(at, audible_since, now);
+            let proved = proved && lately.is_some_and(|at| since(at.value()));
+            if proved && since(last_seen) && since(value.value()) {
+                let row = roster.get(device.as_bytes().as_slice())?;
+                if row.is_some_and(|live| live.value() == 1) {
+                    proofs.met_own();
+                } else {
+                    proofs.met(super::owners::owner_in(&owners, &device)?);
+                }
             }
         }
+        evidence.apart = proofs.apart();
+        evidence.proved = proofs.count();
         Ok(evidence)
     }
 
@@ -156,8 +165,8 @@ impl Index {
                         .map_or(0, |v| v.value());
                     // A draining device is still there but must not be
                     // counted on: it asked for its copies to be replaced.
-                    let live =
-                        seen >= fresh_since && counted_in(&draining, &reliability, &device, now)?;
+                    let live = told(seen, fresh_since, now)
+                        && counted_in(&draining, &reliability, &device, now)?;
                     alive.insert(device, live);
                     live
                 };
@@ -257,10 +266,10 @@ impl Index {
                 // somebody answered about *this* chunk, not merely that the
                 // machine picked up the phone about something else.
                 let stamp = confirmed.value();
-                if stamp >= live_since {
+                if told(stamp, live_since, now) {
                     held_by += 1;
                     counted = counted.min(stamp);
-                } else {
+                } else if stamp < live_since {
                     left_out = left_out.max(Some(stamp));
                 }
             }
@@ -283,11 +292,22 @@ impl Index {
     }
 }
 
+/// How far ahead of this clock a date is still believed: clocks differ.
+const AHEAD: u64 = 24 * 60 * 60;
+
+/// Whether what was noted at `stamp` was so since `since`. A date to come was
+/// noted while the clock was ahead, and would vouch for a machine for years.
+/// Not on a clock that was never set, to which every date is to come.
+pub(super) const fn told(stamp: u64, since: u64, now: u64) -> bool {
+    stamp >= since && (stamp <= now.saturating_add(AHEAD) || now < crate::traces::CLOCK_FLOOR)
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::tests::*;
     use super::super::*;
     use super::*;
+    use itsanas_crypto::UserId;
 
     #[test]
     fn a_target_counts_this_device_so_three_asks_for_two_elsewhere() {
@@ -699,6 +719,10 @@ mod tests {
             index.record_holders(&[chunk(1)], &host, start).unwrap();
             index.note_audit(&host, true, start).unwrap();
         }
+        let of = |device, user| (device, UserId::from_bytes([user; 32]));
+        index
+            .note_owners(&[of(device(1), 1), of(device(2), 2)].into())
+            .unwrap();
         assert_eq!(index.holder_evidence(&chunk(1), start).unwrap().proved, 2);
         for host in [device(1), device(2)] {
             index.record_holders(&[chunk(1)], &host, later).unwrap();
@@ -707,5 +731,59 @@ mod tests {
         assert_eq!((evidence.live, evidence.proved, evidence.apart), (2, 0, 0));
         index.note_audit(&device(1), true, later).unwrap();
         assert_eq!(index.holder_evidence(&chunk(1), later).unwrap().proved, 1);
+    }
+
+    /// THE LOSS: a machine whose clock was years ahead for a day noted every
+    /// other as heard then: once it is put right, one that died the next week
+    /// counts as a sure copy for years, and files are let go of on it.
+    /// Sabotage: `told` without its second half.
+    #[test]
+    fn red_team_a_contact_noted_by_a_clock_that_was_ahead_vouches_for_nothing() {
+        let (_dir, index) = index();
+        let chunk = chunk(4);
+        index.put_file("a", &entry(&[4])).unwrap();
+        let host = device(1);
+        index.admit_member(&host, false).expect("member");
+        let now = now_unix();
+        let ahead = now + 3 * 365 * 86_400;
+        index.record_holder(&chunk, &host, ahead).expect("holds");
+        index.note_audit(&host, true, ahead).expect("passed");
+        let evidence = index.holder_evidence(&chunk, now).expect("evidence");
+        assert_eq!((evidence.live, evidence.proved), (0, 0));
+        assert_eq!(index.coverage_read(now).expect("read").only_here, 1);
+        assert_eq!(index.under_replicated(2, now).expect("risks").len(), 1);
+        let again = index.without_fresh_record(&[chunk], &host, now);
+        assert_eq!(again.expect("ages"), [chunk], "never asked about again");
+        // Not when it is this clock that was never set.
+        let unset = index.holder_evidence(&chunk, 1_000_000).expect("evidence");
+        assert_eq!(unset.live, 1);
+    }
+
+    /// THE LOSS: a stranger enrols a second machine, which costs nothing: both
+    /// prove a chunk, the last real copy is let go of, and both throw it away.
+    /// Sabotage: count machines.
+    #[test]
+    fn red_team_two_machines_of_one_stranger_are_one_copy() {
+        let (_dir, index) = index();
+        index.put_file("a", &entry(&[1])).unwrap();
+        let now = 1_000_000;
+        let hosts = [device(1), device(2), device(3)];
+        for host in &hosts {
+            index.record_holders(&[chunk(1)], host, now).unwrap();
+            index.note_audit(host, true, now).unwrap();
+        }
+        let of = |device, user| (device, UserId::from_bytes([user; 32]));
+        let evidence = || index.holder_evidence(&chunk(1), now).unwrap();
+        assert_eq!((evidence().proved, evidence().apart), (1, 1), "unknown");
+        index
+            .note_owners(&[of(hosts[0], 7), of(hosts[1], 7)].into())
+            .unwrap();
+        assert_eq!(evidence().proved, 1, "one of them hides whose it is");
+        index.note_owners(&[of(hosts[2], 8)].into()).unwrap();
+        assert_eq!((evidence().proved, evidence().apart), (2, 2));
+        // The account's own count each.
+        index.admit_member(&hosts[0], false).unwrap();
+        index.admit_member(&hosts[1], false).unwrap();
+        assert_eq!((evidence().proved, evidence().apart), (3, 1));
     }
 }

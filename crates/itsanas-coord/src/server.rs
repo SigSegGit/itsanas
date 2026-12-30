@@ -33,7 +33,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use itsanas_crypto::DeviceKeys;
-use itsanas_tls::{Authenticated, Identity, accept_timed, limits::ConnectionLimits};
+use itsanas_tls::{
+    Authenticated, Identity, accept_timed,
+    limits::{ConnectionLimits, Slot},
+};
 use rustls::ServerConfig;
 
 use crate::directory::{Admission, Directory};
@@ -47,7 +50,7 @@ mod names;
 mod probe;
 mod rounds;
 
-pub(crate) use names::address_key;
+pub(crate) use names::{address_key, block_key};
 use names::{is_a_question, is_about_a_name};
 use probe::answer_check_me;
 
@@ -397,7 +400,7 @@ impl CoordServer {
                             let outcome = serve_one(
                                 stream,
                                 from.ip(),
-                                &config,
+                                (&config, slot),
                                 deadline,
                                 device,
                                 service,
@@ -408,8 +411,6 @@ impl CoordServer {
                                 },
                                 in_flight,
                             );
-                            // Given back however the connection ended.
-                            drop(slot);
                             let _ = outcome;
                         });
                     }
@@ -449,7 +450,7 @@ fn expire_once(service: &CoordService<'_>, on_event: &mut impl FnMut(&str)) {
 fn serve_one(
     stream: TcpStream,
     from: IpAddr,
-    config: &Arc<ServerConfig>,
+    (config, mut slot): (&Arc<ServerConfig>, Slot<'_>),
     (deadline, request_deadline): (Duration, Duration),
     device: &DeviceKeys,
     service: &CoordService<'_>,
@@ -469,6 +470,9 @@ fn serve_one(
         time,
     ) = accept_timed(config, device, stream, deadline, IO_TIMEOUT)
         .map_err(|error| CoordError::Transport(format!("handshake failed: {error}")))?;
+    if !service.knows(caller) && !slot.claim_stranger() {
+        return Ok(());
+    }
 
     let mut served = 0;
     loop {

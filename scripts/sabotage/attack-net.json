@@ -1,0 +1,27 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-net",
+    "--lib",
+    "red_team"
+  ],
+  "defences": {
+    "net: a chunk of nothing is stored": {
+      "file": "crates/itsanas-net/src/protocol/messages.rs",
+      "live": "sealed.len() > itsanas_crypto::seal::DETERMINISTIC_OVERHEAD",
+      "dead": "sealed.len() < usize::MAX"
+    },
+    "net: a cut round forgets what failed": {
+      "file": "crates/itsanas-net/src/session/audit.rs",
+      "live": "        if !self.failed.is_empty() {\n            Some(false)\n        } else if self.cut.is_some()",
+      "dead": "        if self.cut.is_some()"
+    },
+    "net: a cut round is passed": {
+      "file": "crates/itsanas-net/src/session/audit.rs",
+      "live": "self.cut.is_some() || self.confirmed.is_empty()",
+      "dead": "self.confirmed.is_empty()"
+    }
+  }
+}

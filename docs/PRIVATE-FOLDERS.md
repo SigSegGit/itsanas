@@ -1,8 +1,8 @@
 # Private folders
 
 A folder of the account that opens with a password of its own. An account has as
-many as its owner wants, each with another password, each with folders inside. Each
-is shown or hidden: a hidden one is in no list, and its password, typed in a search,
+many as its owner wants, each with another password of 4 to 128 characters (a code of four digits is one),
+each with folders inside. Each is shown or hidden: a hidden one is in no list, and its password, typed in a search,
 has the way in appear.
 
 ## What it protects, and what it does not
@@ -10,8 +10,8 @@ has the way in appear.
 | Somebody who has | Sees |
 |---|---|
 | a host's disk, the coordinator | what they see of any file: sealed chunks |
-| the account open, not the password | a shown folder's title, how many files, about how large and when; a hidden one in no list of the application |
-| the account open, and a program that reads its log or its store | that there are private folders, hidden ones too, their files' approximate sizes and dates; no title of a hidden one, no name, no content |
+| the account open, not the password | a shown folder's title, how many files and how large; a hidden one in no list of the application |
+| the account open, and a program that reads its log or its store | that there are private folders, hidden ones too, the exact sizes of their files; no title of a hidden one, no name, no content |
 | the account open and an old password | what was in the folder while that password was good, and what came since: see below |
 | the password, not the account | nothing |
 
@@ -22,11 +22,23 @@ has the way in appear.
   password. After a password was seen by somebody who has the account too: a new
   folder, the files moved to it, the old one deleted.
 - While a folder is open, its key is in the memory of the program that opened it.
-- What a file was before it came in is outside, and stays where it is: the original
-  in a phone's own gallery, a copy saved elsewhere or sent to somebody, a copy of the
-  file under another name (*Duplicates* finds them before), a small picture another
-  phone drew, a drive's backup, a chunk another machine still keeps until its own
-  clean-up (`itsanas gc`). The log keeps the name the file had.
+- **A file added straight to the folder was never readable by the account alone. A
+  file moved in from the account leaves old copies the account's key still opens.**
+  Each machine that sees the move sets the old content apart: it gives it to nobody
+  any more, not to the account's own other machines either, and shows it in no
+  history. It stays on the disk, for a machine that was away and still needs it, until
+  somebody destroys it there: *Destroy old copies here*, or `itsanas private destroy`,
+  on each computer.
+- Before a move, ITSaNAS names where the same content stays readable: the same file
+  under another name, a shared album, a folder another account reads. It leaves the
+  albums of the account by itself. **What another account already received is theirs**,
+  and no move takes it back.
+- Outside ITSaNAS, the original in a phone's own gallery, a copy saved elsewhere or
+  sent to somebody and a drive's backup stay where they are. The log keeps the name
+  the file had.
+- An application somebody rewrote opens no more than this one: what is private is not
+  hidden by the program, it is sealed under a key only the password gives. Another
+  account has not even the outer layer, the account's own.
 - A version before this one shows no private folder, and does not know that a file
   went into one: its history of the file, and *Go back in time*, still offer it.
 
@@ -47,13 +59,13 @@ listing, search, gallery, drive or trash shows them:
 - `lock`: what it says is in its path, so a phone that downloads nothing reads it
   from the log. `title` is the title, or for a hidden folder the title sealed under
   the folder's key, marked `~`. The keystore holds the folder's random key, sealed
-  under Argon2id of the password (the parameters of the account's own keystore),
+  under Argon2id of the password (twice the passes of the account's own keystore),
   bound to the folder id. Changing the title or the password writes the new lock,
   then removes the old one. Two machines changing it apart leave two locks, and each
   opens. Files with no lock left (the folder deleted on one machine while another put
   a file in) are still listed, to be deleted.
 - `sealed name`: the path inside the folder and, when it is in the folder's trash,
-  the day it was put there; sealed under a key derived from the folder's, bound to
+  the day it was put there, and its date; sealed under a key derived from the folder's, bound to
   the file id; padded to a multiple of 64 bytes; cut into path components of 200
   characters. A move, a rename, the trash and the way back are the same file under
   another sealed name: nothing is sealed or sent again. One file id under two
@@ -65,8 +77,9 @@ listing, search, gallery, drive or trash shows them:
   does a file cut short. A film is read from its middle.
 - A file is never changed in place: another content is another file id.
 - `gone`: a file of the account went into a folder. Its versions up to then are
-  offered by no history, no *Go back in time* and no *What changed*, and a machine
-  that protects deletes keeps no copy of it in clear.
+  offered by no history, no *Go back in time* and no *What changed*; their chunks are
+  set apart on each machine, and a machine that protects deletes keeps no copy of it
+  in clear.
 - `new`: whether the folders made from now on are hidden.
 
 A folder whose password was changed on another machine since it was opened here
@@ -82,16 +95,20 @@ it. One that is on a single machine counts as not safe yet, like any file.
 Its password typed in the search of the files, of the photos or of the private
 folders shows *Open the private folder …*, with no need of Enter. The search itself
 never waits for it: it is asked apart, once nobody has typed for 0.9 s, and only for
-6 characters or more.
+4 characters or more.
 
-- **Guessing by typing.** Twenty of these looks at once, then one every two minutes,
-  counted on the disk so that closing the application gives none back; nor does
+- **Guessing by typing.** Twenty of these looks at once, then one every two minutes; for
+  what is only digits, counted apart, one every ten minutes, about 160 of the ten
+  thousand codes a day. No count says which
+  folder was meant, and any of the hidden ones may be what a code typed at random opens:
+  the wait for a code is as many times longer as there are of them. They are counted on the disk so that closing the application gives none back; nor does
   opening another folder. The same words again cost none. No folder, a wrong
   password and too many tries give the same answer: nothing.
 - A shown folder has five wrong passwords free, then 30 s, doubling to an hour.
 - **These limits stop a person at a keyboard.** A program that reads the account has
-  the locks, and only what Argon2 costs for each try slows it: a long password is
-  what protects from that one.
+  the locks, and only what Argon2 costs for each try slows it: about an hour for every code of
+  four digits, and a long password is what protects from that one. Somebody without the
+  account, a host or another member, has no lock to try.
 - **Keyboards.** On Android the search tells the keyboard to learn nothing of what is
   typed in it, on the screen and in the page; everywhere the field turns off
   correction and spelling. The words searched are never written to a file by ITSaNAS.

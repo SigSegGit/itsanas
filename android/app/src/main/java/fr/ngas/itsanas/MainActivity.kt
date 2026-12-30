@@ -65,7 +65,11 @@ class MainActivity : FragmentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             setRecentsScreenshotEnabled(false)
         }
-        setContent { ITSaNASTheme { App { taken -> incoming(intent, taken) } } }
+        setContent {
+            // Older systems have no such switch: with the fingerprint on, no picture at all.
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && Biometric.enabled(this)) SecureScreen()
+            ITSaNASTheme { App { taken -> incoming(intent, taken) } }
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -112,8 +116,12 @@ class MainActivity : FragmentActivity() {
      * would have had this application read its own private files into the
      * account at another application's request.
      */
-    private fun foreign(uri: Uri): Boolean =
-        uri.scheme == android.content.ContentResolver.SCHEME_CONTENT && uri.authority != "$packageName.files"
+    private fun foreign(uri: Uri): Boolean {
+        // "0@fr.example.files" names the same provider, for a given user.
+        val served = uri.authority?.substringAfterLast('@') ?: return false
+        return uri.scheme == android.content.ContentResolver.SCHEME_CONTENT &&
+            served != packageName && !served.startsWith("$packageName.")
+    }
 
     /**
      * A share that carries words and no file -- a link from the browser, a

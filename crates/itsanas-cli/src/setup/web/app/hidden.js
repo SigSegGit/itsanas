@@ -5,7 +5,7 @@
   // typing stops, so that a search is never slower for it; what is found or not
   // counts the same in private/tries.rs.
   const LOOK_AFTER = 900;
-  const SHORTEST = 12;
+  const SHORTEST = 4;
   let lookTimer = 0;
   let lookTurn = 0;
 

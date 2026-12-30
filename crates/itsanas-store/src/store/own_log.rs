@@ -253,8 +253,18 @@ impl Store {
     /// Whether this disk was put back and not all who may hold more of its log
     /// were heard.
     fn is_put_back(&self) -> Result<bool> {
-        let at = self.own_log()?.put_back;
-        Ok(at.is_some_and(|at| now_unix().saturating_sub(at) < FOR_ALL_HOLDERS))
+        let Some(at) = self.own_log()?.put_back else {
+            return Ok(false);
+        };
+        let now = now_unix();
+        if at <= now {
+            return Ok(now - at < FOR_ALL_HOLDERS);
+        }
+        // Found with a clock that was ahead: waited for from now on, or nothing
+        // written here would leave before that date.
+        self.index.note_put_back(Some(now))?;
+        self.own_log()?.put_back = Some(now);
+        Ok(true)
     }
 
     fn note_put_back(&self, now: Option<u64>) -> Result<()> {

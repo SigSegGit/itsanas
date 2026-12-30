@@ -87,6 +87,7 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Start at login · `/api/autostart` | ✅ | ✅ | ✅ | ⬜ a phone's system starts the app; it has no service to switch |
 | Private folders · `/api/private` (the page `/private`: folders of the account sealed under a password of their own, shown or hidden; files put in, looked at, moved, trashed and taken out; on a phone from the Files screen's lock and the menu of what is chosen) | ✅ | ✅ | ✅ | ✅ |
 | A hidden private folder opened by typing its password in the search of the files, with no key to press | ✅ | ✅ | ✅ | ✅ |
+| What stays readable said before a file goes into a private folder, and the old copies this machine keeps destroyed when asked | ✅ | ✅ | ✅ | ✅ |
 | Trash · `/api/trash` | ✅ | ✅ | ✅ | ⬜ a phone has its trash on its Files screen, drawn by the app |
 | What a delete does, per machine or for the account · `/api/deletion` | ✅ | ✅ | ✅ | ✅ |
 | How long the traces of deletes are kept, for the account · `/api/traces` | ✅ | ✅ | ✅ | ✅ |

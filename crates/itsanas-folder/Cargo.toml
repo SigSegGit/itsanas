@@ -15,6 +15,7 @@ itsanas-store = { version = "0.1.0", path = "../itsanas-store" }
 itsanas-sync = { version = "0.1.0", path = "../itsanas-sync", default-features = false }
 notify = { version = "8.2.0", default-features = false, features = ["macos_fsevent"] }
 thiserror = "2.0.20"
+unicode-normalization = "0.1.25"
 
 [lints]
 workspace = true

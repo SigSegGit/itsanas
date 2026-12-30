@@ -333,7 +333,9 @@ mod tests {
         let running = env!("CARGO_PKG_VERSION");
         let said = status_lines(&laptop, now).expect("lines");
         assert!(
-            said.contains(&format!("Phone: not heard from yet, ITSaNAS {running}\n")),
+            said.contains(&format!(
+                "Phone: last heard from just now, ITSaNAS {running}\n"
+            )),
             "{said}"
         );
         let shown = to_json(&laptop, now).expect("view");

@@ -510,8 +510,8 @@ marked as its own).
 To delete the **account itself**, everywhere and for good, run
 `itsanas delete-account --confirm YOURNAME` on one of its machines: it hands
 what this machine keeps for others to other machines, then asks the
-coordinator to delete the account. The other members' machines free its data,
-its other machines stop, and the name stays reserved for a year so nobody can
+coordinator to delete the account. The other members' machines free its data
+seven days after they hear of it, its other machines stop, and the name stays reserved for a year so nobody can
 pass for you under it.
 
 ---

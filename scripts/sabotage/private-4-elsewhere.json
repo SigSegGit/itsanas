@@ -25,18 +25,18 @@
     },
     "sealed files in the synced folder": {
       "file": "crates/itsanas-folder/src/lib.rs",
-      "live": "    path.starts_with(itsanas_store::private::UNDER)\n",
+      "live": "    deletion::looks_reserved(path)\n",
       "dead": "    let _ = path;\n    false\n"
     },
     "kept in clear by a machine that protects": {
       "file": "crates/itsanas-store/src/deletion.rs",
-      "live": "if crate::catalogue::private::went_in(store, path, &entry)? {",
+      "live": "if crate::catalogue::private::was_moved_in(store, path, version)? {",
       "dead": "if false {"
     },
     "a name that went in is never protected": {
       "file": "crates/itsanas-store/src/catalogue/private.rs",
-      "live": "        entry.version.get(&by) < gone.version.get(&by)\n",
-      "dead": "        let _ = (entry, by);\n        true\n"
+      "live": "Ok(gone.is_some_and(|gone| is_the_move(&gone.version, version)))",
+      "dead": "let _ = version;\n    Ok(gone.is_some())"
     },
     "a machine without a limit lets go": {
       "file": "crates/itsanas-node/src/keeping.rs",

@@ -1,0 +1,32 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "red_team_a"
+  ],
+  "defences": {
+    "cli: an answer with no end is waited for": {
+      "file": "crates/itsanas-cli/src/update/download.rs",
+      "live": "if std::fs::metadata(to).is_ok_and(|file| file.len() > max_bytes) {",
+      "dead": "if std::fs::metadata(to).is_ok_and(|file| file.len() == u64::MAX) {"
+    },
+    "cli: a deleted account is let go of at once": {
+      "file": "crates/itsanas-cli/src/daemon/pledge.rs",
+      "live": "    heard.insert(owner.to_owned(), now);\n    itsanas_store::whole::replace_quick(home, DELETIONS, &serde_json::to_vec(&heard)?)?;\n    Ok(false)",
+      "dead": "    heard.insert(owner.to_owned(), now);\n    itsanas_store::whole::replace_quick(home, DELETIONS, &serde_json::to_vec(&heard)?)?;\n    Ok(true)"
+    },
+    "cli: a drive loses what this machine freed": {
+      "file": "crates/itsanas-cli/src/backup.rs",
+      "live": "    for address in itsanas_store::catalogue::chunks_not_held(&node.store, &node.vault)? {",
+      "dead": "    for address in itsanas_store::catalogue::chunks_not_held(&node.store, &node.vault)?.into_iter().take(0) {"
+    },
+    "cli: an old release hides a newer one": {
+      "file": "crates/itsanas-cli/src/update.rs",
+      "live": "seen.filter(|seen| *seen > updater.running)",
+      "dead": "seen.filter(|_| false)"
+    }
+  }
+}

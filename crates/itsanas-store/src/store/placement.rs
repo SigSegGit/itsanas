@@ -157,6 +157,10 @@ impl Store {
     /// Live chunks `device` holds that no other live, non-draining machine
     /// holds. See [`Index::exposed_by`](crate::index::Index::exposed_by).
     pub fn exposed_by(&self, vault: &crate::Vault, device: &DeviceId, now: u64) -> Result<u64> {
+        // Anybody may ask, with a key made for it: nothing to walk for them.
+        if self.index.held_by(device)? == 0 {
+            return Ok(0);
+        }
         let files = crate::catalogue(self, vault)?.files;
         let (_, private) = crate::private::here_and_elsewhere(self, vault)?;
         let elsewhere = files

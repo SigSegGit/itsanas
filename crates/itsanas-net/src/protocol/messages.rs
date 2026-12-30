@@ -332,6 +332,7 @@ pub enum Request {
     HeldPieces {
         owner: UserId,
         epoch: u32,
+        #[serde(deserialize_with = "few_pieces")]
         offsets: Vec<u64>,
     },
     /// "My logs end at `logs`; what do you say this account holds?" Answered
@@ -518,7 +519,7 @@ pub enum Response {
     /// host cannot show it.
     ///
     /// Appended last: postcard numbers variants by position.
-    HeldPieces(Vec<Option<Proof>>),
+    HeldPieces(#[serde(deserialize_with = "few_pieces")] Vec<Option<Proof>>),
     /// The answer to [`Request::Compare`]: where the logs end here, and, when
     /// it is where the caller's do, the figures of the groups or the paths of
     /// the one asked, each with a figure of what it holds.
@@ -531,6 +532,31 @@ pub enum Response {
         #[serde(deserialize_with = "compared")]
         rows: Vec<(String, [u8; 8])>,
     },
+}
+
+/// A list of what [`Request::HeldPieces`] asks, given up at the first one too
+/// many: a byte each on the wire and a hundred here.
+fn few_pieces<'de, D: Deserializer<'de>, T: Deserialize<'de>>(from: D) -> Result<Vec<T>, D::Error> {
+    struct Pieces<T>(std::marker::PhantomData<T>);
+    impl<'de, T: Deserialize<'de>> Visitor<'de> for Pieces<T> {
+        type Value = Vec<T>;
+
+        fn expecting(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(out, "at most {MAX_PIECES_ASKED} pieces")
+        }
+
+        fn visit_seq<A: SeqAccess<'de>>(self, mut list: A) -> Result<Self::Value, A::Error> {
+            let mut pieces = Vec::new();
+            while let Some(piece) = list.next_element()? {
+                if pieces.len() == MAX_PIECES_ASKED {
+                    return Err(A::Error::invalid_length(pieces.len() + 1, &self));
+                }
+                pieces.push(piece);
+            }
+            Ok(pieces)
+        }
+    }
+    from.deserialize_seq(Pieces(std::marker::PhantomData))
 }
 
 /// A list of rows, given up at the first one too many: an empty row is one
@@ -611,6 +637,11 @@ impl Request {
             }
             Self::SharedRead { path, .. } => path.len() <= MAX_SHARED_TEXT,
             Self::Invited { name, .. } => name.len() <= MAX_SHARED_TEXT,
+            // One of nothing weighs nothing on a pledge, and takes a file of the
+            // host and a row of its index: no file is cut into any.
+            Self::StoreChunk { sealed, .. } | Self::StoreSpare { sealed, .. } => {
+                sealed.len() > itsanas_crypto::seal::DETERMINISTIC_OVERHEAD
+            }
             Self::HeldPieces { offsets, .. } => offsets.len() <= MAX_PIECES_ASKED,
             Self::Agree(agreed) => agreed.note.len() <= MAX_NOTE,
             Self::StoreSegment { envelope } => envelope.sealed_body.len() <= MAX_SEGMENT_BYTES,

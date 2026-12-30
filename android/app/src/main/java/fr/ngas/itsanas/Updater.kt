@@ -317,7 +317,7 @@ object Updater {
             val read = input.read(buffer)
             if (read < 0) return
             left -= read
-            if (left < 0) throw java.io.IOException("the answer is longer than a release's $most bytes")
+            if (left < 0) throw java.io.IOException("longer than the $most bytes there is room for")
             out.write(buffer, 0, read)
             copied(most - left)
         }

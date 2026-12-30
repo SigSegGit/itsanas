@@ -159,6 +159,7 @@ SURFACES = [
         'itsanas-store/src/catalogue/past/tests.rs',
         'itsanas-store/src/catalogue/rewind.rs',
         'itsanas-store/src/catalogue/private/',
+        'itsanas-store/src/catalogue/apart/tests.rs',
         'itsanas-store/src/catalogue/taking_over.rs',
         'itsanas-store/src/catalogue/dating.rs',
         'itsanas-store/src/database.rs',

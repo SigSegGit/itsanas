@@ -317,7 +317,7 @@ pub fn hosts(node: &Node) -> Result<Vec<(DeviceId, String)>> {
     let Ok(Response::Hosts(list)) = answer else {
         return Ok(Vec::new());
     };
-    Ok(list
+    let hosts: Vec<_> = list
         .into_iter()
         .take(most)
         .filter(|row| {
@@ -327,6 +327,13 @@ pub fn hosts(node: &Node) -> Result<Vec<(DeviceId, String)>> {
                 && row.verify_for(owner).is_ok()
                 && !is_private_address(&row.presence.presence.address)
         })
+        .collect();
+    // Two machines of one account are one proof.
+    let owners = hosts.iter().map(|row| &row.claim.claim);
+    let owners = owners.map(|claim| (claim.device, claim.owner)).collect();
+    node.store.note_owners(&owners)?;
+    let hosts = hosts.into_iter();
+    Ok(hosts
         .map(|row| (row.presence.presence.device, row.presence.presence.address))
         .collect())
 }

@@ -430,6 +430,10 @@ mod tests {
             "down/film.PART",
             "Photos/.DS_Store",
             "moved/.itsanas-folder",
+            // The account's own files: an archive unpacked in the drive would
+            // speak for it.
+            ".itsanas/account/shared/x",
+            ".ITSANAS/trash/x",
             "Photos/Thumbs.db",
             "Photos/desktop.ini",
         ] {

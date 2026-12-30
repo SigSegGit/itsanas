@@ -544,7 +544,7 @@ fn red_team_rules_are_read_alike_everywhere_and_a_tie_keeps_more() {
 
 /// A machine that protects what another deletes would list by its name, for
 /// thirty days, a file that went into a private folder; and keeps a file made
-/// since under that name. Sabotage: drop the look at `private::went_in` in
+/// since under that name. Sabotage: drop the look at `private::was_moved_in` in
 /// `deletion::protect`; or have it look at the name alone.
 #[test]
 fn red_team_a_file_gone_into_a_private_folder_is_not_kept_in_clear_elsewhere() {

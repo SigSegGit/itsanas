@@ -17,8 +17,8 @@
     },
     "backup: a chunk is kept because its file is there": {
       "file": "crates/itsanas-cli/src/backup.rs",
-      "live": "is_ok_and(|sealed| is_it(&sealed))",
-      "dead": "is_ok()"
+      "live": "let there = std::fs::read(chunks.join(&name)).is_ok_and(|sealed| is_it(&sealed));\n        if there {\n            moved.kept",
+      "dead": "let there = std::fs::read(chunks.join(&name)).is_ok();\n        if there {\n            moved.kept"
     },
     "backup: a refused chunk is not counted": {
       "file": "crates/itsanas-cli/src/backup.rs",

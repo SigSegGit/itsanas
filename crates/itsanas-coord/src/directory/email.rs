@@ -244,7 +244,10 @@ impl Directory {
         Ok(())
     }
 
-    /// Spend the recovery code of `owner` if `code` is it.
+    /// Spend the recovery code of `owner` if `code` is it. A wrong one leaves it
+    /// as it is: whoever knew the name would drop it with five guesses, and its
+    /// owner, every machine lost, has no other. Who asks is what is counted
+    /// (`CoordService::escrow_allowed`).
     ///
     /// # Errors
     ///
@@ -254,24 +257,24 @@ impl Directory {
         let txn = self.db.begin_write()?;
         let check = {
             let mut codes = txn.open_table(RECOVERY_CODES)?;
-            let mut pending = match codes.get(owner.as_bytes().as_slice())? {
+            let pending = match codes.get(owner.as_bytes().as_slice())? {
                 Some(row) => Some(postcard::from_bytes::<Pending>(row.value())?),
                 None => None,
             };
-            let check = spend(&mut pending, &hash, now);
-            match pending {
-                Some(pending) => {
-                    codes.insert(
-                        owner.as_bytes().as_slice(),
-                        postcard::to_stdvec(&pending)?.as_slice(),
-                    )?;
-                }
-                None => {
-                    codes.remove(owner.as_bytes().as_slice())?;
-                }
+            let right = pending.is_some_and(|pending| {
+                now <= pending.expires_unix
+                    && SecretBytes::new(pending.hash) == SecretBytes::new(hash)
+            });
+            if right {
+                codes.remove(owner.as_bytes().as_slice())?;
+                CodeCheck::Accepted
+            } else {
+                CodeCheck::Refused
             }
-            check
         };
+        if check == CodeCheck::Refused {
+            return Ok(check);
+        }
         mark(&txn, Kind::Recovery, owner.as_bytes())?;
         txn.commit()?;
         Ok(check)

@@ -269,6 +269,16 @@ pub fn everyone() -> Vec<TestUser> {
     vec![alice(), bob(), carol()]
 }
 
+/// `device` as the machine of an account of its own, for
+/// `Store::note_owners`: two of one account, or of nobody known, are one copy.
+#[must_use]
+pub fn of_its_own_account(
+    device: itsanas_crypto::DeviceId,
+) -> std::collections::BTreeMap<itsanas_crypto::DeviceId, itsanas_crypto::UserId> {
+    let owner = itsanas_crypto::UserId::from_bytes(device.to_bytes());
+    [(device, owner)].into()
+}
+
 /// BLAKE3 digest over the whole corpus: every user, path and byte.
 ///
 /// One value a reader can check by hand to confirm the test data has not been

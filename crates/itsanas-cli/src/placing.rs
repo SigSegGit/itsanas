@@ -173,6 +173,9 @@ pub fn begin_round(
     if let Err(error) = store.set_placement_measured(mode == PlacementMode::Measured) {
         eprintln!("itsanas: the placement queue could not be switched ({error})");
     }
+    if let Err(error) = store.note_owners(accounts) {
+        eprintln!("itsanas: whose machines the hosts are was not written ({error})");
+    }
     let placement = match mode {
         PlacementMode::Everyone => None,
         PlacementMode::Measured => match Placement::build(store, own, accounts, now) {

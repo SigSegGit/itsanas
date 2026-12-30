@@ -54,9 +54,11 @@ fn bytes(value: &Value) -> Option<Vec<u8>> {
     BASE64.decode(value.as_str()?).ok()
 }
 
-/// The fewest characters of a password. Whoever has the account has the locks,
-/// and tries as many as its machine can: nothing else stops that one.
-pub(crate) const SHORTEST: usize = 12;
+/// The fewest characters of a password: a code of four digits will do (Nicolas,
+/// 2026-12-30), the account's own key being around it. What stops a person at a
+/// keyboard is [`tries`]; whoever has the account's key has the locks too, and
+/// tries four digits in an hour: a longer password is for who fears that one.
+pub(crate) const SHORTEST: usize = 4;
 
 /// How much Argon2 costs here: next to nothing in tests. Twice what the
 /// account's own passphrase costs, in time and not in memory: a phone has to.
@@ -78,11 +80,6 @@ pub(crate) fn check_password(password: &str) -> Result<()> {
         return Err(usage(format!(
             "the password of a private folder has {SHORTEST} to {MAX_PASSPHRASE_CHARS} characters"
         )));
-    }
-    if password.chars().all(|one| one.is_ascii_digit()) {
-        return Err(usage(
-            "the password of a private folder is more than digits: a few words are easy to keep",
-        ));
     }
     Ok(())
 }

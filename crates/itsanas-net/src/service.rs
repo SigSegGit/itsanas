@@ -697,6 +697,13 @@ impl<'a> PeerService<'a> {
             .map(crate::relay::Class::Hosted)
     }
 
+    /// Whether `caller` is a machine of this account, or of one this node has
+    /// confirmed: a stranger has fewer of its connections.
+    pub(crate) fn knows(&self, caller: DeviceId) -> bool {
+        let confirmed = |owners: &dyn Owners| owners.confirmed_account(caller).is_some();
+        self.store.is_member(&caller).unwrap_or(true) || self.owners.is_some_and(confirmed)
+    }
+
     /// The refusal to a malformed request, or to a read for an account
     /// `caller` has not shown it belongs to.
     fn refused_before_reading(&self, request: &Request, caller: DeviceId) -> Option<Response> {

@@ -42,9 +42,9 @@ jobs:
     env:
       HAS_TAILSCALE: ${{ secrets.TS_OAUTH_CLIENT_ID != '' }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       # The member runs main as it is, not the last release: a fleet run is
       # about this code reaching the machines' code.
       - run: cargo build --release -p itsanas-cli
@@ -54,7 +54,7 @@ jobs:
       # forwarded port of the VM and uses it as the jump host.
       - name: Tailscale, if configured
         if: env.HAS_TAILSCALE == 'true'
-        uses: tailscale/github-action@v4
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4
         with:
           oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
           oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
@@ -80,7 +80,7 @@ jobs:
       # withdraws only those saved ids before registering its new device.
       # A cache from main is readable by other branches' runs, which is why
       # the home is sealed before it is saved.
-      - uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: .fleet-member
           key: fleet-member-${{ github.run_id }}
@@ -123,7 +123,7 @@ jobs:
           FLEET_HOME_KEY: ${{ secrets.FLEET_HOME_KEY }}
         run: bash scripts/fleet/member.sh stop || true
 
-      - uses: actions/cache/save@v6
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         if: always() && steps.member.outputs.hosts == 'runner'
         with:
           path: .fleet-member

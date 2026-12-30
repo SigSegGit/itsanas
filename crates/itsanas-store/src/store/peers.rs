@@ -42,6 +42,27 @@ fn left_digest(left: &BTreeSet<String>) -> [u8; 32] {
 impl Store {
     // ---------------------------------------------------------- reliability
 
+    /// Remember which accounts `devices` are of, from claims those signed.
+    ///
+    /// # Errors
+    ///
+    /// When the index cannot be read or written.
+    pub fn note_owners(
+        &self,
+        devices: &std::collections::BTreeMap<DeviceId, itsanas_crypto::UserId>,
+    ) -> Result<()> {
+        self.index.note_owners(devices)
+    }
+
+    /// The account `device` is of, as far as a claim said.
+    ///
+    /// # Errors
+    ///
+    /// When the index cannot be read.
+    pub fn owner_of(&self, device: &DeviceId) -> Result<Option<itsanas_crypto::UserId>> {
+        self.index.owner_of(device)
+    }
+
     /// What auditing has shown about `device`.
     pub fn reliability(&self, device: &DeviceId) -> Result<Reliability> {
         self.index.reliability(device)

@@ -3,6 +3,7 @@
 //! coordinator, and the checks of its vault and disks.
 
 use std::{
+    collections::BTreeMap,
     fmt::Write as _,
     sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
@@ -505,8 +506,31 @@ pub(super) fn take_on_hosting(node: &Node, peer: &str, client: &mut PeerClient) 
 pub(super) static DELETED_CHECKED: std::sync::atomic::AtomicU64 =
     std::sync::atomic::AtomicU64::new(0);
 
+/// How long after a deletion is first heard of here what was kept goes. Whoever
+/// steals a machine of an account signs one in its name; its owner has these
+/// days to bring the files back from the hosts.
+const DELETED_FOR: u64 = 7 * 24 * 3600;
+
+/// When each deletion was first heard of, by this machine's clock and not by the
+/// date it was signed with.
+const DELETIONS: &str = "deletions-heard";
+
+/// Whether what is kept for `owner`, whose deletion was just heard, may go.
+fn deletion_is_old(home: &std::path::Path, owner: &str, now: u64) -> std::io::Result<bool> {
+    let path = home.join(DELETIONS);
+    let read = std::fs::read(&path).unwrap_or_default();
+    let mut heard: BTreeMap<String, u64> = serde_json::from_slice(&read).unwrap_or_default();
+    // A clock that was ahead counts from now.
+    if let Some(at) = heard.get(owner).filter(|at| **at <= now) {
+        return Ok(now - at >= DELETED_FOR);
+    }
+    heard.insert(owner.to_owned(), now);
+    itsanas_store::whole::replace_quick(home, DELETIONS, &serde_json::to_vec(&heard)?)?;
+    Ok(false)
+}
+
 /// Ask the coordinator which accounts this host keeps something for were
-/// deleted, and free what it keeps for them (HANDOVER §8 0w (8)). Asked at
+/// deleted, and free what it keeps for them [`DELETED_FOR`] later. Asked at
 /// the rounds rather than told once, so a host offline on the day still frees
 /// it. If this machine's own account was deleted, it records its departure
 /// and stops, as `leave` does: its keys can no longer register anywhere.
@@ -533,13 +557,23 @@ pub(super) fn forget_deleted(node: &Node, shutdown: &AtomicBool) {
         if owner == me {
             println!(
                 "this account was deleted at its coordinator; this machine leaves and stops. \
-                 Remove its data with install/clean (--purge-account)."
+                 Remove its data with install/clean (--purge-account). If you did not ask for \
+                 it, remove nothing: your files are where they were on this machine, and the \
+                 machines of others let go of theirs in seven days."
             );
             if let Err(error) = crate::record_departure(&node.home, now) {
                 eprintln!("itsanas: could not record the departure: {error}");
             }
             shutdown.store(true, Ordering::SeqCst);
             continue;
+        }
+        match deletion_is_old(&node.home, &owner.to_hex(), now) {
+            Ok(true) => {}
+            Ok(false) => continue,
+            Err(error) => {
+                eprintln!("itsanas: a deletion heard of could not be written: {error}");
+                continue;
+            }
         }
         local(node).spares.forget(owner);
         match node.vault.forget_owner(owner) {
@@ -654,6 +688,26 @@ pub(super) fn check_disks(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// THE ATTACK: a stolen machine signs the end of its account, and in a few
+    /// hours no host has any of its files. They have them a week more, by their
+    /// own clocks, whatever they are told again meanwhile. Sabotage: let go at
+    /// once; or start again at each time it is heard.
+    #[test]
+    fn red_team_a_deleted_account_has_a_week_to_take_its_files_back() {
+        let home = tempfile::tempdir().expect("tempdir");
+        let old = |who: &str, now: u64| deletion_is_old(home.path(), who, now).expect("written");
+        let start = 1_000_000;
+        for hours in (0..7 * 24).step_by(6) {
+            assert!(!old("alice", start + hours * 3600), "gone after {hours} h");
+        }
+        assert!(old("alice", start + DELETED_FOR));
+        assert!(!old("bob", start + DELETED_FOR), "of another");
+        // Heard by a clock that was a year ahead.
+        assert!(!old("carol", start + 365 * 86_400));
+        assert!(!old("carol", start));
+        assert!(old("carol", start + DELETED_FOR));
+    }
 
     #[test]
     fn red_team_a_vault_that_drops_while_running_takes_no_chunk() {

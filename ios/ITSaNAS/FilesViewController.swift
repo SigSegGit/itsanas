@@ -198,7 +198,7 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
     /// appears, with no need of Enter. Apart from the search, once nobody types.
     private func lookHidden(_ typed: String) {
         hidden = []
-        guard typed.count >= 12 else { return }
+        guard typed.count >= 4 else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
             guard self.typed == typed else { return }
             DispatchQueue.global(qos: .userInitiated).async {
@@ -553,7 +553,7 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
     /// they go once they were handed over.
     private func share(_ paths: [String], from view: UIView) {
         guard !paths.isEmpty else { return }
-        let place = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let place = AppDelegate.out.appendingPathComponent(UUID().uuidString, isDirectory: true)
         var out: [URL] = []
         work(onlyHere: true, {
             for (number, path) in paths.enumerated() {
