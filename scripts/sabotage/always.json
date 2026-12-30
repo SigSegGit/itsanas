@@ -29,7 +29,7 @@
       "dead": "        .filter(|freed| by(&one, freed).is_some() && false)"
     },
     "a rename carries it": {
-      "file": "crates/itsanas-store/src/always.rs",
+      "file": "crates/itsanas-store/src/path_record.rs",
       "live": "Some(rest) if rest.is_empty() || rest.starts_with('/') =>",
       "dead": "Some(rest) if rest.starts_with(\"//\") =>"
     },

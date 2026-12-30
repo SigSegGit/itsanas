@@ -25,7 +25,8 @@ pub fn trash_put_many(node: &Node, paths: &[String]) -> Answer {
     Ok(serde_json::json!({ "became": words }).to_string())
 }
 
-/// Delete a folder: [`trash_put_many`] of every file the phone lists below it.
+/// Delete a folder: [`trash_put_many`] of every file the phone lists below it,
+/// with their `paths`, to bring them back.
 pub fn trash_put_folder(node: &Node, folder: &str) -> Answer {
     let below = format!("{}/", folder.trim_matches('/'));
     let files = super::account_files::shown(node)?.0;
@@ -34,7 +35,28 @@ pub fn trash_put_folder(node: &Node, folder: &str) -> Answer {
         .map(|file| file.path)
         .filter(|path| path.starts_with(&below))
         .collect();
-    trash_put_many(node, &paths)
+    let answer = trash_put_many(node, &paths)?;
+    itsanas_store::made::take_out(node.store.root(), folder.trim_matches('/'))
+        .map_err(|error| trash_failed(&error))?;
+    let mut answer: serde_json::Value = serde_json::from_str(&answer).unwrap_or_default();
+    answer["paths"] = paths.into();
+    Ok(answer.to_string())
+}
+
+/// Delete for another application, which this one cannot ask to be sure: as a
+/// person here does, but where a delete is for good it is refused.
+pub fn trash_put_from_outside(node: &Node, path: &str, is_folder: bool) -> Answer {
+    let rules = itsanas_store::deletion::rules_here(&node.store, &node.vault)?;
+    if itsanas_store::trash::has_no_trash(&node.store, &rules) {
+        return Err(Failure::Usage(
+            "here a file is deleted for good: delete it in ITSaNAS".to_owned(),
+        ));
+    }
+    if is_folder {
+        trash_put_folder(node, path)
+    } else {
+        trash_put_many(node, &[path.to_owned()])
+    }
 }
 
 /// The word a page or a phone shows for what a delete became.

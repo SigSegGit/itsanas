@@ -104,3 +104,9 @@
       '旧数据保存在：',
     'The old device is still on the account\'s list: it leaves it once the network is reached.':
       '旧设备仍在账户的设备列表中：连接到网络后即会移除。',
+    'ITSaNAS in your other apps':
+      '在其他应用中使用 ITSaNAS',
+    'Show my files when another app opens or saves one':
+      '其他应用打开或保存文件时显示我的文件',
+    'Another app reaches only what you pick for it. Whoever holds this phone unlocked can then see your files without your fingerprint.':
+      '其他应用只能访问你为它选择的内容。这样，任何拿到这部已解锁手机的人都无需你的指纹即可看到你的文件。',

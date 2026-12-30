@@ -155,6 +155,12 @@ pub(super) fn row(file: &Known, originals: &Originals) -> serde_json::Value {
     })
 }
 
+/// The name of the small picture of `path` ([`thumbs`]), when it is a photo or
+/// a film.
+pub(super) fn look(node: &Node, path: &str, content_hash: &[u8; 32]) -> Option<String> {
+    gallery::kind(path).map(|_| thumbs::key(node, content_hash))
+}
+
 /// Have `path` on this phone, fetched from another machine when it is not:
 /// what looking at a photo does. Nothing is written in clear.
 pub fn bring_here(node: &Node, path: &str) -> Answer {

@@ -50,8 +50,14 @@ object Trash {
         became(Native.trashPutMany(org.json.JSONArray(paths).toString()))
     }
 
-    /** The same for every file below [folder]. */
-    suspend fun putFolder(folder: String): List<String> = withContext(Dispatchers.IO) { became(Native.trashPutFolder(folder)) }
+    /** The same for every file below [folder]: each path, and what it became. */
+    suspend fun putFolder(folder: String): Map<String, String> = withContext(Dispatchers.IO) {
+        val answer = Native.trashPutFolder(folder)
+        Answers.strings(JSONObject(answer).getJSONArray("paths")).zip(became(answer)).toMap()
+    }
+
+    /** Those of [became] that wait in the account's trash, and can come back. */
+    fun went(became: Map<String, String>): List<String> = became.filterValues { it == "trashed" }.keys.toList()
 
     private fun became(answer: String): List<String> {
         val became = JSONObject(answer).optJSONArray("became") ?: org.json.JSONArray()

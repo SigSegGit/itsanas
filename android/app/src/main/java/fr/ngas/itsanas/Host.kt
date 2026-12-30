@@ -128,15 +128,22 @@ object Host {
                 "upkeep" -> Upkeep.open(c, value)
                 "upkeep-done" -> Upkeep.done(c, value)
                 "permission" -> Permissions.change(c, value)
+                "outside" -> Outside.allow(c, value == "on")
                 "folder-line" -> PhoneFolder.setLine(c, value == "on")
                 "folder-stop" -> PhoneFolder.stop(c, value)
                 "pace" -> Front.wake()
                 "invitation" -> Invited.answered()
                 "share" -> sendText(c, value)
                 // Here, not on a screen: it must be done whatever is drawn.
-                "signedOut" -> Thumbs.forget(c)
+                "signedOut" -> {
+                    Thumbs.forget(c)
+                    // Kept: another application believes it saved, and the same account opens again.
+                    Saving.warn(c, c.getString(R.string.outside_locked))
+                }
                 "removed", "account_removed" -> {
                     Thumbs.forget(c)
+                    Saving.forget(c)
+                    Outside.forget(c)
                     HomeView.forget(c)
                     Background.disarm(c)
                     PhoneFolder.forget(c)
@@ -164,6 +171,7 @@ object Host {
             "folders" -> PhoneFolder.json(c)
             "media" -> PhoneMedia.json(c)
             "folder-line" -> if (PhoneFolder.lineOn(c)) "on" else "off"
+            "outside" -> if (Outside.allowed(c)) "on" else "off"
             "invitation" -> Invited.link
             else -> null
         }

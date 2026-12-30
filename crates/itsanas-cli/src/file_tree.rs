@@ -1,11 +1,12 @@
 //! An account's flat paths, read one folder at a time.
 //!
 //! The log knows paths and nothing else: a folder exists because a file's path
-//! goes through it. So a folder cannot be empty, and one whose last file was
-//! deleted is gone: [`level`] then answers for the nearest folder still there,
-//! because a screen left on a folder that no longer exists has no way out.
+//! goes through it, or because a person made it on this machine
+//! ([`itsanas_store::made`]). One whose last file was deleted is gone: [`level`]
+//! then answers for the nearest folder still there, because a screen left on a
+//! folder that no longer exists has no way out.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A file, as a shell shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,6 +21,8 @@ pub struct Entry {
     pub here: bool,
     /// Where the phone's own folders have it, when its store does not.
     pub on_phone: Option<String>,
+    /// The hash of its content.
+    pub content_hash: [u8; 32],
 }
 
 /// A folder inside the one being read, with everything below it counted.
@@ -48,49 +51,62 @@ pub struct Level {
     pub files: Vec<Entry>,
 }
 
-/// What `entry` is below `folder`, or `None` when it is elsewhere. The separator
+/// What `path` is below `folder`, or `None` when it is elsewhere. The separator
 /// is part of the match: `Phone2/a` is not in `Phone`.
-fn below<'a>(entry: &'a Entry, folder: &str) -> Option<&'a str> {
+fn below<'a>(path: &'a str, folder: &str) -> Option<&'a str> {
     if folder.is_empty() {
-        return Some(&entry.path);
+        return Some(path);
     }
-    entry.path.strip_prefix(folder)?.strip_prefix('/')
+    path.strip_prefix(folder)?.strip_prefix('/')
 }
 
-/// The nearest folder at or above `wanted` that some file still goes through.
-fn nearest<'a>(entries: &[Entry], wanted: &'a str) -> &'a str {
+/// The nearest folder at or above `wanted` that some file still goes through, or
+/// that was made here.
+fn nearest<'a>(entries: &[Entry], made: &BTreeSet<String>, wanted: &'a str) -> &'a str {
     let mut folder = wanted.trim_matches('/');
-    while !folder.is_empty() && !entries.iter().any(|entry| below(entry, folder).is_some()) {
+    let is_there = |folder: &str| {
+        made.iter()
+            .any(|made| made == folder || below(made, folder).is_some())
+            || entries
+                .iter()
+                .any(|entry| below(&entry.path, folder).is_some())
+    };
+    while !folder.is_empty() && !is_there(folder) {
         folder = folder.rsplit_once('/').map_or("", |(parent, _)| parent);
     }
     folder
 }
 
-/// Read the account at `wanted`.
+/// Read the account at `wanted`, with the folders `made` here.
 #[must_use]
-pub fn level(entries: &[Entry], wanted: &str) -> Level {
-    let at = nearest(entries, wanted);
-    let mut folders: BTreeMap<&str, Folder> = BTreeMap::new();
+pub fn level(entries: &[Entry], made: &BTreeSet<String>, wanted: &str) -> Level {
+    let at = nearest(entries, made, wanted);
+    let empty = |name: &str| Folder {
+        name: name.to_owned(),
+        path: if at.is_empty() {
+            name.to_owned()
+        } else {
+            format!("{at}/{name}")
+        },
+        files: 0,
+        size: 0,
+        not_here: 0,
+    };
+    let mut folders: BTreeMap<&str, Folder> = made
+        .iter()
+        .filter_map(|made| below(made, at)?.split('/').next())
+        .map(|name| (name, empty(name)))
+        .collect();
     let mut files = Vec::new();
     for entry in entries {
-        let Some(rest) = below(entry, at) else {
+        let Some(rest) = below(&entry.path, at) else {
             continue;
         };
         let Some((name, _)) = rest.split_once('/') else {
             files.push(entry.clone());
             continue;
         };
-        let folder = folders.entry(name).or_insert_with(|| Folder {
-            name: name.to_owned(),
-            path: if at.is_empty() {
-                name.to_owned()
-            } else {
-                format!("{at}/{name}")
-            },
-            files: 0,
-            size: 0,
-            not_here: 0,
-        });
+        let folder = folders.entry(name).or_insert_with(|| empty(name));
         folder.files += 1;
         folder.size = folder.size.saturating_add(entry.size);
         folder.not_here += u64::from(!entry.here && entry.on_phone.is_none());
@@ -116,6 +132,7 @@ mod tests {
             modified_unix: 0,
             here,
             on_phone: None,
+            content_hash: [0; 32],
         }
     }
 
@@ -140,7 +157,7 @@ mod tests {
 
     #[test]
     fn red_team_the_root_shows_folders_and_not_every_file_of_the_account() {
-        let root = level(&account(), "");
+        let root = level(&account(), &BTreeSet::new(), "");
         assert_eq!(
             names(&root),
             ["older data", "Phone", "Phone2"],
@@ -155,7 +172,7 @@ mod tests {
 
     #[test]
     fn red_team_a_folder_counts_everything_below_it() {
-        let root = level(&account(), "");
+        let root = level(&account(), &BTreeSet::new(), "");
         let phone = root.folders.iter().find(|f| f.name == "Phone").unwrap();
         assert_eq!(
             (phone.files, phone.size, phone.not_here),
@@ -170,7 +187,7 @@ mod tests {
 
     #[test]
     fn red_team_a_folder_with_a_longer_sibling_does_not_take_its_files() {
-        let phone = level(&account(), "Phone");
+        let phone = level(&account(), &BTreeSet::new(), "Phone");
         assert_eq!(
             names(&phone),
             ["Camera", "Screenshots"],
@@ -186,7 +203,7 @@ mod tests {
     fn red_team_a_folder_that_lost_its_last_file_leaves_the_nearest_one_still_there() {
         let mut entries = account();
         entries.retain(|entry| entry.path != "Phone/Camera/trip/c.jpg");
-        let left = level(&entries, "Phone/Camera/trip");
+        let left = level(&entries, &BTreeSet::new(), "Phone/Camera/trip");
         assert_eq!(
             left.at, "Phone",
             "the screen stayed on a folder that no longer exists, empty, with nothing to tap"
@@ -196,23 +213,23 @@ mod tests {
 
     #[test]
     fn a_folder_that_never_existed_reads_as_the_root() {
-        let root = level(&account(), "no/such/place");
+        let root = level(&account(), &BTreeSet::new(), "no/such/place");
         assert_eq!(root.at, "");
         assert_eq!(paths(&root), ["note.txt"]);
     }
 
     #[test]
     fn an_empty_account_has_an_empty_root() {
-        assert_eq!(level(&[], "Phone"), Level::default());
+        assert_eq!(level(&[], &BTreeSet::new(), "Phone"), Level::default());
     }
 
     #[test]
     fn a_deep_folder_names_its_whole_path() {
-        let camera = level(&account(), "Phone/Camera");
+        let camera = level(&account(), &BTreeSet::new(), "Phone/Camera");
         assert_eq!(camera.at, "Phone/Camera");
         assert_eq!(camera.folders[0].path, "Phone/Camera/trip");
         assert_eq!(
-            paths(&level(&account(), "Phone/Camera/trip")),
+            paths(&level(&account(), &BTreeSet::new(), "Phone/Camera/trip")),
             ["Phone/Camera/trip/c.jpg"]
         );
     }
@@ -220,6 +237,24 @@ mod tests {
     #[test]
     fn a_size_no_real_account_has_does_not_panic() {
         let entries = [file("a/b", u64::MAX, true), file("a/c", u64::MAX, true)];
-        assert_eq!(level(&entries, "").folders[0].size, u64::MAX);
+        assert_eq!(
+            level(&entries, &BTreeSet::new(), "").folders[0].size,
+            u64::MAX
+        );
+    }
+
+    /// A folder made here is listed and opens, empty, until a file is in it;
+    /// then it is the account's, counted once. Sabotage: leave the folders made
+    /// out of `nearest`.
+    #[test]
+    fn a_folder_made_here_is_there_before_any_file_is_in_it() {
+        let made = BTreeSet::from(["Phone".to_owned(), "Rome/day one".to_owned()]);
+        let root = level(&account(), &made, "");
+        assert_eq!(names(&root), ["older data", "Phone", "Phone2", "Rome"]);
+        assert_eq!(root.folders[1].files, 3, "one that has files lost them");
+        assert_eq!(names(&level(&account(), &made, "Rome")), ["day one"]);
+        let day = level(&account(), &made, "Rome/day one");
+        assert_eq!((day.at.as_str(), day.files.len()), ("Rome/day one", 0));
+        assert_eq!(level(&account(), &made, "Rom").at, "");
     }
 }

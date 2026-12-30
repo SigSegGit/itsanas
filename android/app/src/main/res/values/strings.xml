@@ -102,7 +102,7 @@
     <string name="files_added">%1$d file(s) added</string>
     <string name="files_sync">Sync now</string>
     <string name="files_settings">Settings</string>
-    <string name="files_add">Add a file</string>
+    <string name="files_add">Add files</string>
     <string name="file_open">Open</string>
     <string name="file_share">Share</string>
     <string name="files_chosen">%1$d selected</string>
@@ -161,6 +161,7 @@
     <string name="update_install">Install</string>
     <string name="update_later">Later</string>
     <string name="unlock_use_passphrase">Use the passphrase</string>
+    <string name="unlock_use_finger">Use the fingerprint or face</string>
 
     <string name="biometric_title">Unlock with your fingerprint or face?</string>
     <string name="biometric_body">ITSaNAS then opens after a fingerprint or face check instead of keeping your passphrase ready. Adding a new fingerprint to this phone turns it off until you type the passphrase again.</string>
@@ -325,4 +326,19 @@
     <string name="move_new">New folder here (optional)</string>
     <string name="move_confirm">Move here</string>
     <string name="delete_title_folder">Delete the folder %1$s and its files (%2$d)?</string>
+    <string name="folder_new">New folder</string>
+    <string name="folder_new_help">The other machines show it once a file is in it.</string>
+    <string name="folder_make">Create</string>
+    <string name="folder_empty">This folder is empty. Add files with +.</string>
+    <string name="file_save">Save on this phone</string>
+    <string name="files_saved">%1$d file(s) saved</string>
+    <string name="files_done">File %1$d of %2$d…</string>
+    <string name="files_choose_all">Select all</string>
+    <string name="trash_went">%1$d file(s) in the trash</string>
+    <string name="undo">Undo</string>
+    <string name="outside_locked">Open ITSaNAS once to unlock your files.</string>
+    <string name="outside_off">ITSaNAS is not shown in other apps: change it in its Settings.</string>
+    <string name="outside_not_there">It cannot go there.</string>
+    <string name="unsaved_title">%1$s is not in your account yet</string>
+    <string name="unsaved_text">%1$s It is kept on this phone and tried again when you open ITSaNAS.</string>
 </resources>

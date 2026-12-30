@@ -192,6 +192,26 @@ object Native {
 
     external fun put(path: String, source: String): String
 
+    /** Make a folder, empty until a file is in it: `{"path"}`. */
+    external fun newFolder(path: String): String
+
+    /** Where something new called [name] goes in [folder]: a path nothing has, that every machine can hold. */
+    external fun freePath(folder: String, name: String): String
+
+    /** The file [path] alone, as [listAt] says it: `{"files": [row]}`, none when there is none. */
+    external fun fileAt(path: String): String
+
+    /** Open a file that is on this phone, as it is now: `{"id","size"}`. */
+    external fun readOpen(path: String): String
+
+    /** At most [most] bytes from [offset] on of the file opened as [id]. */
+    external fun readOpened(id: Long, offset: Long, most: Int): ByteArray
+
+    external fun readClose(id: Long)
+
+    /** A delete another application asks for: refused where it would be for good. */
+    external fun trashPutFromOutside(path: String, folder: Boolean): String
+
     /** A new name for a file, or a new place for a folder, on every machine: {"moved": n}. */
     external fun rename(from: String, to: String): String
 
@@ -212,7 +232,7 @@ object Native {
     /** Delete many at once, one segment for all; [pathsJson] is a JSON list: `{"became":[word,...]}`. */
     external fun trashPutMany(pathsJson: String): String
 
-    /** Every file below [folder], as [trashPutMany]. */
+    /** Every file below [folder], as [trashPutMany], and their `paths`. */
     external fun trashPutFolder(folder: String): String
 
     /** All of these files into [folder], the top of the account when it is empty; or none, and why. */
@@ -271,8 +291,21 @@ data class Known(
     /** The machine that wrote it last, in the list of the recent files alone. */
     val by: String? = null,
     val at: Long = 0,
+    /** The name of its small picture ([Thumbs]), when it is a photo or a film. */
+    val look: String? = null,
 ) {
     val name: String get() = path.substringAfterLast('/')
+
+    /** What the other applications tell it by. */
+    val mime: String
+        get() = android.webkit.MimeTypeMap.getSingleton()
+            .getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
+
+    /** As the photos have it, to be drawn; null when it is none. */
+    fun photo(): Photo? = look?.let {
+        val where = if (here) Photo.Where.STORE else if (onPhone != null) Photo.Where.LIBRARY else Photo.Where.ELSEWHERE
+        Photo(path, size, modifiedUnix, where, mime.startsWith("video/"), it, onPhone)
+    }
 
     /** Whether it opens without another machine. */
     val within: Boolean get() = here || onPhone != null
@@ -342,6 +375,7 @@ object Answers {
                 always = if (file.isNull("always")) null else file.getString("always"),
                 by = if (file.isNull("by")) null else file.getString("by"),
                 at = file.optLong("at"),
+                look = if (file.isNull("look")) null else file.getString("look"),
             )
         }
     }

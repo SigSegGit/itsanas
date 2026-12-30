@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
@@ -97,6 +98,11 @@ internal fun Files(
     var versionsOf by remember { mutableStateOf<Known?>(null) }
     var deletingFolder by remember { mutableStateOf<KnownFolder?>(null) }
     var moving by remember { mutableStateOf(emptyList<String>()) }
+    var newFolder by remember { mutableStateOf(false) }
+    // The files to write out, once the person says where.
+    var saving by remember { mutableStateOf(emptyList<Known>()) }
+    // How far adding or writing out several is.
+    var done by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var trashOpen by remember { mutableStateOf(false) }
     // The files to send to another member, once their account is named.
     var giving by remember { mutableStateOf(emptyList<String>()) }
@@ -236,15 +242,48 @@ internal fun Files(
         }
     }
 
-    val picker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
         act("could not add that file", bar = true) {
-            Account.add(context, uri, nameOf(context, uri), folder = level.at)
+            val refused = addPicked(context, uris, level.at) { done = it to uris.size }
+            done = null
             refresh()
+            if (refused.isNotEmpty()) complain(refused.joinToString("\n"))
+            if (uris.size > 1) scope.launch { snackbar.showSnackbar(context.getString(R.string.files_added, uris.size - refused.size)) }
             syncOnce()
         }
+    }
+
+    // Written out for the other applications: one under a name the person sees, several into a folder.
+    fun saved(what: suspend (List<Known>) -> List<String>) {
+        val files = saving
+        saving = emptyList()
+        act("could not save it", bar = true) {
+            val refused = try {
+                what(files)
+            } finally {
+                done = null
+            }
+            chosen = emptySet()
+            refresh()
+            if (refused.isNotEmpty()) complain(refused.joinToString("\n"))
+            else snackbar.showSnackbar(context.getString(R.string.files_saved, files.size))
+        }
+    }
+    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { target ->
+        if (target != null) saved { SaveOut.one(context, it.single(), target); emptyList() }
+    }
+    val saveFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if (tree != null) saved { files -> SaveOut.many(context, files, tree) { done = it to files.size } }
+    }
+    fun save(files: List<Known>) {
+        saving = files
+        if (files.size == 1) saver.launch(files[0].name) else saveFolder.launch(null)
+    }
+
+    // Said with the way back, and not waited for by what follows.
+    fun wentToTrash(paths: List<String>) = act("the trash did not answer") {
+        if (offerBack(context, snackbar, paths)) refresh()
     }
 
     var folderLine by remember { mutableStateOf(PhoneFolder.line(context)) }
@@ -346,6 +385,9 @@ internal fun Files(
             Box(Modifier.fillMaxWidth().zIndex(1f).height(0.dp).wrapContentHeight(Alignment.Top, unbounded = true)) {
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
+            done?.takeIf { it.second > 1 }?.let { (at, of) ->
+                Text(stringResource(R.string.files_done, at, of), Modifier.padding(horizontal = 16.dp).testTag("files-done"))
+            }
             if (deleting > 0) {
                 Text(
                     stringResource(R.string.deleting_n, deleting),
@@ -395,6 +437,9 @@ internal fun Files(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    IconButton({ newFolder = true }, Modifier.testTag("files-new-folder")) {
+                        Icon(Icons.Default.CreateNewFolder, stringResource(R.string.folder_new))
+                    }
                     SortButton(order) {
                         order = it
                         it.keep(context)
@@ -402,10 +447,10 @@ internal fun Files(
                 }
             }
 
-            if (!searching && level.at.isEmpty() && level.folders.isEmpty() && level.files.isEmpty()) {
+            if (!searching && recent == null && level.folders.isEmpty() && level.files.isEmpty()) {
                 Centred {
                     Text(
-                        stringResource(R.string.files_empty),
+                        stringResource(if (level.at.isEmpty()) R.string.files_empty else R.string.folder_empty),
                         Modifier.padding(32.dp),
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -431,6 +476,8 @@ internal fun Files(
                     onDelete = { confirmDelete = files.filter { it.path in chosen } },
                     onRename = files.singleOrNull { it.path in chosen }?.let { one -> { renaming = one } },
                     onVersions = files.singleOrNull { it.path in chosen }?.let { one -> { versionsOf = one } },
+                    onAll = { chosen = files.map { it.path }.toSet() },
+                    onSave = { save(files.filter { it.path in chosen }) },
                     onSend = { giving = files.map { it.path }.filter { it in chosen } },
                     onMove = { moving = files.map { it.path }.filter { it in chosen } },
                     always = files.any { it.path in chosen && it.always == null },
@@ -476,6 +523,7 @@ internal fun Files(
                                 refresh()
                             }
                         },
+                        onSave = { save(listOf(file)) },
                         onDetails = { detailed = file },
                         onRename = { renaming = file },
                         onDelete = { confirmDelete = listOf(file) },
@@ -490,6 +538,14 @@ internal fun Files(
                     )
                 }
             }
+        }
+    }
+
+    if (newFolder) {
+        NewFolderDialog({ newFolder = false }) { name ->
+            newFolder = false
+            val path = if (level.at.isEmpty()) name else "${level.at}/$name"
+            act("could not make it") { refresh(Account.newFolder(path)) }
         }
     }
 
@@ -537,8 +593,10 @@ internal fun Files(
         ) {
             deletingFolder = null
             act("could not delete it", bar = true) {
-                if ("waiting" in Trash.putFolder(folder.path)) complain(context.getString(R.string.delete_waiting))
+                val became = Trash.putFolder(folder.path)
+                if ("waiting" in became.values) complain(context.getString(R.string.delete_waiting))
                 refresh()
+                wentToTrash(Trash.went(became))
             }
         }
     }
@@ -605,6 +663,7 @@ internal fun Files(
                 chosen = chosen - doomed.map { it.path }.toSet()
                 if ("waiting" in became) complain(context.getString(R.string.delete_waiting))
                 refresh()
+                wentToTrash(Trash.went(doomed.map { it.path }.zip(became).toMap()))
             }
         }
     }

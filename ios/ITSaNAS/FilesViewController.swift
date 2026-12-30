@@ -312,12 +312,12 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
     }
 
     override func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
-        isOrdered && !(folders.isEmpty && files.isEmpty) ? 44 : 0
+        isOrdered ? 44 : 0
     }
 
     /// The order there is, and the others in its menu.
     override func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
-        guard isOrdered, !(folders.isEmpty && files.isEmpty) else { return nil }
+        guard isOrdered else { return nil }
         let order = Order.kept
         let button = UIButton(type: .system)
         button.setTitle(String(format: NSLocalizedString("Sort: %@", comment: ""), order.words), for: .normal)
@@ -326,12 +326,16 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
         button.contentEdgeInsets = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
         button.backgroundColor = .systemBackground
         button.showsMenuAsPrimaryAction = true
-        button.menu = UIMenu(children: Order.By.allCases.map { by in
+        let orders = UIMenu(options: .displayInline, children: Order.By.allCases.map { by in
             UIAction(title: by.words, state: by == order.by ? .on : .off) { [weak self] _ in
                 Order.kept = order.choosing(by)
                 self?.putInOrder()
             }
         })
+        let folder = UIAction(
+            title: NSLocalizedString("New folder", comment: ""), image: UIImage(systemName: "folder.badge.plus")
+        ) { [weak self] _ in self?.askNewFolder() }
+        button.menu = UIMenu(children: [folder, orders])
         return button
     }
 
@@ -408,6 +412,9 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
         navigationController?.setToolbarHidden(!on, animated: true)
         navigationItem.rightBarButtonItems = on ? [
             named(UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(choose)), "files-done"),
+            named(UIBarButtonItem(
+                title: NSLocalizedString("Select all", comment: ""), style: .plain,
+                target: self, action: #selector(chooseAll)), "files-select-all"),
         ] : [
             named(UIBarButtonItem(barButtonSystemItem: .add, target: self, action: #selector(add)), "files-add"),
             named(UIBarButtonItem(barButtonSystemItem: .refresh, target: self, action: #selector(sync)), "files-sync"),
@@ -419,6 +426,13 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
     }
 
     @objc private func choose() { choosing(!tableView.isEditing) }
+
+    @objc private func chooseAll() {
+        for row in files.indices {
+            tableView.selectRow(at: IndexPath(row: folders.count + row, section: 0), animated: false, scrollPosition: .none)
+        }
+        showChosen()
+    }
 
     private func showChosen() {
         let some = !chosen.isEmpty
@@ -695,6 +709,23 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
 
     /// Rename asks for the whole path, so a slash moves the file into a
     /// folder, as on Android; the core refuses a name already taken.
+    /// A folder in this one, empty until a file is in it: the other machines show it then.
+    private func askNewFolder() {
+        let alert = UIAlertController(
+            title: NSLocalizedString("New folder", comment: ""),
+            message: NSLocalizedString("The other machines show it once a file is in it.", comment: ""),
+            preferredStyle: .alert)
+        alert.addTextField { $0.accessibilityIdentifier = "folder-name" }
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel))
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Create", comment: ""), style: .default) { _ in
+            let name = alert.textFields?.first?.text?.trimmingCharacters(in: .whitespaces) ?? ""
+            guard !name.isEmpty else { return }
+            let path = self.folder.isEmpty ? name : self.folder + "/" + name
+            self.work(about: name) { try Core.newFolder(path) }
+        })
+        presentWhenFree(alert)
+    }
+
     private func askNewName(_ path: String) {
         let alert = UIAlertController(title: NSLocalizedString("Rename", comment: ""), message: nil, preferredStyle: .alert)
         alert.addTextField { field in

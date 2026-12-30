@@ -51,9 +51,12 @@ object Account {
 
     /** Unlock the node already on this phone. */
     suspend fun unlock(context: Context, passphrase: String) = withContext(Dispatchers.IO) {
-        Native.open(Vault.home(context).absolutePath, passphrase)
+        // Not beside a pass that opens or closes it, as one does right after an update.
+        door.withLock {
+            Native.open(Vault.home(context).absolutePath, passphrase)
+            open = true
+        }
         Vault.keep(context, passphrase)
-        open = true
     }
 
     suspend fun close(context: Context? = null) = withContext(Dispatchers.IO) {
@@ -113,6 +116,11 @@ object Account {
     }
 
     suspend fun recent(): List<Known> = withContext(Dispatchers.IO) { Answers.files(Native.recent()) }
+
+    /** Make the folder [path], empty until a file is in it; the path it has. */
+    suspend fun newFolder(path: String): String = withContext(Dispatchers.IO) {
+        org.json.JSONObject(Native.newFolder(path)).getString("path")
+    }
 
     suspend fun always(path: String, on: Boolean) {
         withContext(Dispatchers.IO) { Native.always(path, on) }
@@ -187,17 +195,12 @@ object Account {
         }
 
     /**
-     * [name], or the first of "name (2)", "name (3)" no file of the top of the account has:
+     * [name], or the first of "name (2)", "name (3)" nothing in [folder] has:
      * two photos shared together may both be `image.jpg`, and the second took the place of
      * the first, on every machine.
      */
-    suspend fun freeName(name: String): String {
-        val taken = level("").files.map { it.name.lowercase() }.toSet()
-        if (name.lowercase() !in taken) return name
-        val dot = name.lastIndexOf('.').takeIf { it > 0 } ?: name.length
-        return generateSequence(2) { it + 1 }
-            .map { "${name.substring(0, dot)} ($it)${name.substring(dot)}" }
-            .first { it.lowercase() !in taken }
+    suspend fun freeName(name: String, folder: String = ""): String = withContext(Dispatchers.IO) {
+        Native.freePath(folder, name).substringAfterLast('/')
     }
 
     /**

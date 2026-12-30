@@ -99,7 +99,7 @@
     <string name="files_added">%1$d fichier(s) ajouté(s)</string>
     <string name="files_sync">Synchroniser</string>
     <string name="files_settings">Réglages</string>
-    <string name="files_add">Ajouter un fichier</string>
+    <string name="files_add">Ajouter des fichiers</string>
     <string name="file_open">Ouvrir</string>
     <string name="file_share">Partager</string>
     <string name="files_chosen">%1$d sélectionné(s)</string>
@@ -158,6 +158,7 @@
     <string name="update_install">Installer</string>
     <string name="update_later">Plus tard</string>
     <string name="unlock_use_passphrase">Utiliser la phrase secrète</string>
+    <string name="unlock_use_finger">Utiliser l\'empreinte ou le visage</string>
 
     <string name="biometric_title">Déverrouiller par empreinte ou visage ?</string>
     <string name="biometric_body">ITSaNAS s\'ouvre alors après une empreinte ou un visage, au lieu de garder votre phrase secrète prête. Ajouter une empreinte à ce téléphone désactive cette option jusqu\'à ce que vous saisissiez de nouveau la phrase secrète.</string>
@@ -323,4 +324,19 @@
     <string name="move_new">Nouveau dossier ici (facultatif)</string>
     <string name="move_confirm">Déplacer ici</string>
     <string name="delete_title_folder">Supprimer le dossier %1$s et ses fichiers (%2$d) ?</string>
+    <string name="folder_new">Nouveau dossier</string>
+    <string name="folder_new_help">Les autres machines l\'affichent dès qu\'un fichier y est rangé.</string>
+    <string name="folder_make">Créer</string>
+    <string name="folder_empty">Ce dossier est vide. Ajoutez des fichiers avec +.</string>
+    <string name="file_save">Enregistrer sur ce téléphone</string>
+    <string name="files_saved">%1$d fichier(s) enregistré(s)</string>
+    <string name="files_done">Fichier %1$d sur %2$d…</string>
+    <string name="files_choose_all">Tout sélectionner</string>
+    <string name="trash_went">%1$d fichier(s) dans la corbeille</string>
+    <string name="undo">Annuler</string>
+    <string name="outside_locked">Ouvrez ITSaNAS une fois pour déverrouiller vos fichiers.</string>
+    <string name="outside_off">ITSaNAS n\'est pas affiché dans les autres applications : changez-le dans ses Réglages.</string>
+    <string name="outside_not_there">Il ne peut pas aller là.</string>
+    <string name="unsaved_title">%1$s n\'est pas encore dans votre compte</string>
+    <string name="unsaved_text">%1$s Il est gardé sur ce téléphone et réessayé à l\'ouverture d\'ITSaNAS.</string>
 </resources>

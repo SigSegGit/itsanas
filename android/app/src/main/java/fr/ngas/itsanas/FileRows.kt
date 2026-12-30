@@ -22,6 +22,8 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.SaveAlt
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -136,6 +138,7 @@ internal fun FileRow(
     onChoose: () -> Unit,
     onOpen: () -> Unit,
     onShare: () -> Unit,
+    onSave: () -> Unit,
     onDetails: () -> Unit,
     onFree: () -> Unit,
     onRename: () -> Unit,
@@ -182,6 +185,8 @@ internal fun FileRow(
                     null,
                     Modifier.padding(end = 8.dp),
                 )
+            } else {
+                FileFace(file)
             }
             Column(Modifier.weight(1f)) {
                 Text(
@@ -208,7 +213,7 @@ internal fun FileRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (!selecting) FileMenu(file, onOpen, onShare, onDetails, onFree, onRename, onDelete)
+            if (!selecting) FileMenu(file, onOpen, onShare, onSave, onDetails, onFree, onRename, onDelete)
         }
     }
 }
@@ -219,6 +224,7 @@ private fun FileMenu(
     file: Known,
     onOpen: () -> Unit,
     onShare: () -> Unit,
+    onSave: () -> Unit,
     onDetails: () -> Unit,
     onFree: () -> Unit,
     onRename: () -> Unit,
@@ -238,6 +244,7 @@ private fun FileMenu(
                 line("file-open", R.string.file_fetch, Icons.Default.CloudDownload, onOpen)
             }
             line("file-share", R.string.file_share, Icons.Default.Share, onShare)
+            line("file-save", R.string.file_save, Icons.Default.SaveAlt, onSave)
             line("file-details", R.string.photo_details, Icons.Default.Info, onDetails)
             if (file.here && file.always == null) {
                 line("file-free", R.string.file_free, Icons.Default.CloudUpload, onFree)
@@ -352,6 +359,8 @@ internal fun ChosenBar(
     onDelete: () -> Unit,
     onRename: (() -> Unit)?,
     onVersions: (() -> Unit)?,
+    onAll: () -> Unit,
+    onSave: () -> Unit,
     onSend: () -> Unit,
     onMove: () -> Unit,
     /** Whether the files chosen are to be always here from now on, or no longer. */
@@ -382,13 +391,15 @@ internal fun ChosenBar(
         IconButton(onDelete, Modifier.testTag("files-delete-chosen")) {
             Icon(Icons.Default.Delete, stringResource(R.string.files_delete_chosen))
         }
-        ChosenMenu(onSend, onMove, onRename, onVersions, always, onAlways)
+        ChosenMenu(onAll, onSave, onSend, onMove, onRename, onVersions, always, onAlways)
     }
 }
 
 /** What is done less often with the files chosen. A new name, which moves a file too, and versions are for one alone. */
 @Composable
 private fun ChosenMenu(
+    onAll: () -> Unit,
+    onSave: () -> Unit,
     onSend: () -> Unit,
     onMove: () -> Unit,
     onRename: (() -> Unit)?,
@@ -404,6 +415,8 @@ private fun ChosenMenu(
     IconButton({ open = true }, Modifier.testTag("files-more-chosen")) {
         Icon(Icons.Default.MoreVert, stringResource(R.string.files_more_chosen))
         DropdownMenu(open, { open = false }) {
+            line("files-choose-all", R.string.files_choose_all, Icons.Default.SelectAll, onAll)
+            line("files-save-chosen", R.string.file_save, Icons.Default.SaveAlt, onSave)
             line("files-send-chosen", R.string.member_send, Icons.Default.PersonAdd, onSend)
             line("files-move-chosen", R.string.move_chosen, Icons.Default.Folder, onMove)
             line("files-always-chosen", if (always) R.string.always_on else R.string.always_off, Icons.Default.PushPin, onAlways)

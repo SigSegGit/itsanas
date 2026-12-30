@@ -44,6 +44,36 @@ sur le fond : question fermée, deux options, leurs conséquences.
   la CI (`AGENTS.md`, « Merge without asking »). Un rouge se lit une fois et se
   corrige en un seul push.
 
+### Avant de coder une fonction : le doublon et le geste de base
+
+- **Chercher d'abord ce qui existe** : `docs/PARITY.md`, puis `grep` dans les
+  écrans et dans `phone/`. Si un écran répond déjà à la même question, tu
+  l'étends ou tu le remplaces ; tu n'en ajoutes pas un second. La PR nomme ce
+  qu'elle étend.
+- **Le geste de base passe avant la fonction de plus** : voir le nom entier, la
+  date et la taille, trier, chercher, ouvrir, ajouter plusieurs, enregistrer,
+  renommer, déplacer, supprimer, annuler. Un geste absent sur une plateforme
+  passe devant tout nouvel écran (Nicolas, 2026-12-30 : on ne pouvait pas trier
+  ses fichiers alors que des écrans d'analyse existaient).
+- **Avant une version**, ces gestes sont refaits à la main sur un vrai
+  téléphone, avec un nom long, un grand dossier et un fichier absent de
+  l'appareil. Les tests ne voient pas un nom coupé.
+  L'application est mise à jour depuis la version d'avant par l'installateur
+  du système, puis ouverte depuis lui : l'empreinte y lâchait, et pas ailleurs.
+- **Peu de versions, et grosses** : une version porte un lot complet. Pas de
+  version pour une correction seule, sauf perte de données ou panne.
+
+### L'espace disque
+
+Les dossiers de compilation ont rempli un disque de 1 To (2026-12-30).
+
+- **Un seul dossier de compilation**, `D:/GitHub/itsanas/target`, plus `lint101`
+  pour clippy. Jamais un par tâche, par sabotage ou par worktree.
+- **À chaque version publiée** : `cargo clean --profile dev` si `target` dépasse
+  60 Go, et retrait des worktrees fusionnés et propres (`git worktree remove`,
+  sans forcer).
+- Un essai qui a besoin de son propre dossier le supprime avant de finir.
+
 ## 3. Quand faire une passe red team ou une consultation Rodin
 
 C'est toi qui décides, sans demander, selon ces déclencheurs ; tu inscris chaque

@@ -38,6 +38,7 @@ char *itsanas_always(const char *path, bool on);
 char *itsanas_recent(void);
 char *itsanas_put(const char *path, const char *source);
 char *itsanas_put_beside(const char *name, const char *source);
+char *itsanas_new_folder(const char *path);
 char *itsanas_trash_put(const char *path, uint64_t days);
 char *itsanas_trash_put_folder(const char *folder);
 char *itsanas_move_into(const char *paths, const char *folder);

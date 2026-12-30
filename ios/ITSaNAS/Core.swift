@@ -207,6 +207,7 @@ enum Core {
         _ = try take(itsanas_move_into(json(paths), folder))
     }
     static func trashPut(_ path: String) throws { _ = try take(itsanas_trash_put(path, 0)) }
+    static func newFolder(_ path: String) throws { _ = try take(itsanas_new_folder(path)) }
     static func trashList() throws -> [String: Any] { try object(itsanas_trash_list()) }
     static func trashRestore(_ path: String) throws { _ = try take(itsanas_trash_restore(home, path)) }
     static func trashDelete(_ path: String) throws { _ = try take(itsanas_trash_delete(path)) }

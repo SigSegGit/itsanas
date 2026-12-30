@@ -104,3 +104,9 @@
       'Les anciennes données sont gardées dans :',
     'The old device is still on the account\'s list: it leaves it once the network is reached.':
       'L’ancien appareil est encore dans la liste du compte : il en sort dès que le réseau est joint.',
+    'ITSaNAS in your other apps':
+      'ITSaNAS dans vos autres applications',
+    'Show my files when another app opens or saves one':
+      'Montrer mes fichiers quand une autre application en ouvre ou en enregistre un',
+    'Another app reaches only what you pick for it. Whoever holds this phone unlocked can then see your files without your fingerprint.':
+      'Une autre application n’atteint que ce que vous choisissez pour elle. Qui tient ce téléphone déverrouillé peut alors voir vos fichiers sans votre empreinte.',

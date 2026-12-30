@@ -18,6 +18,33 @@ internal fun nameOf(context: android.content.Context, uri: Uri): String {
     return Account.oneName(uri.lastPathSegment ?: "file")
 }
 
+/**
+ * Files picked with +, into [folder]; those that did not go in, with why. One there already is
+ * written again, a new version of it; two of one name picked together are two files.
+ */
+internal suspend fun addPicked(
+    context: android.content.Context,
+    uris: List<Uri>,
+    folder: String,
+    each: (Int) -> Unit,
+): List<String> {
+    val names = mutableSetOf<String>()
+    val refused = mutableListOf<String>()
+    uris.forEachIndexed { index, uri ->
+        each(index + 1)
+        val picked = nameOf(context, uri)
+        try {
+            val name = if (names.add(picked.lowercase())) picked else Account.freeName(picked, folder).also { names.add(it.lowercase()) }
+            Account.add(context, uri, name, folder)
+        } catch (left: CancellationException) {
+            throw left
+        } catch (error: Exception) {
+            refused += "$picked: ${error.message}"
+        }
+    }
+    return refused
+}
+
 /** One file shared in, added to the top of the account; whether it went in, said if not. */
 internal suspend fun addShared(context: android.content.Context, uri: Uri, complain: (String) -> Unit): Boolean =
     try {

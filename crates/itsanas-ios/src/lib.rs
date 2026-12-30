@@ -340,6 +340,16 @@ pub extern "C" fn itsanas_put_beside(name: *const c_char, source: *const c_char)
     })
 }
 
+/// Make a folder, empty until a file is in it.
+#[unsafe(no_mangle)]
+pub extern "C" fn itsanas_new_folder(path: *const c_char) -> *mut c_char {
+    let path = c::text(path, "the folder");
+    answer(move || {
+        let path = path?;
+        with_node(|node| itsanas_cli::phone::new_folder(node, &path))
+    })
+}
+
 /// Put a file of the account in this phone's trash for `days`.
 #[unsafe(no_mangle)]
 pub extern "C" fn itsanas_trash_put(path: *const c_char, days: u64) -> *mut c_char {

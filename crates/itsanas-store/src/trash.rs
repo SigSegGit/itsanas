@@ -390,6 +390,17 @@ pub fn delete_many(
         .collect())
 }
 
+/// Whether a delete made here passes by no trash, by the rules of this machine
+/// ([`crate::deletion::rules_here`]). `trash days 0` before the rules existed
+/// meant "no trash": it still does. A machine that lets go for itself never
+/// deletes elsewhere, whatever its trash was set to before.
+#[must_use]
+pub fn has_no_trash(store: &Store, rules: &crate::deletion::Rules) -> bool {
+    use crate::deletion::Mode;
+    rules.mode != Mode::Local
+        && (rules.mode == Mode::Direct || rules.days == 0 || days(store.root()) == 0)
+}
+
 /// Delete files the account has, all by this machine's rules, which are the
 /// same for each.
 fn delete_chosen(
@@ -400,11 +411,7 @@ fn delete_chosen(
 ) -> crate::Result<Deleted> {
     let rules = crate::deletion::rules_here(store, vault)?;
     let off = days(store.root()) == 0;
-    // `trash days 0` before the rules existed meant "no trash": it still does.
-    // A machine that lets go for itself never deletes elsewhere, whatever its
-    // trash was set to before.
-    let direct = rules.mode != crate::deletion::Mode::Local
-        && (rules.mode == crate::deletion::Mode::Direct || rules.days == 0 || off);
+    let direct = has_no_trash(store, &rules);
     let failed = |error| StoreError::io(chosen.keys().next().copied().unwrap_or_default(), error);
     if direct && rules.ask_auth && !off {
         let files = chosen

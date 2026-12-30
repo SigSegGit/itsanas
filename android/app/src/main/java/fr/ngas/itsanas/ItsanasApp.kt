@@ -25,6 +25,9 @@ class ItsanasApp : Application(), Application.ActivityLifecycleCallbacks, Config
         File(cacheDir, "shared-text").deleteRecursively()
         cacheDir.listFiles { file -> file.name.startsWith("restore") }?.forEach { it.delete() }
         Notices.prepare(this)
+        // Before anything can turn the fingerprint off: it decides what is written down here.
+        Outside.allowed(this)
+        Saving.resume(this)
         registerActivityLifecycleCallbacks(this)
         // Off the main thread: it reads the disk and asks the engine.
         Thread {

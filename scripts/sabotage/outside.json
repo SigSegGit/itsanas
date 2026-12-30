@@ -1,0 +1,74 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-store",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "a_folder_made_here",
+    "what_is_new_in_a_folder",
+    "a_file_read_by_another",
+    "what_is_always_here_stays",
+    "another_application_deletes"
+  ],
+  "defences": {
+    "a folder made goes with those below it alone": {
+      "file": "crates/itsanas-store/src/made.rs",
+      "live": "let below = format!(\"{path}/\");",
+      "dead": "let below = path.to_owned();"
+    },
+    "a folder made has a name a machine can hold": {
+      "file": "crates/itsanas-store/src/made.rs",
+      "live": "    crate::path::validate(path)?;\n",
+      "dead": "    let _ = crate::path::validate(path);\n"
+    },
+    "a folder made is there": {
+      "file": "crates/itsanas-cli/src/file_tree.rs",
+      "live": "            .any(|made| made == folder || below(made, folder).is_some())",
+      "dead": "            .any(|made| made == \"/\" && below(made, folder).is_some())"
+    },
+    "a new name is not a folder's either": {
+      "file": "crates/itsanas-cli/src/phone/account_files.rs",
+      "live": "        .chain(&made)\n",
+      "dead": "        .chain(made.iter().take(0))\n"
+    },
+    "a new name is looked for in its folder": {
+      "file": "crates/itsanas-cli/src/phone/account_files.rs",
+      "live": "        folder => path.strip_prefix(folder).unwrap_or_default().to_owned(),",
+      "dead": "        _ => format!(\"/{path}\"),"
+    },
+    "a folder deleted is no longer made": {
+      "file": "crates/itsanas-cli/src/phone/deletes.rs",
+      "live": "    itsanas_store::made::take_out(node.store.root(), folder.trim_matches('/'))",
+      "dead": "    itsanas_store::made::take_out(node.store.root(), \"/\")"
+    },
+    "a folder deleted says what went": {
+      "file": "crates/itsanas-cli/src/phone/deletes.rs",
+      "live": "    answer[\"paths\"] = paths.into();\n",
+      "dead": ""
+    },
+    "one version to the end": {
+      "file": "crates/itsanas-cli/src/phone/reading.rs",
+      "live": "    Ok(node.store.read_at(&layout, offset, most.min(MOST_READ))?)",
+      "dead": "    let layout = node.store.laid_out(\"a.txt\")?.map_or(layout, Arc::new);\n    Ok(node.store.read_at(&layout, offset, most.min(MOST_READ))?)"
+    },
+    "closed, it is read no more": {
+      "file": "crates/itsanas-cli/src/phone/reading.rs",
+      "live": "    open_now().remove(&id);\n",
+      "dead": "    let _ = id;\n"
+    },
+    "zero days is no trash either": {
+      "file": "crates/itsanas-store/src/trash.rs",
+      "live": "&& (rules.mode == Mode::Direct || rules.days == 0 || days(store.root()) == 0)",
+      "dead": "&& rules.mode == Mode::Direct"
+    },
+    "an empty folder takes no name that is taken": {
+      "file": "crates/itsanas-cli/src/phone/account_files.rs",
+      "live": "if to.to_lowercase() != from.to_lowercase() && free_path(node, folder, name)? != to {",
+      "dead": "if to.is_empty() && free_path(node, folder, name)? != to {"
+    }
+  }
+}

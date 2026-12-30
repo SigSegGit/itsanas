@@ -15,12 +15,7 @@ const RECORD: &str = "always";
 /// The files and folders always kept on this machine.
 #[must_use]
 pub fn list(dir: &Path) -> BTreeSet<String> {
-    let text = std::fs::read(dir.join(RECORD)).unwrap_or_default();
-    String::from_utf8_lossy(&text)
-        .lines()
-        .filter(|line| !line.is_empty())
-        .map(str::to_owned)
-        .collect()
+    crate::path_record::list(dir, RECORD)
 }
 
 /// The entry of `always` that keeps `path` here: itself, or a folder it is in.
@@ -56,7 +51,7 @@ pub fn add(dir: &Path, path: &str) -> std::io::Result<()> {
             let below = format!("{path}/");
             always.retain(|kept| !kept.starts_with(&below));
             always.insert(path.to_owned());
-            save(dir, &always)?;
+            crate::path_record::save(dir, RECORD, &always)?;
         }
     }
     let one = BTreeSet::from([path.to_owned()]);
@@ -81,7 +76,7 @@ pub fn take_out(dir: &Path, path: &str) -> std::io::Result<bool> {
     if !always.remove(path.trim_matches('/')) {
         return Ok(false);
     }
-    save(dir, &always)?;
+    crate::path_record::save(dir, RECORD, &always)?;
     Ok(true)
 }
 
@@ -92,29 +87,7 @@ pub fn take_out(dir: &Path, path: &str) -> std::io::Result<bool> {
 ///
 /// When the record cannot be written.
 pub fn renamed(dir: &Path, from: &str, to: &str) -> std::io::Result<()> {
-    let _turn = crate::trash::edit();
-    let always = list(dir);
-    let (from, to) = (from.trim_matches('/'), to.trim_matches('/'));
-    let next: BTreeSet<String> = always
-        .iter()
-        .map(|kept| match kept.strip_prefix(from) {
-            Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("{to}{rest}"),
-            _ => kept.clone(),
-        })
-        .collect();
-    if next == always {
-        return Ok(());
-    }
-    save(dir, &next)
-}
-
-fn save(dir: &Path, always: &BTreeSet<String>) -> std::io::Result<()> {
-    let mut text = String::new();
-    for path in always {
-        text.push_str(path);
-        text.push('\n');
-    }
-    crate::whole::replace(dir, RECORD, &text)
+    crate::path_record::renamed(dir, RECORD, from, to)
 }
 
 #[cfg(test)]

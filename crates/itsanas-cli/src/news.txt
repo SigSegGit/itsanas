@@ -7,21 +7,24 @@
 # A version without its text is not released.
 
 [0.1.38]
+en On an Android phone, your other apps open and save files straight in ITSaNAS.
+en On a phone, make a folder, add several files at once, and take back a delete in one tap.
 en Choose a folder or a file that is always on a machine, even when its space is limited.
 en See what takes the space in your account, by folder and by kind, with the largest files first.
-en On a phone, the files that came last are one tap away, with the machine that sent them.
-en On a phone, sort your files by name, date, size or type, and read their whole name and their details.
-en On a phone, move several files into a folder at once, and rename or delete a whole folder.
+en On a phone, see the last files to arrive, sort them, read their whole name, and move or rename several.
+en After an update, the fingerprint opens ITSaNAS again without asking for the passphrase.
+fr Vos autres applications ouvrent et enregistrent des fichiers directement dans ITSaNAS, sur un téléphone Android.
+fr Sur un téléphone, créez un dossier, ajoutez plusieurs fichiers d’un coup, et annulez une suppression d’un geste.
 fr Choisissez un dossier ou un fichier toujours présent sur une machine, même si sa place est limitée.
 fr Voyez ce qui prend de la place dans votre compte, par dossier et par type, les plus gros fichiers d’abord.
-fr Sur un téléphone, les derniers fichiers arrivés sont à un geste, avec la machine qui les a envoyés.
-fr Sur un téléphone, triez vos fichiers par nom, date, taille ou type, et lisez leur nom entier et leurs détails.
-fr Sur un téléphone, déplacez plusieurs fichiers d’un coup, et renommez ou supprimez un dossier entier.
+fr Sur un téléphone, voyez les derniers fichiers arrivés, triez-les, lisez leur nom entier et déplacez-en plusieurs.
+fr Après une mise à jour, l’empreinte ouvre de nouveau ITSaNAS sans redemander la phrase de passe.
+zh 在安卓手机上，其他应用可以直接在 ITSaNAS 中打开和保存文件。
+zh 在手机上，可新建文件夹、一次添加多个文件，并一键撤销删除。
 zh 选择始终保留在某台设备上的文件夹或文件，即使该设备的空间有限。
 zh 查看账户中占用空间的内容，按文件夹和类型显示，最大的文件排在最前面。
-zh 在手机上，轻点一下即可看到最近的文件，以及发送它们的设备。
-zh 在手机上，可按名称、日期、大小或类型排列文件，并查看完整名称和详细信息。
-zh 在手机上，可将多个文件一次移动到文件夹，也可重命名或删除整个文件夹。
+zh 在手机上，可查看最近到达的文件、排序、查看完整名称，并一次移动多个文件。
+zh 更新后，指纹可再次打开 ITSaNAS，无需重新输入密码短语。
 
 [0.1.37]
 en Getting an account back with its passphrase works from the setup page of a phone too, with the code sent to your email.

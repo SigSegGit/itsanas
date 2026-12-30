@@ -276,6 +276,7 @@ fn red_team_a_phones_folders_are_listed_and_stopped_by_name_and_only_on_a_phone(
         ("name=folder-stop", 400),
         ("name=folder-line&value=on", 200),
         ("name=folder-line&value=maybe", 400),
+        ("name=outside&value=off", 200),
     ] {
         let reply = page.api("POST", "/api/host", body);
         assert_eq!(reply.status, status, "{body}: {}", reply.body);
@@ -293,6 +294,7 @@ fn red_team_a_phones_folders_are_listed_and_stopped_by_name_and_only_on_a_phone(
             ("media-ask", ""),
             ("folder-stop", "content://x/1"),
             ("folder-line", "on"),
+            ("outside", "off"),
         ],
         "the app was not told which folder to stop, or was told a refused answer"
     );
@@ -302,6 +304,7 @@ fn red_team_a_phones_folders_are_listed_and_stopped_by_name_and_only_on_a_phone(
         "name=media-ask",
         "name=folder-stop&value=x",
         "name=folder-line&value=on",
+        "name=outside&value=on",
     ] {
         let reply = computer.api("POST", "/api/host", body);
         assert_eq!(reply.status, 403, "a computer took {body}: {}", reply.body);

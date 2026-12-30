@@ -1,5 +1,6 @@
 package fr.ngas.itsanas
 
+import androidx.activity.compose.setContent
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
@@ -39,6 +40,69 @@ class BackgroundKeyTest {
             assertFalse("every opening asks for a finger that opens nothing", Biometric.enabled(E2e.context))
             assertFalse("it is never offered again", kept.contains("asked"))
         }
+    }
+
+    /**
+     * A Keystore that does not answer was taken for a key that is gone. Sabotage: take any refusal
+     * for a lost key.
+     */
+    @Test
+    fun a_keystore_that_does_not_answer_is_not_a_key_that_is_gone() {
+        assertFalse("busy after an update, it costs the fingerprint", Biometric.isGone(java.security.ProviderException("busy")))
+        assertFalse(Biometric.isGone(java.security.KeyStoreException("busy")))
+        assertTrue(Biometric.isGone(android.security.keystore.KeyPermanentlyInvalidatedException()))
+        // What a Keystore that is busy says too, on Android 12 and later.
+        assertFalse(Biometric.isGone(java.security.UnrecoverableKeyException("busy")))
+    }
+
+    /** Sabotage: ask again whatever ended the question; or never. */
+    @Test
+    fun the_question_the_system_takes_away_is_asked_again_and_a_refusal_is_not() {
+        val prompt = androidx.biometric.BiometricPrompt.ERROR_CANCELED
+        assertTrue("taken away after an update, it asks for the passphrase", Biometric.isBySystem(prompt))
+        for (persons in listOf(
+            null,
+            androidx.biometric.BiometricPrompt.ERROR_NEGATIVE_BUTTON,
+            androidx.biometric.BiometricPrompt.ERROR_USER_CANCELED,
+            androidx.biometric.BiometricPrompt.ERROR_LOCKOUT,
+        )) assertFalse("a person who refused is asked again: $persons", Biometric.isBySystem(persons))
+    }
+
+    /**
+     * A finger added by somebody who knows the phone's code costs the application's key: the
+     * account must then ask for its passphrase, and show itself nowhere else.
+     * Sabotage: read whether the picker shows it from the fingerprint, each time.
+     */
+    @Test
+    fun red_team_a_fingerprint_lost_opens_nothing_and_shows_the_account_to_no_application() {
+        val context = E2e.context
+        Outside.forget(context)
+        val kept = context.getSharedPreferences("itsanas.biometric", android.content.Context.MODE_PRIVATE)
+        kept.edit().putString("ciphertext", "AA==").putString("iv", "AAAAAAAAAAAAAAAA").commit()
+        assertFalse("shown to all while a fingerprint guards it", Outside.allowed(context))
+        assertNull(Biometric.opening(context))
+        assertFalse(Biometric.enabled(context))
+        assertFalse("the fingerprint lost showed the account", Outside.allowed(context))
+        assertTrue("the copy kept for the background opened it", Biometric.wantsPassphrase(context))
+        Biometric.typed(context)
+        assertFalse(Biometric.wantsPassphrase(context))
+        Outside.forget(context)
+        assertTrue(Outside.allowed(context))
+        Outside.guard(context)
+        assertFalse("a fingerprint turned on leaves it shown", Outside.allowed(context))
+        Outside.allow(context, true)
+        Outside.guard(context)
+        assertTrue("the person chose", Outside.allowed(context))
+    }
+
+    /** The check put off once is asked again from the passphrase's screen. Sabotage: do not offer it there. */
+    @Test
+    fun the_passphrase_screen_leads_back_to_the_fingerprint_while_there_is_one() {
+        var again = false
+        E2e.scenario!!.onActivity { it.setContent { Unlock({}, { again = true }) {} } }
+        Flows.waitTag(compose, "unlock-finger", "the fingerprint is not offered again", 10)
+        Flows.click(compose, "unlock-finger")
+        assertTrue("the fingerprint is offered and not asked", again)
     }
 
     /** Sabotage: `keepsForBackground` false by default, or `keep` that keeps whatever is said. */

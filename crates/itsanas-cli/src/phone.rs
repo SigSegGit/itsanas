@@ -19,6 +19,7 @@ mod alike;
 mod deletes;
 mod offload;
 mod photos;
+mod reading;
 mod recent;
 mod roll;
 mod round;
@@ -30,21 +31,22 @@ mod withdrawn;
 #[cfg(test)]
 pub(crate) use account_files::shown;
 pub use account_files::{
-    PLEDGES_FRESH_FOR, bring_back, get_file, list_all, list_at, move_into, put_beside, put_file,
-    refresh_old_pledges, rename, versions_of, write_file,
+    PLEDGES_FRESH_FOR, bring_back, file_at, free_path, get_file, list_all, list_at, move_into,
+    new_folder, put_beside, put_file, refresh_old_pledges, rename, versions_of, write_file,
 };
 pub use albums::album;
 pub use alerts::alert_due;
 pub use alike::{LOOKS, alike, alike_keep, alike_looked};
 pub use deletes::{
     became_word, purged_trash, trash_delete, trash_delete_many, trash_failed, trash_keep,
-    trash_list, trash_put, trash_put_folder, trash_put_many, trash_record, trash_restore_in,
-    trash_rows, unix_now,
+    trash_list, trash_put, trash_put_folder, trash_put_from_outside, trash_put_many, trash_record,
+    trash_restore_in, trash_rows, unix_now,
 };
 #[cfg(test)]
 pub(crate) use offload::provers;
 pub use offload::{PROOFS, offload_candidates, offload_done, offload_prove, offload_read};
 pub use photos::{MOST_FOUND, MOST_READ, bring_here, find, find_over, photos, read_part};
+pub use reading::{read_close, read_open, read_opened};
 pub use recent::recent;
 pub use roll::{roll_free, roll_import, roll_say, roll_set, roll_state, roll_wanted};
 pub use round::{Versions, changes, sync_node, sync_node_within};
