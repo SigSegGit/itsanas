@@ -137,7 +137,9 @@ fn a_folder_always_here_never_brings_what_it_was_sorted_into() {
         itsanas_store::rename_known(&big.store, &big.vault, from, to).expect("rename");
         big.store.flush_segment().expect("flush");
     };
-    renames("Used/a.bin", "Used/b.bin");
+    for (from, to) in [("a", "d"), ("d", "e"), ("e", "b")] {
+        renames(&format!("Used/{from}.bin"), &format!("Used/{to}.bin"));
+    }
     sync(&small, &big, &tight());
 
     let out = ["Trip/a.bin".to_owned()];

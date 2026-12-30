@@ -123,6 +123,12 @@ cd "$here"
 rm -rf android/app/src/main/jniLibs
 cargo ndk -t "$abi" -o android/app/src/main/jniLibs build -p itsanas-android
 find android/app/src/main/jniLibs -name 'lib*-*.so' -delete
+# 700 MB of debug symbols never got through to a phone on a mobile network
+# (2026-12-30); without them the application is 50.
+if [ -n "$real" ]; then
+    find android/app/src/main/jniLibs -name '*.so' \
+        -exec "$(ls "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin/llvm-strip* | head -1)" --strip-debug {} +
+fi
 
 echo "== the coordinator, on this machine"
 cargo build -p itsanas-coordinator

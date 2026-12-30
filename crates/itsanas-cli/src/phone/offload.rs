@@ -459,6 +459,7 @@ mod tests {
         account.listed(&["one.jpg"]);
         let offered = offload_candidates(node, 0, i64::MAX).expect("offered");
         assert!(!offered.contains("one.jpg"), "{offered}");
+        assert!(offered.contains("\"waiting\":0,"), "{offered}");
         let (proved, _) = account.proved(&[(&path, &content)]);
         assert_eq!(proved.len(), 0, "it is proved to be let go of");
         offload_done(node, std::slice::from_ref(&path)).expect("done");
