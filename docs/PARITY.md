@@ -38,6 +38,8 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | What another account offers, heard by one machine and said on all of them, accepted or refused in one tap | ✅ | ✅ | ✅ | ✅ |
 | Space used · `usage` of `/api/state` (what this machine holds for other accounts and for how many, against its pledge; what this account keeps, against what it may; two bars, read without the store; the iPhone draws the same page) | ✅ | ✅ | ✅ | ✅ |
 | Duplicates · `/api/duplicates` (the account's files whose content another holds, the oldest to keep first, and the space removing the copies frees; then forwarded media, screenshots and downloads with their size; then bursts, three shots or more of one folder a second apart, the largest to keep, each with its own button; Remove puts the copies of one file, of every photo, film and recording, or everything at once, in the account's trash, or lets them go here alone on a machine that deletes for itself) | ✅ | ✅ | ✅ | ✅ |
+| What takes the space · `/api/sizes` (the bytes of each folder, a level at a time, of each kind of file, and the largest files, each opened or deleted from there) | ✅ | ✅ | ✅ | ✅ |
+| Always here · `/api/always` (a folder or a file kept on this machine whatever its limit, brought back when it had been freed; a long press or the folder's menu on a phone) | ✅ | ✅ | ✅ | ✅ |
 | What changed · `/api/activity` (which machine added, edited, moved, trashed, restored or deleted what, a line for each folder and day, and a button to that folder as it was just before) | ✅ | ✅ | ✅ | ✅ |
 | Go back to a date · `/api/rewind` (a folder or the whole account as it was: what was edited, deleted, moved and added since, then put back on one press, what was added left alone unless asked, folders shared with another account left alone unless named) | ✅ | ✅ | ✅ | ✅ |
 | Read back from other machines · `/api/proof` (in My machines: how many files the last weekly proof fetched from the others, opened and compared, and a button to do it now) | ✅ | ✅ | ✅ | ✅ |
@@ -121,6 +123,8 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | `feature:hosting` | ✅ | ✅ | ✅ | ✅ |
 | `feature:update_check` | ✅ | ✅ | ✅ | ✅ |
 | `feature:metered` | ⬜ a computer has no mobile-data choice to make | ⬜ a computer has no mobile-data choice to make | ⬜ a computer has no mobile-data choice to make | ✅ |
+| The files that came last, from whichever machine, with when and which one: the page's *What changed* on a computer; on a phone the clock in the search field of the Files screen | ✅ | ✅ | ✅ | ✅ |
+| A folder renamed or deleted with all that is in it, and files chosen moved together into a folder: on a computer the file manager, in the synced folder; on a phone the folder's own menu and the bar of the files chosen | ✅ | ✅ | ✅ | ✅ |
 | Choose several files and share, free or delete them together: on a computer the file manager's own selection in the synced folder; on Android a long press in the Files screen, on an iPhone its Select button, then the bar | ✅ | ✅ | ✅ | ✅ |
 | Photos and videos of the whole account, whatever machine brought them, by month, each opened on the whole screen with the next one key or swipe away; on a computer and an iPhone the page `/photos`, a film played as it is read, a photo saved; small pictures sealed, 256 MiB at most | ✅ | ✅ | ✅ | ✅ |
 | Free the phone: old photos and videos leave its own gallery once two other machines prove they hold them, small pictures kept, and one goes back where it was (an iPhone: *Photos of this iPhone*) | ⬜ a computer's folder frees its files by itself (*Free this computer*, or its virtual folder) | ⬜ as on Windows | ⬜ as on Windows | ✅ |
@@ -176,6 +180,7 @@ app, or it is not done there.
 | `itsanas share` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas holdings` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas duplicates` | ✅ | ✅ | ✅ | ✅ |
+| `itsanas sizes` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas rewind` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas activity` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas photos` | ✅ | ✅ | ✅ | ⬜ the phone app has its own gallery, drawn by Android |
@@ -189,7 +194,7 @@ app, or it is not done there.
 | `itsanas copy-to-key` | ✅ | ✅ | ✅ | ⬜ a phone cannot write a program for another system onto a key |
 | `itsanas folder` | ✅ | ✅ | ✅ | ⬜ a phone picks its folder in the app, under Files |
 | `itsanas scan` | ✅ | ✅ | ✅ | ⬜ terminal only: the app lists the account itself |
-| `itsanas keep` | ✅ | ✅ | ✅ | ✅ |
+| `itsanas keep` (`--always`, `--not-always`: what stays whatever the limit) | ✅ | ✅ | ✅ | ✅ |
 | `itsanas space` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas pledge` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas device` | ✅ | ✅ | ✅ | ✅ |

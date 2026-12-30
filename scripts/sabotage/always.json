@@ -1,0 +1,72 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-store",
+    "-p",
+    "itsanas-policy",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "always",
+    "recent_files_are",
+    "files_move_together",
+    "a_folder_deleted_takes"
+  ],
+  "defences": {
+    "a folder keeps what is in it alone": {
+      "file": "crates/itsanas-store/src/always.rs",
+      "live": "path.match_indices('/').map(|(at, _)| &path[..at]);",
+      "dead": "(1..path.len()).filter(|at| path.is_char_boundary(*at)).map(|at| &path[..at]);"
+    },
+    "what was freed in it comes back": {
+      "file": "crates/itsanas-store/src/always.rs",
+      "live": "        .filter(|freed| by(&one, freed).is_some())",
+      "dead": "        .filter(|freed| by(&one, freed).is_some() && false)"
+    },
+    "a rename carries it": {
+      "file": "crates/itsanas-store/src/always.rs",
+      "live": "Some(rest) if rest.is_empty() || rest.starts_with('/') =>",
+      "dead": "Some(rest) if rest.starts_with(\"//\") =>"
+    },
+    "it comes before what the limit chooses": {
+      "file": "crates/itsanas-policy/src/keeping.rs",
+      "live": "        if file.always {",
+      "dead": "        if file.always && false {"
+    },
+    "a round knows what is always here": {
+      "file": "crates/itsanas-node/src/keeping.rs",
+      "live": "always: itsanas_store::always::by(&always, &known.path).is_some(),",
+      "dead": "always: itsanas_store::always::by(&always, &known.path).is_some() && false,"
+    },
+    "a round fetches what is always here and missing": {
+      "file": "crates/itsanas-node/src/keeping.rs",
+      "live": "                || itsanas_store::always::lacks(store, vault)?\n",
+      "dead": ""
+    },
+    "freeing it by hand is refused": {
+      "file": "crates/itsanas-cli/src/always.rs",
+      "live": "        None => Ok(()),\n        Some(kept) => Err(",
+      "dead": "        None => Ok(()),\n        Some(_) if true => Ok(()),\n        Some(kept) => Err("
+    },
+    "what is in the trash is not recent": {
+      "file": "crates/itsanas-cli/src/phone/recent.rs",
+      "live": "matches!(act.did, Did::Trashed | Did::Deleted) || said.contains(&act.path)",
+      "dead": "matches!(act.did, Did::Trashed | Did::Deleted)"
+    },
+    "the same name twice moves nothing": {
+      "file": "crates/itsanas-store/src/catalogue/moving.rs",
+      "live": "!names.insert(new)",
+      "dead": "!names.insert(new) && false"
+    },
+    "a folder deleted ends at its slash": {
+      "file": "crates/itsanas-cli/src/phone/deletes.rs",
+      "live": "format!(\"{}/\", folder.trim_matches('/'))",
+      "dead": "folder.trim_matches('/').to_owned()"
+    }
+  }
+}

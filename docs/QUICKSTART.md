@@ -378,7 +378,7 @@ itsanas gc                # reclaims deleted and overwritten chunks
 While the background service runs, it answers these commands itself, beside its
 rounds, without being stopped and without asking the passphrase: `ls`, `put`,
 `get`, `mv`, `rm`, `free`, `versions`, `trash`, `whoami`, `holdings`,
-`duplicates`, `activity`, `rewind`, `prove`, `compare`, `space`, `keep`,
+`duplicates`, `sizes`, `activity`, `rewind`, `prove`, `compare`, `space`, `keep`,
 `pledge`, `peer`, `device list`, `device name`, `locate`, `country`, `room`,
 `market`, `share`, `import`, and `folder` to see or choose the synced folder.
 With the passphrase sealed by the system, `rm --now`, what `trash` deletes or
@@ -518,6 +518,18 @@ itsanas keep 2G --only Documents --only Photos/2026
 
 `--only all` clears the restriction, and `itsanas keep all` removes the limit.
 `itsanas keep` on its own prints the current settings without changing them.
+
+A folder or a file can be on this machine always, whatever the limit and
+`--only` say; the limit then chooses among the rest:
+
+```bash
+itsanas keep --always Documents/Work
+itsanas keep --not-always Documents/Work
+```
+
+To see what to limit first, `itsanas sizes` prints the space each folder and
+each kind of file takes, and the largest files; `itsanas sizes Photos` looks
+inside one. Settings has both, under *Files* and *This machine*.
 
 It also refuses a figure this machine has not earned — the same rule `itsanas
 space` explains, enforced where the number is typed rather than a fortnight

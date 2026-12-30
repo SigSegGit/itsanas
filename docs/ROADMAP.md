@@ -32,7 +32,7 @@ row was short by 19, and the coordinator row by 17. The counts live in one place
 now, and `scripts/check-counts.py` reads that place back against the source on
 every push.
 
-**2984 test functions, 29 of them `#[ignore]`d into the slow job, and 1614 of
+**2998 test functions, 29 of them `#[ignore]`d into the slow job, and 1614 of
 them red-team tests that pass when an attack fails.**
 
 **Nothing here should hold data you care about yet**, but the reason has
@@ -194,6 +194,10 @@ What is missing before this is a *network* rather than a personal sync tool:
   interchangeable: one is room for your own data, the other room you offer
   others. Having a terabyte free is not agreeing to lend a terabyte, and wanting
   two gigabytes of your own says nothing about either.
+
+  Since 0.1.38 a folder or a file can be kept always, before anything the
+  budget chooses (`what_is_always_here_is_kept_before_anything_the_limit_chooses`),
+  and `itsanas sizes` and Settings say what takes the space.
 
   A phone sends as many folders as its owner grants, each under its own name in
   `Phone/`: Settings lists them, adds and stops one, and the line that named the
