@@ -4,8 +4,11 @@ import UniformTypeIdentifiers
 /// One folder of the account: open a subfolder, fetch a file and share or
 /// save it, add a file from the Files app, free one up, run a round, open
 /// Settings. The top one searches the whole account.
-final class FilesViewController: UITableViewController, UIDocumentPickerDelegate, UISearchResultsUpdating {
+final class FilesViewController: UITableViewController, UIDocumentPickerDelegate, UISearchResultsUpdating, UISearchBarDelegate {
     private let folder: String
+    /// The files that came or changed last, in the place of a folder.
+    private let isRecent: Bool
+    private var isTop: Bool { folder.isEmpty && !isRecent }
     private var folders: [[String: Any]] = []
     private var files: [[String: Any]] = []
     /// What the last round or Free up said, above the list: a line, not an
@@ -18,8 +21,9 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
     /// The list asked for last: an answer that comes after it is an older one.
     private var listing = 0
 
-    init(folder: String) {
+    init(folder: String, recent: Bool = false) {
         self.folder = folder
+        isRecent = recent
         super.init(style: .plain)
     }
 
@@ -27,7 +31,7 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = folder.isEmpty ? "ITSaNAS" : (folder as NSString).lastPathComponent
+        title = isRecent ? NSLocalizedString("Recent files", comment: "") : folder.isEmpty ? "ITSaNAS" : (folder as NSString).lastPathComponent
         tableView.allowsMultipleSelectionDuringEditing = true
         toolbarItems = [
             named(UIBarButtonItem(barButtonSystemItem: .action, target: self, action: #selector(shareChosen)), "files-share"),
@@ -36,14 +40,18 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
                 title: NSLocalizedString("Send to a member", comment: ""), style: .plain,
                 target: self, action: #selector(sendChosen)), "files-send"),
             UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil),
+            named(UIBarButtonItem(barButtonSystemItem: .organize, target: self, action: #selector(moveChosen)), "files-move"),
+            UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil),
             named(UIBarButtonItem(
                 title: NSLocalizedString("Free up", comment: ""), style: .plain,
                 target: self, action: #selector(freeChosen)), "files-free"),
             UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil),
             named(UIBarButtonItem(barButtonSystemItem: .trash, target: self, action: #selector(trashChosen)), "files-trash-chosen"),
         ]
+        toolbarItems?.first { $0.accessibilityIdentifier == "files-move" }?.accessibilityLabel =
+            NSLocalizedString("Move to a folder", comment: "")
         choosing(false)
-        if folder.isEmpty {
+        if isTop {
             navigationItem.leftBarButtonItems = [
                 named(UIBarButtonItem(
                     title: NSLocalizedString("Settings", comment: ""), style: .plain,
@@ -61,13 +69,18 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
             label.font = .preferredFont(forTextStyle: .footnote)
             label.accessibilityIdentifier = identifier
         }
-        if folder.isEmpty {
+        if isTop {
             let search = UISearchController(searchResultsController: nil)
             search.searchResultsUpdater = self
             search.obscuresBackgroundDuringPresentation = false
             search.searchBar.placeholder = NSLocalizedString("Search the whole account", comment: "")
             search.searchBar.autocapitalizationType = .none
             search.searchBar.searchTextField.accessibilityIdentifier = "files-search"
+            search.searchBar.delegate = self
+            search.searchBar.showsBookmarkButton = true
+            let clock = UIImage(systemName: "clock.arrow.circlepath")
+            clock?.accessibilityLabel = NSLocalizedString("Recent files", comment: "")
+            search.searchBar.setImage(clock, for: .bookmark, state: .normal)
             navigationItem.searchController = search
             navigationItem.hidesSearchBarWhenScrolling = false
             definesPresentationContext = true
@@ -82,7 +95,7 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
     /// what was picked with +, where it was picked for.
     @objc private func takeShared() {
         // Not a screen taken away when the app was left, which its work still holds.
-        guard folder.isEmpty, navigationController != nil else { return }
+        guard isTop, navigationController != nil else { return }
         for url in Shared.take() {
             let path = Shared.path(of: url)
             let isNew = Shared.isNew(url)
@@ -158,6 +171,10 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
     }
 
     // ------------------------------------------------------------- search
+
+    func searchBarBookmarkButtonClicked(_ searchBar: UISearchBar) {
+        navigationController?.pushViewController(FilesViewController(folder: "", recent: true), animated: true)
+    }
 
     /// As the person types: the last letters only, once they pause.
     func updateSearchResults(for search: UISearchController) {
@@ -254,7 +271,7 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
     /// would hold the screen while it is read.
     private func reload() {
         list(again: true)
-        if folder.isEmpty { look() }
+        if isTop { look() }
     }
 
     private enum Listed { case folder, found }
@@ -267,7 +284,7 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
         listing += 1
         let mine = listing
         DispatchQueue.global(qos: .userInitiated).async {
-            let read = Result { try words.isEmpty ? Core.listAt(folder) : Core.find(words, again: again) }
+            let read = Result { try self.isRecent ? Core.recent() : words.isEmpty ? Core.listAt(folder) : Core.find(words, again: again) }
             DispatchQueue.main.async {
                 guard mine == self.listing else { return }
                 switch read {
@@ -334,7 +351,7 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if folder.isEmpty { Roll.shared.start() }
+        if isTop { Roll.shared.start() }
         showInvitation()
     }
 
@@ -399,6 +416,32 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
         }, then: {
             if !said.isEmpty { self.tell(said.joined(separator: "\n")) }
         })
+    }
+
+    /// Into a folder there is or a new one: a folder exists once a file is in it.
+    @objc private func moveChosen() {
+        let paths = chosen
+        choosing(false)
+        guard !paths.isEmpty else { return }
+        let alert = UIAlertController(
+            title: NSLocalizedString("Move to a folder", comment: ""),
+            message: NSLocalizedString("A folder there is, or a new one. Empty: the top of the account.", comment: ""),
+            preferredStyle: .alert)
+        alert.addTextField { field in
+            field.text = self.folder
+            field.accessibilityIdentifier = "move-folder"
+            field.autocapitalizationType = .none
+            field.autocorrectionType = .no
+        }
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel))
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Move", comment: ""), style: .default) { _ in
+            let to = alert.textFields?.first?.text?.trimmingCharacters(in: .whitespaces) ?? ""
+            self.work {
+                try Core.move(paths, into: to)
+                _ = try? Core.sync()
+            }
+        })
+        presentWhenFree(alert)
     }
 
     @objc private func trashChosen() {
@@ -475,15 +518,16 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
         let cell = tableView.dequeueReusableCell(withIdentifier: "entry", for: indexPath)
         if indexPath.row < folders.count {
             let name = folders[indexPath.row]["name"] as? String ?? ""
-            cell.textLabel?.text = "📁 " + name
+            cell.textLabel?.text = "📁 " + name + (folders[indexPath.row]["always"] is String ? " 📌" : "")
             cell.accessibilityIdentifier = "folder:" + name
         } else {
             let file = files[indexPath.row - folders.count]
             let name = ((file["path"] as? String ?? "") as NSString).lastPathComponent
             let here = file["here"] as? Bool ?? false
             // Found anywhere, it says where it is.
-            let place = asked.isEmpty ? "" : ((file["path"] as? String ?? "") as NSString).deletingLastPathComponent
-            cell.textLabel?.text = (here ? name : name + " ☁︎") + (place.isEmpty ? "" : " · " + place)
+            let place = asked.isEmpty && !isRecent ? "" : ((file["path"] as? String ?? "") as NSString).deletingLastPathComponent
+            let pin = file["always"] is String ? " 📌" : ""
+            cell.textLabel?.text = (here ? name : name + " ☁︎") + pin + (place.isEmpty ? "" : " · " + place)
             cell.accessibilityIdentifier = "file:" + name
         }
         return cell
@@ -545,6 +589,66 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
             done(true)
         }
         return UISwipeActionsConfiguration(actions: [delete, free, rename, versions])
+    }
+
+    /// A long press on a file or a folder: always on this iPhone, or no longer;
+    /// a folder is renamed and deleted there too.
+    /// In a folder that is, it is changed on that folder.
+    override func tableView(
+        _ tableView: UITableView, contextMenuConfigurationForRowAt indexPath: IndexPath, point: CGPoint
+    ) -> UIContextMenuConfiguration? {
+        guard !tableView.isEditing else { return nil }
+        let row = indexPath.row < folders.count ? folders[indexPath.row] : files[indexPath.row - folders.count]
+        let path = row["path"] as? String ?? ""
+        let by = row["always"] as? String
+        let isFolder = indexPath.row < folders.count
+        guard !path.isEmpty else { return nil }
+        let isOn = by != nil
+        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in
+            let words = isOn
+                ? NSLocalizedString("No longer always on this iPhone", comment: "")
+                : NSLocalizedString("Always on this iPhone", comment: "")
+            let icon = UIImage(systemName: isOn ? "pin.slash" : "pin")
+            var lines: [UIAction] = []
+            if by == nil || by == path {
+                lines.append(UIAction(title: words, image: icon) { _ in self.always(path, on: !isOn) })
+            }
+            if isFolder {
+                lines.append(UIAction(title: NSLocalizedString("Rename", comment: ""), image: UIImage(systemName: "pencil")) { _ in
+                    self.askNewName(path)
+                })
+                lines.append(UIAction(
+                    title: NSLocalizedString("Delete", comment: ""), image: UIImage(systemName: "trash"), attributes: .destructive
+                ) { _ in self.askToDelete(folder: path, files: row["files"] as? Int ?? 0) })
+            }
+            return UIMenu(children: lines)
+        }
+    }
+
+    private func askToDelete(folder: String, files: Int) {
+        let line = NSLocalizedString("%d files go to the trash with it.", comment: "")
+        let alert = UIAlertController(
+            title: (folder as NSString).lastPathComponent, message: String(format: line, files), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel))
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Delete", comment: ""), style: .destructive) { _ in
+            self.work(about: folder) { try Core.trashPutFolder(folder) }
+        })
+        presentWhenFree(alert)
+    }
+
+    private func always(_ path: String, on: Bool) {
+        var isDone = false
+        work(about: path, {
+            try Core.always(path, on: on)
+            isDone = true
+            // No machine up is not this failing: the next round fetches it.
+            if on { _ = try? Core.sync() }
+        }, then: {
+            guard isDone else { return }
+            self.tell(on
+                ? NSLocalizedString("It stays on this iPhone, whatever its limit.", comment: "")
+                : NSLocalizedString("It follows the limit of this iPhone again.", comment: ""))
+        })
     }
 
     /// Rename asks for the whole path, so a slash moves the file into a

@@ -330,7 +330,7 @@ fn the_status_words_say_what_they_detect_and_what_to_do() {
     let js = super::APP_JS;
     for said in [
         "stale: [N('Running, but its status has not been updated for {n} min: restart it if this lasts')",
-        "exposed: [N('Running, but fewer than 2 complete copies of your files are elsewhere right now: your other machines are unreachable or refusing, or there is none yet (itsanas status says which)')",
+        "exposed: [N('Running, but fewer than 2 complete copies of your files are elsewhere right now: your other machines are unreachable or refusing, or there is none yet: My machines, below, says which')",
         "short: [N('Running, but this disk no longer has room for what it pledged: lower the pledge')",
         "unknown: [N('No status yet: the service has not written one')",
         "settings.status === 'short' && settings.several_homes",

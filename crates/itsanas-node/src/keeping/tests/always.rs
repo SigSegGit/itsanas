@@ -1,0 +1,63 @@
+//! What a person asked to have here always, whatever the limit.
+
+use itsanas_policy::keeping::Keeping;
+
+use super::{machine, sync, tight};
+use itsanas_crypto::MasterSecret;
+
+/// A folder asked for on a train is there, over the limit and against its
+/// order, and what comes into it later too; no longer asked for, it goes as
+/// the limit says. Sabotage: rank it with the other files.
+#[test]
+fn a_folder_always_here_comes_whatever_the_limit_and_leaves_with_it() {
+    let master = MasterSecret::from_bytes([0x71; 32]);
+    let big = machine(&master, 90);
+    let small = machine(&master, 91);
+    let write = |path: &str, size: usize, byte: u8| {
+        big.store
+            .write_file(path, &vec![byte; size])
+            .expect("write");
+        big.store.flush_segment().expect("flush");
+    };
+    let here = |path: &str| small.store.read_file(path).expect("read").is_some();
+    write("Trip/film.bin", 400 * 1024, 1);
+    write("small.bin", 100 * 1024, 2);
+
+    sync(&small, &big, &tight());
+    assert!(here("small.bin") && !here("Trip/film.bin"));
+
+    itsanas_store::always::add(small.store.root(), "Trip").expect("always");
+    write("Trip/ticket.bin", 1024, 3);
+    sync(&small, &big, &tight());
+    assert!(
+        here("Trip/film.bin") && here("Trip/ticket.bin"),
+        "a folder kept for the train is not on this machine"
+    );
+}
+
+/// With no limit too, what was freed here before its folder was asked for
+/// comes back: no pull says it again. Sabotage: drop `lacks` from the round.
+#[test]
+fn a_file_freed_before_its_folder_was_always_here_comes_back() {
+    let master = MasterSecret::from_bytes([0x72; 32]);
+    let big = machine(&master, 92);
+    let small = machine(&master, 93);
+    big.store
+        .write_file("Trip/map.bin", &[7; 4096])
+        .expect("write");
+    big.store.flush_segment().expect("flush");
+    itsanas_store::freed::add(small.store.root(), "Trip/map.bin").expect("freed");
+    let here = || {
+        small
+            .store
+            .read_file("Trip/map.bin")
+            .expect("read")
+            .is_some()
+    };
+    sync(&small, &big, &Keeping::everything());
+    assert!(!here(), "a file freed by hand came back by itself");
+
+    itsanas_store::always::add(small.store.root(), "Trip").expect("always");
+    sync(&small, &big, &Keeping::everything());
+    assert!(here(), "a file of a folder always here never came");
+}

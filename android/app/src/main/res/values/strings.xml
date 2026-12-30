@@ -301,4 +301,17 @@
     <string name="unseen_days">%1$s: not seen for %2$d days. Its files since then are on that machine alone. Is it on, and online?</string>
     <string name="resting">Resting for over a week: %1$s</string>
     <string name="unread_parts">Parts of the account\'s history still to come: %1$d. Some files may be missing here until then.</string>
+    <string name="always_on">Always on this phone</string>
+    <string name="always_off">No longer always on this phone</string>
+    <string name="always_here">always here</string>
+    <string name="always_said">It stays on this phone, whatever its limit.</string>
+    <string name="always_over">It follows the limit of this phone again.</string>
+    <string name="recent_title">Recent files</string>
+    <string name="recent_close">Back to the folders</string>
+    <string name="move_chosen">Move to a folder</string>
+    <string name="move_title">Files to move: %1$d</string>
+    <string name="move_top">Top of the account</string>
+    <string name="move_new">New folder here (optional)</string>
+    <string name="move_confirm">Move here</string>
+    <string name="delete_title_folder">Delete the folder %1$s and its files (%2$d)?</string>
 </resources>

@@ -299,6 +299,24 @@ pub extern "C" fn itsanas_release(path: *const c_char) -> *mut c_char {
     })
 }
 
+/// Have a file or a folder always on this phone, or, `on` 0, no longer
+/// ([`itsanas_cli::always::set`]): what to tell the person.
+#[unsafe(no_mangle)]
+pub extern "C" fn itsanas_always(path: *const c_char, on: bool) -> *mut c_char {
+    let path = c::text(path, "the path");
+    answer(move || {
+        let path = path?;
+        with_node(|node| itsanas_cli::always::set(node, &path, on))
+    })
+}
+
+/// The files that came or changed last, the newest first
+/// ([`itsanas_cli::phone::recent`]).
+#[unsafe(no_mangle)]
+pub extern "C" fn itsanas_recent() -> *mut c_char {
+    answer(|| with_node(|node| itsanas_cli::phone::recent(node, itsanas_cli::phone::unix_now())))
+}
+
 /// Put the file at `source` into the account as `path`.
 #[unsafe(no_mangle)]
 pub extern "C" fn itsanas_put(path: *const c_char, source: *const c_char) -> *mut c_char {
@@ -329,6 +347,30 @@ pub extern "C" fn itsanas_trash_put(path: *const c_char, days: u64) -> *mut c_ch
     answer(move || {
         let path = path?;
         with_node(|node| trash_put(node, &path, days))
+    })
+}
+
+/// Delete a folder: every file below it, by this machine's rules.
+#[unsafe(no_mangle)]
+pub extern "C" fn itsanas_trash_put_folder(folder: *const c_char) -> *mut c_char {
+    let folder = c::text(folder, "the folder");
+    answer(move || {
+        let folder = folder?;
+        with_node(|node| itsanas_cli::phone::trash_put_folder(node, &folder))
+    })
+}
+
+/// Move `paths`, a JSON list, into `folder`, all of them or none
+/// ([`itsanas_cli::phone::move_into`]).
+#[unsafe(no_mangle)]
+pub extern "C" fn itsanas_move_into(paths: *const c_char, folder: *const c_char) -> *mut c_char {
+    let paths = c::text(paths, "the paths");
+    let folder = c::text(folder, "the folder");
+    answer(move || {
+        let (paths, folder) = (paths?, folder?);
+        let paths: Vec<String> = serde_json::from_str(&paths)
+            .map_err(|_| Failure::Usage("the paths are a JSON list of strings".to_owned()))?;
+        with_node(|node| itsanas_cli::phone::move_into(node, &paths, &folder))
     })
 }
 

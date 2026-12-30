@@ -35,7 +35,7 @@ impl Duplicate {
 /// Names that end a photo, a film or a recording, and nothing a project is
 /// built from: a logo, a texture or a sound (png, gif, webp, wav) is there
 /// twice on purpose as often as not.
-const MEDIA: [&str; 25] = [
+pub(crate) const MEDIA: [&str; 25] = [
     "jpg", "jpeg", "heic", "heif", "avif", "dng", "cr2", "cr3", "nef", "arw", "orf", "rw2", "raf",
     "mp4", "mov", "m4v", "3gp", "mkv", "avi", "webm", "mts", "mp3", "m4a", "opus", "flac",
 ];

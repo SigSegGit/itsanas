@@ -184,6 +184,12 @@ object Native {
     /** Let this phone's copy go once other machines prove they hold it: `{"freed","said"}`. */
     external fun release(path: String): String
 
+    /** Have a file or a folder always on this phone, whatever its limit; [on] false, no longer. */
+    external fun always(path: String, on: Boolean): String
+
+    /** The files that came or changed last, the newest first, each with `by` and `at`. */
+    external fun recent(): String
+
     external fun put(path: String, source: String): String
 
     /** A new name for a file, or a new place for a folder, on every machine: {"moved": n}. */
@@ -205,6 +211,12 @@ object Native {
 
     /** Delete many at once, one segment for all; [pathsJson] is a JSON list: `{"became":[word,...]}`. */
     external fun trashPutMany(pathsJson: String): String
+
+    /** Every file below [folder], as [trashPutMany]. */
+    external fun trashPutFolder(folder: String): String
+
+    /** All of these files into [folder], the top of the account when it is empty; or none, and why. */
+    external fun moveInto(pathsJson: String, folder: String): String
 
     /** Delete many files of the trash for good at once; [pathsJson] is a JSON list. */
     external fun trashDeleteMany(pathsJson: String): String
@@ -254,6 +266,11 @@ data class Known(
     val here: Boolean,
     /** Where it is in the folders this phone sends, when only they have it. */
     val onPhone: String? = null,
+    /** What keeps it always on this phone: itself, or a folder it is in. */
+    val always: String? = null,
+    /** The machine that wrote it last, in the list of the recent files alone. */
+    val by: String? = null,
+    val at: Long = 0,
 ) {
     val name: String get() = path.substringAfterLast('/')
 
@@ -262,7 +279,7 @@ data class Known(
 }
 
 /** A folder inside the one on screen, with everything below it counted. */
-data class KnownFolder(val name: String, val path: String, val files: Long, val size: Long, val notHere: Long)
+data class KnownFolder(val name: String, val path: String, val files: Long, val size: Long, val notHere: Long, val always: String? = null)
 
 /** What a search found: the first files, and how many there are. */
 data class Found(val files: List<Known>, val count: Int)
@@ -322,6 +339,9 @@ object Answers {
                 modifiedUnix = file.getLong("modified"),
                 here = file.getBoolean("here"),
                 onPhone = if (file.isNull("onPhone")) null else file.getString("onPhone"),
+                always = if (file.isNull("always")) null else file.getString("always"),
+                by = if (file.isNull("by")) null else file.getString("by"),
+                at = file.optLong("at"),
             )
         }
     }
@@ -339,6 +359,7 @@ object Answers {
                     files = folder.getLong("files"),
                     size = folder.getLong("size"),
                     notHere = folder.getLong("notHere"),
+                    always = if (folder.isNull("always")) null else folder.getString("always"),
                 )
             },
             files = files(json),

@@ -47,9 +47,15 @@ object Trash {
 
     /** Delete many in one call, as this phone's rules say; what each became, in order. */
     suspend fun putMany(paths: List<String>): List<String> = withContext(Dispatchers.IO) {
-        val became = JSONObject(Native.trashPutMany(org.json.JSONArray(paths).toString()))
-            .optJSONArray("became") ?: org.json.JSONArray()
-        List(became.length()) { became.getString(it) }
+        became(Native.trashPutMany(org.json.JSONArray(paths).toString()))
+    }
+
+    /** The same for every file below [folder]. */
+    suspend fun putFolder(folder: String): List<String> = withContext(Dispatchers.IO) { became(Native.trashPutFolder(folder)) }
+
+    private fun became(answer: String): List<String> {
+        val became = JSONObject(answer).optJSONArray("became") ?: org.json.JSONArray()
+        return List(became.length()) { became.getString(it) }
     }
 
     /** Delete many files of the trash for good in one call. */

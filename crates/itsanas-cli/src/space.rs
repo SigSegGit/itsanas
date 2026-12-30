@@ -62,6 +62,9 @@ pub(crate) fn keep(
     }
 
     report_keeping_settings(config);
+    for line in crate::always::lines(node).map_err(|error| CliError::Usage(error.message()))? {
+        say!("  always here: {line}");
+    }
 
     // The consequence nobody would guess from the command they just typed.
     //

@@ -112,6 +112,12 @@ object Account {
         Found(Answers.files(answer), org.json.JSONObject(answer).getInt("found"))
     }
 
+    suspend fun recent(): List<Known> = withContext(Dispatchers.IO) { Answers.files(Native.recent()) }
+
+    suspend fun always(path: String, on: Boolean) {
+        withContext(Dispatchers.IO) { Native.always(path, on) }
+    }
+
     suspend fun status(): Status = withContext(Dispatchers.IO) {
         Answers.status(Native.status())
     }

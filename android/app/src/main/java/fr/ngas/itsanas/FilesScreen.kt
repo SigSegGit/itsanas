@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -93,6 +94,8 @@ internal fun Files(
     var confirmDelete by remember { mutableStateOf(emptyList<Known>()) }
     var renaming by remember { mutableStateOf<Known?>(null) }
     var versionsOf by remember { mutableStateOf<Known?>(null) }
+    var deletingFolder by remember { mutableStateOf<KnownFolder?>(null) }
+    var moving by remember { mutableStateOf(emptyList<String>()) }
     var trashOpen by remember { mutableStateOf(false) }
     // The files to send to another member, once their account is named.
     var giving by remember { mutableStateOf(emptyList<String>()) }
@@ -102,7 +105,9 @@ internal fun Files(
     var asked by remember { mutableStateOf("") }
     var found by remember { mutableStateOf<Found?>(null) }
     val searching = asked.isNotBlank()
-    val files = if (searching) found?.files.orEmpty() else level.files
+    // The files that came or changed last, in the place of the folder too.
+    var recent by remember { mutableStateOf<List<Known>?>(null) }
+    val files = if (searching) found?.files.orEmpty() else recent ?: level.files
     // Files chosen by a long press, to share together. Only files on the screen.
     var chosen by remember { mutableStateOf(emptySet<String>()) }
 
@@ -112,7 +117,9 @@ internal fun Files(
         val read = Account.level(folder ?: here)
         level = if (folder == null) level.readAgain(here, read) else read
         if (asked.isNotBlank()) found = Account.find(asked, again = true)
-        val listed = if (asked.isNotBlank()) found?.files.orEmpty() else level.files
+        if (folder != null) recent = null
+        if (recent != null) recent = Account.recent()
+        val listed = if (asked.isNotBlank()) found?.files.orEmpty() else recent ?: level.files
         chosen = chosen.filter { path -> listed.any { it.path == path } }.toSet()
         status = Account.status()
         looked++
@@ -160,6 +167,17 @@ internal fun Files(
     // Back climbs the folders before it leaves the application.
     BackHandler(level.at.isNotEmpty() && !searching) { open(level.at.substringBeforeLast('/', "")) }
     BackHandler(searching) { asked = "" }
+
+    BackHandler(recent != null && !searching) { recent = null }
+
+    // One goes back to the limit, or stays whatever it says and comes at once.
+    fun always(paths: List<String>, on: Boolean) = act("could not change it", bar = true) {
+        paths.forEach { Account.always(it, on) }
+        chosen = emptySet()
+        refresh()
+        scope.launch { snackbar.showSnackbar(context.getString(if (on) R.string.always_said else R.string.always_over)) }
+        if (on) syncOnce()
+    }
 
     // As the person types: the last letters only, once they pause.
     LaunchedEffect(asked) {
@@ -311,7 +329,7 @@ internal fun Files(
     ) { padding ->
         Column(Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize()) {
             if (searching || level.folders.isNotEmpty() || level.files.isNotEmpty()) {
-                SearchField(asked) { asked = it }
+                SearchField(asked, { act("could not read the account") { recent = Account.recent() } }) { asked = it }
             }
             // The keyboard is open: what was found has the room.
             if (!searching) {
@@ -342,7 +360,15 @@ internal fun Files(
                 )
             }
 
-            if (level.at.isNotEmpty() && !searching) {
+            if (recent != null && !searching) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton({ recent = null }, Modifier.testTag("recent-close")) {
+                        Icon(Icons.Default.Close, stringResource(R.string.recent_close))
+                    }
+                    Text(stringResource(R.string.recent_title), Modifier.testTag("recent-at"), style = MaterialTheme.typography.titleSmall)
+                }
+            }
+            if (level.at.isNotEmpty() && !searching && recent == null) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -393,6 +419,13 @@ internal fun Files(
                     onRename = files.singleOrNull { it.path in chosen }?.let { one -> { renaming = one } },
                     onVersions = files.singleOrNull { it.path in chosen }?.let { one -> { versionsOf = one } },
                     onSend = { giving = files.map { it.path }.filter { it in chosen } },
+                    onMove = { moving = files.map { it.path }.filter { it in chosen } },
+                    always = files.any { it.path in chosen && it.always == null },
+                    onAlways = {
+                        val picked = files.filter { it.path in chosen }
+                        val on = picked.any { it.always == null }
+                        always(picked.filter { !on || it.always == null }.map { it.path }, on)
+                    },
                 ) {
                     val picked = files.filter { it.path in chosen }
                     act("could not share them", bar = true) {
@@ -404,8 +437,13 @@ internal fun Files(
             }
 
             LazyColumn(Modifier.fillMaxSize()) {
-                items(if (searching) emptyList() else level.folders, key = { "folder:${it.path}" }) { folder ->
-                    FolderRow(folder) { open(folder.path) }
+                items(if (searching || recent != null) emptyList() else level.folders, key = { "folder:${it.path}" }) { folder ->
+                    FolderRow(
+                        folder,
+                        onAlways = { always(listOf(folder.path), folder.always == null) },
+                        onRename = { renaming = Known(folder.path, folder.size, 0, here = false) },
+                        onDelete = { deletingFolder = folder },
+                    ) { open(folder.path) }
                 }
                 items(files, key = { "file:${it.path}" }) { file ->
                     FileRow(
@@ -433,7 +471,7 @@ internal fun Files(
                                 snackbar.showSnackbar(answer.getString("said"))
                             }
                         },
-                        folder = if (searching) file.path.substringBeforeLast('/', "") else "",
+                        folder = if (searching || recent != null) file.path.substringBeforeLast('/', "") else "",
                     )
                 }
             }
@@ -460,6 +498,32 @@ internal fun Files(
             },
             onClose = { giving = emptyList() },
         )
+    }
+
+    if (moving.isNotEmpty()) {
+        MoveDialog(moving.size, if (searching || recent != null) "" else level.at, { moving = emptyList() }) { folder ->
+            val paths = moving
+            moving = emptyList()
+            act("could not move them", bar = true) {
+                withContext(Dispatchers.IO) { Native.moveInto(org.json.JSONArray(paths).toString(), folder) }
+                chosen = emptySet()
+                refresh()
+            }
+        }
+    }
+
+    deletingFolder?.let { folder ->
+        DeleteDialog(
+            emptyList(),
+            { deletingFolder = null },
+            title = stringResource(R.string.delete_title_folder, folder.name, folder.files),
+        ) {
+            deletingFolder = null
+            act("could not delete it", bar = true) {
+                if ("waiting" in Trash.putFolder(folder.path)) complain(context.getString(R.string.delete_waiting))
+                refresh()
+            }
+        }
     }
 
     versionsOf?.let { file ->
@@ -571,7 +635,7 @@ private const val TYPING_MS = 150L
 
 /** One field for the whole account: names, and the folders they are in. */
 @Composable
-private fun SearchField(asked: String, onAsked: (String) -> Unit) {
+private fun SearchField(asked: String, onRecent: () -> Unit, onAsked: (String) -> Unit) {
     val keyboard = LocalSoftwareKeyboardController.current
     OutlinedTextField(
         asked,
@@ -583,6 +647,10 @@ private fun SearchField(asked: String, onAsked: (String) -> Unit) {
             if (asked.isNotEmpty()) {
                 IconButton({ onAsked("") }, Modifier.testTag("search-clear")) {
                     Icon(Icons.Default.Close, stringResource(R.string.search_clear))
+                }
+            } else {
+                IconButton(onRecent, Modifier.testTag("files-recent")) {
+                    Icon(Icons.Default.History, stringResource(R.string.recent_title))
                 }
             }
         },

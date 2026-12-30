@@ -299,4 +299,17 @@
     <string name="unseen_days">%1$s : pas de nouvelles depuis %2$d jours. Ses fichiers depuis lors ne sont que sur cette machine. Est-elle allumée et en ligne ?</string>
     <string name="resting">Au repos depuis plus d’une semaine : %1$s</string>
     <string name="unread_parts">Parties de l\'historique du compte encore à venir : %1$d. D\'ici là, des fichiers peuvent manquer ici.</string>
+    <string name="always_on">Toujours sur ce téléphone</string>
+    <string name="always_off">Ne plus toujours garder sur ce téléphone</string>
+    <string name="always_here">toujours ici</string>
+    <string name="always_said">Il reste sur ce téléphone, quelle que soit sa limite.</string>
+    <string name="always_over">Il suit de nouveau la limite de ce téléphone.</string>
+    <string name="recent_title">Fichiers récents</string>
+    <string name="recent_close">Retour aux dossiers</string>
+    <string name="move_chosen">Déplacer dans un dossier</string>
+    <string name="move_title">Fichiers à déplacer : %1$d</string>
+    <string name="move_top">Haut du compte</string>
+    <string name="move_new">Nouveau dossier ici (facultatif)</string>
+    <string name="move_confirm">Déplacer ici</string>
+    <string name="delete_title_folder">Supprimer le dossier %1$s et ses fichiers (%2$d) ?</string>
 </resources>

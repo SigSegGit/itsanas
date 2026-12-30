@@ -52,7 +52,7 @@ fn sorting(files: &[Known]) -> Sorting {
 /// would leave with its copies. Nor those of a folder shared with another
 /// account: deleted there, a copy leaves theirs too, and kept there alone, it
 /// is theirs to delete. Nor those of a shared album, or of one that was.
-fn shown_files(node: &Node) -> Result<Vec<Known>, Failure> {
+pub(crate) fn shown_files(node: &Node) -> Result<Vec<Known>, Failure> {
     let mut files = itsanas_store::catalogue(&node.store, &node.vault)?.files;
     let here = itsanas_store::trash::list(&crate::trash::record_dir(&node.home));
     let shared = deletion::shared(&node.store, &node.vault)?;
@@ -389,6 +389,27 @@ pub fn remove_burst(node: &Node, kept: &str, shown: &str) -> Result<Removed, Fai
     let mut removal = Removal::new(node, &files)?;
     let done = removal.shots(std::slice::from_ref(burst));
     removal.finish(done)
+}
+
+/// Put one file, chosen from a list of the largest, where the copies go.
+///
+/// # Errors
+///
+/// When it is not a file that leaves from here (in the trash already, or shared
+/// with another account), or the store cannot be written.
+pub(crate) fn remove_file(node: &Node, path: &str) -> Result<Removed, Failure> {
+    let files = shown_files(node)?;
+    let known = files.iter().find(|file| file.path == path);
+    let known = known.ok_or_else(changed)?;
+    let mut removal = Removal::new(node, &files)?;
+    let done = removal.take(path, known.size);
+    let removed = removal.finish(done)?;
+    if removed.copies == 0 {
+        return Err(Failure::Usage(format!(
+            "this path is too long for the trash: {path}"
+        )));
+    }
+    Ok(removed)
 }
 
 /// What `/api/duplicates` and `itsanas duplicates --json` answer.

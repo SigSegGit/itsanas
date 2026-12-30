@@ -632,6 +632,27 @@ pub(crate) enum Command {
         /// everything under it; `Photos` does not match `Photos-old`.
         #[arg(long)]
         only: Vec<String>,
+        /// Always have this file or folder here, whatever the limit. Repeatable.
+        ///
+        /// It counts in the limit first, and stays even when it is larger than
+        /// the limit alone. What comes into the folder later is kept too.
+        #[arg(long, value_name = "PATH")]
+        always: Vec<String>,
+        /// Let this file or folder follow the limit again. Repeatable.
+        #[arg(long, value_name = "PATH")]
+        not_always: Vec<String>,
+    },
+    /// Show what takes the space: by kind of file, by folder, the largest files.
+    ///
+    /// The whole account, or one folder of it, read from what this machine
+    /// knows: no other machine is asked.
+    Sizes {
+        /// The folder to look in. Omit for the whole account.
+        #[arg(default_value = "")]
+        folder: String,
+        /// Print JSON instead of text.
+        #[arg(long)]
+        json: bool,
     },
     /// Show what this machine can offer, what that earns, and what limits it.
     ///

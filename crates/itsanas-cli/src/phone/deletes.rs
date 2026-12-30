@@ -25,6 +25,18 @@ pub fn trash_put_many(node: &Node, paths: &[String]) -> Answer {
     Ok(serde_json::json!({ "became": words }).to_string())
 }
 
+/// Delete a folder: [`trash_put_many`] of every file the phone lists below it.
+pub fn trash_put_folder(node: &Node, folder: &str) -> Answer {
+    let below = format!("{}/", folder.trim_matches('/'));
+    let files = super::account_files::shown(node)?.0;
+    let paths: Vec<String> = files
+        .into_iter()
+        .map(|file| file.path)
+        .filter(|path| path.starts_with(&below))
+        .collect();
+    trash_put_many(node, &paths)
+}
+
 /// The word a page or a phone shows for what a delete became.
 #[must_use]
 pub const fn became_word(became: itsanas_store::trash::Deleted) -> &'static str {

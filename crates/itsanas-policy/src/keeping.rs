@@ -54,6 +54,9 @@ pub struct Candidate<'a> {
     /// carrying it here keeps the two halves from being computed from two
     /// different listings.
     pub here: bool,
+    /// Whether the person asked to have it here always: it belongs whatever the
+    /// filter and the budget say, and the budget is filled after it.
+    pub always: bool,
 }
 
 /// Which files matter most when there is not room for all of them.
@@ -200,21 +203,31 @@ pub fn choose(candidates: &[Candidate<'_>], keeping: &Keeping) -> Choice {
     let mut order: Vec<usize> = (0..candidates.len()).collect();
     order.sort_by(|left, right| {
         let (left_file, right_file) = (&candidates[*left], &candidates[*right]);
-        match keeping.order {
+        let ranked = match keeping.order {
             Order::Newest => right_file.modified_unix.cmp(&left_file.modified_unix),
             Order::Oldest => left_file.modified_unix.cmp(&right_file.modified_unix),
             Order::Smallest => left_file.size.cmp(&right_file.size),
-        }
+        };
+        let first = right_file.always.cmp(&left_file.always);
         // Ties broken by path, so the order is total. Without it the answer
         // depends on the listing's order, which depends on the log, which
         // differs between devices — and two devices disagreeing about what
         // matters most is exactly the thrashing this is meant to prevent.
-        .then_with(|| left_file.path.cmp(right_file.path))
+        first
+            .then(ranked)
+            .then_with(|| left_file.path.cmp(right_file.path))
     });
 
     let mut choice = Choice::default();
     for index in order {
         let file = &candidates[index];
+
+        // Asked for by name: over the budget rather than missing on the train.
+        if file.always {
+            choice.kept_bytes = choice.kept_bytes.saturating_add(file.size);
+            choice.keep.push(index);
+            continue;
+        }
 
         if !keeping.covers(file.path) {
             choice.leave.push((index, Left::Filtered));
@@ -256,7 +269,42 @@ mod tests {
             size,
             modified_unix,
             here,
+            always: false,
         }
+    }
+
+    /// What is always here comes first and stays over the budget and outside
+    /// the filter; the rest fills what is left of it. Sabotage: rank it with the
+    /// others; let the filter speak first.
+    #[test]
+    fn what_is_always_here_is_kept_before_anything_the_limit_chooses() {
+        let mut files = [
+            file("Trip/old-film.mkv", 90, 1_000, false),
+            file("today.txt", 10, 900_000, true),
+            file("yesterday.txt", 10, 800_000, true),
+        ];
+        files[0].always = true;
+        let keeping = Keeping {
+            budget: Some(100),
+            ..Keeping::everything()
+        };
+        let choice = choose(&files, &keeping);
+        assert_eq!(
+            paths(&choice.keep, &files),
+            ["Trip/old-film.mkv", "today.txt"]
+        );
+        assert_eq!(paths(&choice.to_release(&files), &files), ["yesterday.txt"]);
+
+        let elsewhere = Keeping {
+            budget: Some(20),
+            only: vec!["Documents".to_owned()],
+            ..Keeping::everything()
+        };
+        assert_eq!(
+            paths(&choose(&files, &elsewhere).keep, &files),
+            ["Trip/old-film.mkv"],
+            "a film asked for by name is not there: larger than the limit, or outside the filter"
+        );
     }
 
     fn paths<'a>(indices: &[usize], candidates: &[Candidate<'a>]) -> Vec<&'a str> {

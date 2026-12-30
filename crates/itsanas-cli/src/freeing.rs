@@ -35,6 +35,7 @@ pub fn free(node: &Node, path: &str) -> Result<String, Failure> {
             "no synced folder here: `itsanas folder <path>` sets one".to_owned(),
         ));
     };
+    crate::always::refuse(node, path)?;
     itsanas_folder::Folder::open(&root)
         .and_then(|folder| folder.free(&node.store, path))
         .map_err(usage)?;
@@ -108,6 +109,7 @@ fn release(node: &Node, path: &str) -> Result<Release, Failure> {
 ///
 /// When the store cannot be read or written.
 pub fn release_here(node: &Node, path: &str) -> Result<String, Failure> {
+    crate::always::refuse(node, path)?;
     let (freed, said) = match release(node, path)? {
         Release::Gone(report) => (
             true,
@@ -179,6 +181,7 @@ pub fn delete_everywhere_all(node: &Node, paths: &[String]) -> Result<(usize, u6
 pub fn files(node: &Node, find: &str) -> Result<String, Failure> {
     let catalogue = itsanas_store::catalogue::catalogue(&node.store, &node.vault)?;
     let freed = freed::list(node.store.root());
+    let always = itsanas_store::always::list(node.store.root());
     let names;
     let shown: Vec<&Known> = if find.trim().is_empty() {
         catalogue.files.iter().collect()
@@ -195,6 +198,7 @@ pub fn files(node: &Node, find: &str) -> Result<String, Failure> {
                 "size": format_size(known.size),
                 "here": known.presence == Presence::Local,
                 "freed": freed.contains(&known.path),
+                "always": itsanas_store::always::by(&always, &known.path),
             })
         })
         .collect();

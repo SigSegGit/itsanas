@@ -38,6 +38,35 @@ pub(super) fn activity(ctx: &Context, request: &Request) -> Response {
     }
 }
 
+/// `POST /api/sizes`: what takes the space in `folder`, `path` sent away first
+/// when there is one.
+pub(super) fn sizes(ctx: &Context, request: &Request) -> Response {
+    let form = match parse_form(&request.body) {
+        Ok(form) => form,
+        Err(why) => return Response::refuse(400, &why),
+    };
+    let what = match field(&form, "path") {
+        Some(_) => "sizes.remove",
+        None => "sizes",
+    };
+    asked(ctx, &Ask::of_form(what, form))
+}
+
+/// `/api/always`: what is always on this machine; posted, `path` one of them
+/// or, `off`, no longer.
+pub(super) fn always(ctx: &Context, request: &Request) -> Response {
+    if request.method == "GET" {
+        return asked(ctx, &Ask::new("always", &[]));
+    }
+    match parse_form(&request.body) {
+        Ok(form) if field(&form, "path").is_some_and(|path| !path.trim().is_empty()) => {
+            asked(ctx, &Ask::of_form("always.set", form))
+        }
+        Ok(_) => Response::refuse(400, "name a file or a folder of the account"),
+        Err(why) => Response::refuse(400, &why),
+    }
+}
+
 /// `POST /api/rewind`: what changed in `folder` since `at`; with `go`, the next
 /// stretch of putting it back, `added` for the files added since too.
 pub(super) fn rewind(ctx: &Context, request: &Request) -> Response {

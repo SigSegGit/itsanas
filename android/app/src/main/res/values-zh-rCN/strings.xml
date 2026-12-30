@@ -295,4 +295,17 @@
     <string name="unseen_days">%1$s：已有 %2$d 天没有消息。此后的文件只在那台设备上。它开机并联网了吗？</string>
     <string name="resting">已休息超过一周：%1$s</string>
     <string name="unread_parts">账户历史中尚待到达的部分：%1$d。在此之前这里可能缺少一些文件。</string>
+    <string name="always_on">始终保留在此手机上</string>
+    <string name="always_off">不再始终保留在此手机上</string>
+    <string name="always_here">始终在此</string>
+    <string name="always_said">它会留在此手机上，不受限制影响。</string>
+    <string name="always_over">它重新遵循此手机的限制。</string>
+    <string name="recent_title">最近的文件</string>
+    <string name="recent_close">返回文件夹</string>
+    <string name="move_chosen">移动到文件夹</string>
+    <string name="move_title">要移动的文件：%1$d</string>
+    <string name="move_top">账户顶层</string>
+    <string name="move_new">在此新建文件夹（可选）</string>
+    <string name="move_confirm">移动到此处</string>
+    <string name="delete_title_folder">删除文件夹 %1$s 及其文件（%2$d）？</string>
 </resources>

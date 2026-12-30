@@ -114,8 +114,33 @@ pub fn write_file(
 /// taken, a file in the trash or nothing at the old name is a sentence for the
 /// person, and nothing moved.
 pub fn rename(node: &Node, from: &str, to: &str) -> Answer {
+    let renamed = itsanas_store::rename_known(&node.store, &node.vault, from, to)?;
+    let answer = moved(renamed, from)?;
+    itsanas_store::always::renamed(node.store.root(), from, to)
+        .map_err(|error| Failure::Usage(error.to_string()))?;
+    Ok(answer)
+}
+
+/// Move several files into `folder`, the top of the account when it is empty,
+/// on every machine: all of them, or none and why.
+pub fn move_into(node: &Node, paths: &[String], folder: &str) -> Answer {
+    let folder = folder.trim().trim_matches('/');
+    let answer = moved(
+        itsanas_store::move_into(&node.store, &node.vault, paths, folder)?,
+        paths.first().map_or("", String::as_str),
+    )?;
+    for path in paths {
+        let name = path.rsplit('/').next().unwrap_or(path);
+        let to = format!("{folder}/{name}");
+        itsanas_store::always::renamed(node.store.root(), path, &to)
+            .map_err(|error| Failure::Usage(error.to_string()))?;
+    }
+    Ok(answer)
+}
+
+fn moved(renamed: itsanas_store::Renamed, from: &str) -> Answer {
     use itsanas_store::Renamed;
-    match itsanas_store::rename_known(&node.store, &node.vault, from, to)? {
+    match renamed {
         Renamed::Moved(count) => Ok(serde_json::json!({ "moved": count }).to_string()),
         Renamed::NoSuchFile => Err(Failure::Usage(format!("{from} is not in the account"))),
         Renamed::Taken(name) => Err(Failure::Usage(format!(
@@ -197,6 +222,8 @@ pub fn list_all(node: &Node) -> Answer {
 /// One folder of the account, the trash hidden: what a phone's `listAt` answers.
 pub fn list_at(node: &Node, folder: &str) -> Answer {
     let originals = Originals::of(&node.home);
+    let always = itsanas_store::always::list(node.store.root());
+    let kept = |path: &str| itsanas_store::always::by(&always, path);
     let entries: Vec<_> = shown(node)?
         .0
         .into_iter()
@@ -217,6 +244,8 @@ pub fn list_at(node: &Node, folder: &str) -> Answer {
             "files": folder.files,
             "size": folder.size,
             "notHere": folder.not_here,
+            // The entry that keeps it here: itself, or a folder above it.
+            "always": kept(&folder.path),
         })).collect::<Vec<_>>(),
         "files": level.files.iter().map(|file| serde_json::json!({
             "path": file.path,
@@ -224,7 +253,64 @@ pub fn list_at(node: &Node, folder: &str) -> Answer {
             "modified": file.modified_unix,
             "here": file.here,
             "onPhone": file.on_phone,
+            "always": kept(&file.path),
         })).collect::<Vec<_>>(),
     })
     .to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn node(paths: &[&str]) -> (tempfile::TempDir, Node) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (node, _) =
+            Node::create(&dir.path().join("me"), "a passphrase", "camille").expect("node");
+        for path in paths {
+            node.store.write_file(path, path.as_bytes()).expect("write");
+        }
+        (dir, node)
+    }
+
+    fn paths(node: &Node) -> Vec<String> {
+        let files = shown(node).expect("list").0;
+        files.into_iter().map(|file| file.path).collect()
+    }
+
+    /// Files of several folders go into one, new or not, or none of them does:
+    /// a name taken there, or the same name twice, would lose a file. Sabotage:
+    /// do not look for the same name twice.
+    #[test]
+    fn files_move_together_into_a_folder_or_not_at_all() {
+        let (_dir, node) = node(&["a.txt", "Old/b.txt", "Old/a.txt", "New/c.txt"]);
+        let go = |paths: &[&str], folder: &str| {
+            let paths: Vec<String> = paths.iter().map(|path| (*path).to_owned()).collect();
+            move_into(&node, &paths, folder)
+        };
+        let before = paths(&node);
+        go(&["a.txt", "Old/a.txt"], "New").expect_err("two files of one name");
+        go(&["Old/b.txt", "Old/a.txt"], "").expect_err("a.txt is there");
+        go(&["a.txt", "gone.txt"], "New").expect_err("one is not in the account");
+        assert_eq!(paths(&node), before, "some moved all the same");
+
+        go(&["a.txt", "Old/b.txt", "New/c.txt"], "/New/").expect("together");
+        assert_eq!(
+            paths(&node),
+            ["New/a.txt", "New/b.txt", "New/c.txt", "Old/a.txt"]
+        );
+        go(&["New/c.txt"], "").expect("to the top");
+        assert!(paths(&node).contains(&"c.txt".to_owned()));
+    }
+
+    /// A folder deleted takes what is below it to the trash and nothing that
+    /// only begins like it. Sabotage: compare without the slash.
+    #[test]
+    fn a_folder_deleted_takes_what_is_below_it_and_nothing_else() {
+        let (_dir, node) = node(&["Trip/a.jpg", "Trip/day/b.jpg", "Trip-old/c.jpg", "Trip.txt"]);
+        super::super::trash_put_folder(&node, "Trip").expect("delete");
+        assert_eq!(paths(&node), ["Trip-old/c.jpg", "Trip.txt"]);
+        let trash = itsanas_store::deletion::shared(&node.store, &node.vault).expect("trash");
+        assert_eq!(trash.len(), 2, "what was deleted cannot be restored");
+    }
 }
