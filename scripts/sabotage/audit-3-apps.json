@@ -44,8 +44,8 @@
     },
     "leaving during a fingerprint does not turn it off": {
       "file": "android/app/src/main/java/fr/ngas/itsanas/MainActivity.kt",
-      "live": "                                if (error is CancellationException) throw error\n                                // What",
-      "dead": "                                // What"
+      "live": "                            if (error is CancellationException) throw error\n                            // The passphrase",
+      "dead": "                            // The passphrase"
     },
     "a file is chosen without a gesture": {
       "file": "android/app/src/main/java/fr/ngas/itsanas/FileRows.kt",

@@ -18,7 +18,7 @@ use super::{
     },
     asked, deletion,
     desktop::{open_folder, pick},
-    duplicates::{activity, duplicates_remove, duplicates_view, proof, rewind},
+    duplicates::{activity, always, duplicates_remove, duplicates_view, proof, rewind, sizes},
     email,
     features::Features,
     holdings::holdings_view,
@@ -183,11 +183,11 @@ pub(super) fn api(ctx: &Arc<Context>, request: &Request) -> Response {
         ("GET", "/api/shared") if ctx.mode == Mode::Settings => shared_view(ctx),
         ("POST", "/api/shared") if ctx.mode == Mode::Settings => shared_save(ctx, request),
         ("POST", "/api/held") if ctx.mode == Mode::Settings => held(ctx, request),
-        ("GET" | "POST", "/api/proof" | "/api/activity" | "/api/rewind" | "/api/duplicates")
-            if ctx.mode == Mode::Settings =>
-        {
-            about_files(ctx, request)
-        }
+        (
+            "GET" | "POST",
+            "/api/proof" | "/api/activity" | "/api/rewind" | "/api/duplicates" | "/api/sizes"
+            | "/api/always",
+        ) if ctx.mode == Mode::Settings => about_files(ctx, request),
         ("POST", path) if ctx.mode == Mode::Settings && path.starts_with("/api/photos") => {
             photos::api(ctx, request)
         }
@@ -241,6 +241,8 @@ fn about_files(ctx: &Context, request: &Request) -> Response {
         ("POST", "/api/activity") => activity(ctx, request),
         ("POST", "/api/rewind") => rewind(ctx, request),
         ("GET", "/api/duplicates") => duplicates_view(ctx),
+        ("POST", "/api/sizes") => sizes(ctx, request),
+        (_, "/api/always") => always(ctx, request),
         ("POST", "/api/duplicates") => duplicates_remove(ctx, request),
         _ => Response::refuse(404, "no such action"),
     }

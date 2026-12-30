@@ -1,0 +1,112 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-store",
+    "-p",
+    "itsanas-policy",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "always",
+    "recent_files_are",
+    "files_move_together",
+    "a_folder_deleted_takes"
+  ],
+  "defences": {
+    "a folder keeps what is in it alone": {
+      "file": "crates/itsanas-store/src/always.rs",
+      "live": "path.match_indices('/').map(|(at, _)| &path[..at]);",
+      "dead": "(1..path.len()).filter(|at| path.is_char_boundary(*at)).map(|at| &path[..at]);"
+    },
+    "what was freed in it comes back": {
+      "file": "crates/itsanas-store/src/always.rs",
+      "live": "        .filter(|freed| by(&one, freed).is_some())",
+      "dead": "        .filter(|freed| by(&one, freed).is_some() && false)"
+    },
+    "a rename carries it": {
+      "file": "crates/itsanas-store/src/path_record.rs",
+      "live": "Some(rest) if rest.is_empty() || rest.starts_with('/') =>",
+      "dead": "Some(rest) if rest.starts_with(\"//\") =>"
+    },
+    "it comes before what the limit chooses": {
+      "file": "crates/itsanas-policy/src/keeping.rs",
+      "live": "        if file.always {",
+      "dead": "        if file.always && false {"
+    },
+    "a round knows what is always here": {
+      "file": "crates/itsanas-node/src/keeping.rs",
+      "live": "always: itsanas_store::always::by(&always, &known.path).is_some(),",
+      "dead": "always: itsanas_store::always::by(&always, &known.path).is_some() && false,"
+    },
+    "freeing it by hand is refused": {
+      "file": "crates/itsanas-cli/src/always.rs",
+      "live": "        None => Ok(()),\n        Some(kept) => Err(",
+      "dead": "        None => Ok(()),\n        Some(_) if true => Ok(()),\n        Some(kept) => Err("
+    },
+    "what is in the trash is not recent": {
+      "file": "crates/itsanas-cli/src/phone/recent.rs",
+      "live": "matches!(act.did, Did::Trashed | Did::Deleted) || said.contains(&act.path)",
+      "dead": "matches!(act.did, Did::Trashed | Did::Deleted)"
+    },
+    "the same name twice moves nothing": {
+      "file": "crates/itsanas-store/src/catalogue/moving.rs",
+      "live": "!names.insert(new.to_lowercase())",
+      "dead": "!names.insert(new.to_lowercase()) && false"
+    },
+    "a folder deleted ends at its slash": {
+      "file": "crates/itsanas-cli/src/phone/deletes.rs",
+      "live": "format!(\"{}/\", folder.trim_matches('/'))",
+      "dead": "folder.trim_matches('/').to_owned()"
+    },
+    "a rename made elsewhere carries it": {
+      "file": "crates/itsanas-node/src/keeping.rs",
+      "live": "    itsanas_store::follow_always(store, vault, &listing.files)?;\n",
+      "dead": ""
+    },
+    "a photo always here is not offered": {
+      "file": "crates/itsanas-cli/src/phone/offload.rs",
+      "live": "            || itsanas_store::always::by(&always, &file.path).is_some()\n",
+      "dead": ""
+    },
+    "a photo always here is not noted as freed": {
+      "file": "crates/itsanas-cli/src/phone/offload.rs",
+      "live": "    let may_go = itsanas_store::always::without(dir, gone.iter().copied());",
+      "dead": "    let may_go = gone.iter().copied();"
+    },
+    "names alike but for their case are one": {
+      "file": "crates/itsanas-store/src/catalogue/moving.rs",
+      "live": "            || staying.contains(&new.to_lowercase())\n",
+      "dead": "            || staying.contains(new)\n"
+    },
+    "a folder taken apart is followed nowhere": {
+      "file": "crates/itsanas-store/src/catalogue/following.rs",
+      "live": "count * 2 > left.len()",
+      "dead": "count > 0"
+    },
+    "a folder with files of its own is not brought": {
+      "file": "crates/itsanas-store/src/catalogue/following.rs",
+      "live": " && !had_its_own).then(",
+      "dead": " && (had_its_own || true)).then("
+    },
+    "what waits in the trash is not there": {
+      "file": "crates/itsanas-store/src/catalogue/following.rs",
+      "live": ".filter(|path| !shared.contains_key(*path) && !own.contains_key(*path))",
+      "dead": ".filter(|path| !own.contains_key(*path))"
+    },
+    "only what left the folder says where it went": {
+      "file": "crates/itsanas-store/src/catalogue/following.rs",
+      "live": "        .filter(|act| rest_of(&act.path, name).is_none())\n",
+      "dead": ""
+    },
+    "renamed into one that has files, each is kept by itself": {
+      "file": "crates/itsanas-store/src/catalogue/moving.rs",
+      "live": "        let kept = if joins {",
+      "dead": "        let kept = if joins && false {"
+    }
+  }
+}

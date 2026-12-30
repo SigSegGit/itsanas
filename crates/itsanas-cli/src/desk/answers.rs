@@ -120,6 +120,12 @@ impl Ask {
                 )?;
                 return Ok(shown.to_string());
             }
+            "sizes" | "sizes.remove" => {
+                let gone = self.what.ends_with(".remove").then(|| self.need("path"));
+                let folder = self.field("folder").unwrap_or("");
+                return Ok(crate::sizes::answer(node, folder, gone.transpose()?)?.to_string());
+            }
+            "always" | "always.set" => return self.always(node),
             "rewind" | "rewind.go" => return self.rewind(node, now),
             "files" => return crate::freeing::files(node, self.field("find").unwrap_or("")),
             "files.change" => return self.change_file(node),
@@ -181,6 +187,22 @@ impl Ask {
         }
         *config = next;
         Ok(())
+    }
+
+    /// What is always here, once `path` is one of them or, `off`, no longer.
+    fn always(&self, node: &Node) -> Answer {
+        let said = if self.what == "always.set" {
+            Some(crate::always::set(
+                node,
+                self.need("path")?,
+                !self.is("off"),
+            )?)
+        } else {
+            None
+        };
+        let mut shown = crate::always::to_json(node)?;
+        shown["said"] = said.into();
+        Ok(shown.to_string())
     }
 
     /// What changed since `at` in `folder`, or (`rewind.go`) the next stretch of

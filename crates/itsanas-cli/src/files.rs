@@ -422,21 +422,20 @@ pub(crate) fn versions_in(node: &Node, path: &str, restore: Option<usize>) -> Re
 /// Rename `from` to `to` on every machine; what `itsanas mv` says.
 pub(crate) fn rename_in(node: &Node, from: &str, to: &str) -> Result<String> {
     use itsanas_store::Renamed;
-    Ok(
-        match itsanas_store::rename_known(&node.store, &node.vault, from, to)? {
-            Renamed::Moved(1) => format!("{from} is now {to}, on every machine"),
-            Renamed::Moved(count) => {
-                format!("{count} files moved from {from}/ to {to}/, on every machine")
-            }
-            Renamed::NoSuchFile => format!("no such file or folder: {from}"),
-            Renamed::Taken(name) => {
-                format!("{name} is already a file of the account; nothing moved")
-            }
-            Renamed::InTrash(name) => format!(
-                "{name} is in the account's trash; `itsanas trash restore {name}` puts it back, then it can move"
-            ),
-        },
-    )
+    let renamed = itsanas_store::rename_known(&node.store, &node.vault, from, to)?;
+    Ok(match renamed {
+        Renamed::Moved(1) => format!("{from} is now {to}, on every machine"),
+        Renamed::Moved(count) => {
+            format!("{count} files moved from {from}/ to {to}/, on every machine")
+        }
+        Renamed::NoSuchFile => format!("no such file or folder: {from}"),
+        Renamed::Taken(name) => {
+            format!("{name} is already a file of the account; nothing moved")
+        }
+        Renamed::InTrash(name) => format!(
+            "{name} is in the account's trash; `itsanas trash restore {name}` puts it back, then it can move"
+        ),
+    })
 }
 
 pub(crate) fn free(home: &Path, path: Option<&str>, keep: bool) -> Result<()> {

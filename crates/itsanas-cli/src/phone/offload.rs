@@ -53,6 +53,7 @@ pub fn offload_candidates(node: &Node, utc_offset: i64, before: i64) -> Answer {
         thumbs::forget_all_but(node, &keys.collect());
     }
     let originals = Originals::of(&node.home);
+    let always = itsanas_store::always::list(node.store.root());
     let mut rows = Vec::new();
     let (mut waiting, mut waiting_bytes) = (0_u64, 0_u64);
     for shot in shots.iter().rev() {
@@ -60,6 +61,7 @@ pub fn offload_candidates(node: &Node, utc_offset: i64, before: i64) -> Answer {
         if shot.taken >= before
             || origins::origin(&file.path) == Some(origins::Origin::Forwarded)
             || originals.at(file).is_none()
+            || itsanas_store::always::by(&always, &file.path).is_some()
         {
             continue;
         }
@@ -184,8 +186,10 @@ fn prove(
     // Named in no log another machine could have, a photo is known to this phone
     // alone, whoever holds it.
     let unsealed = node.store.unsealed_paths()?;
+    let always = itsanas_store::always::list(node.store.root());
     originals.retain(|original| {
-        !unsealed.contains(&original.path)
+        itsanas_store::always::by(&always, &original.path).is_none()
+            && !unsealed.contains(&original.path)
             && live.contains(&original.path)
             && entries.get(&original.path).is_some_and(|entry| {
                 entry.content_hash == original.content_hash
@@ -248,8 +252,9 @@ fn prove(
 pub fn offload_done(node: &Node, paths: &[String]) -> Answer {
     let gone: BTreeSet<&str> = paths.iter().map(String::as_str).collect();
     crate::trash::left_on_purpose(&node.home, &gone).map_err(|error| trash_failed(&error))?;
-    itsanas_store::freed::add_many(node.store.root(), gone.iter().copied())
-        .map_err(|error| trash_failed(&error))?;
+    let dir = node.store.root();
+    let may_go = itsanas_store::always::without(dir, gone.iter().copied());
+    itsanas_store::freed::add_many(dir, may_go).map_err(|error| trash_failed(&error))?;
     let hashes: BTreeMap<String, [u8; 32]> = shown(node)?
         .0
         .into_iter()
@@ -437,6 +442,28 @@ mod tests {
             .expect("met");
         store.flush_segment().expect("flush").expect("sealed");
         assert_eq!(only_here(), 0);
+    }
+
+    /// A photo of a folder asked to be here always is offered, proved and freed
+    /// by nothing that lets go because the phone has the original. Sabotage:
+    /// leave `always` out of any of the three.
+    #[test]
+    fn a_photo_always_here_never_leaves_the_phone() {
+        let account = Account::of(2);
+        let node = &account.phone;
+        let content = noise(60_000);
+        let path = account.sent("one.jpg", &content);
+        itsanas_store::always::add(node.store.root(), &path).expect("always");
+        account.sync(0);
+        account.sync(1);
+        account.listed(&["one.jpg"]);
+        let offered = offload_candidates(node, 0, i64::MAX).expect("offered");
+        assert!(!offered.contains("one.jpg"), "{offered}");
+        assert!(offered.contains("\"waiting\":0,"), "{offered}");
+        let (proved, _) = account.proved(&[(&path, &content)]);
+        assert_eq!(proved.len(), 0, "it is proved to be let go of");
+        offload_done(node, std::slice::from_ref(&path)).expect("done");
+        assert!(!itsanas_store::freed::list(node.store.root()).contains(&path));
     }
 
     /// One machine reached at two addresses is one machine. Sabotage: count

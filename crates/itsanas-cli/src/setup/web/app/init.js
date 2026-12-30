@@ -75,6 +75,13 @@
     setupEmail();
     $('st-shared-find').addEventListener('click', findShared);
     $('st-g-duplicates').addEventListener('toggle', function () { if ($('st-g-duplicates').open) { duplicates(); } });
+    $('st-g-sizes').addEventListener('toggle', function () { if ($('st-g-sizes').open) { sizes(''); } });
+    $('st-sizes-up').addEventListener('click', function () { sizes(sizesAt.split('/').slice(0, -1).join('/')); });
+    $('st-g-machine').addEventListener('toggle', function () { if ($('st-g-machine').open) { always(''); } });
+    $('st-always-add').addEventListener('click', function () {
+      const path = $('st-always-path').value.trim();
+      if (path) { always(path); }
+    });
     $('st-g-activity').addEventListener('toggle', function () { if ($('st-g-activity').open) { activity(); } });
     $('st-activity-days').addEventListener('change', activity);
     $('st-activity-folder').addEventListener('change', activity);
@@ -151,7 +158,7 @@
     $('st-contribute').addEventListener('change', function () {
       $('st-contribute-fields').disabled = !this.checked;
     });
-    [['st-biometric', 'biometric'], ['st-background-key', 'background-key'], ['st-metered', 'metered'], ['st-folder-line', 'folder-line']].forEach(function (pair) {
+    [['st-biometric', 'biometric'], ['st-background-key', 'background-key'], ['st-metered', 'metered'], ['st-folder-line', 'folder-line'], ['st-outside', 'outside']].forEach(function (pair) {
       const box = $(pair[0]);
       box.checked = state.host[pair[1]] === 'on';
       box.addEventListener('change', function () {

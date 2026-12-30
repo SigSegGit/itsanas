@@ -129,6 +129,8 @@ pub(super) fn host_setting(ctx: &Context, request: &Request) -> Response {
             "choice to keep the passphrase for the background",
         ),
         Some("roll") => ("roll", features.roll, LIBRARY),
+        // The system's file picker is Android's; a computer has a folder instead.
+        Some("outside") => ("outside", features.phone_folders, "file picker"),
         Some("folder-line") => ("folder-line", features.phone_folders, FOLDERS),
         _ => return Response::refuse(400, "no such setting"),
     };

@@ -184,7 +184,33 @@ object Native {
     /** Let this phone's copy go once other machines prove they hold it: `{"freed","said"}`. */
     external fun release(path: String): String
 
+    /** Have a file or a folder always on this phone, whatever its limit; [on] false, no longer. */
+    external fun always(path: String, on: Boolean): String
+
+    /** The files that came or changed last, the newest first, each with `by` and `at`. */
+    external fun recent(): String
+
     external fun put(path: String, source: String): String
+
+    /** Make a folder, empty until a file is in it: `{"path"}`. */
+    external fun newFolder(path: String): String
+
+    /** Where something new called [name] goes in [folder]: a path nothing has, that every machine can hold. */
+    external fun freePath(folder: String, name: String): String
+
+    /** The file [path] alone, as [listAt] says it: `{"files": [row]}`, none when there is none. */
+    external fun fileAt(path: String): String
+
+    /** Open a file that is on this phone, as it is now: `{"id","size"}`. */
+    external fun readOpen(path: String): String
+
+    /** At most [most] bytes from [offset] on of the file opened as [id]. */
+    external fun readOpened(id: Long, offset: Long, most: Int): ByteArray
+
+    external fun readClose(id: Long)
+
+    /** A delete another application asks for: refused where it would be for good. */
+    external fun trashPutFromOutside(path: String, folder: Boolean): String
 
     /** A new name for a file, or a new place for a folder, on every machine: {"moved": n}. */
     external fun rename(from: String, to: String): String
@@ -205,6 +231,12 @@ object Native {
 
     /** Delete many at once, one segment for all; [pathsJson] is a JSON list: `{"became":[word,...]}`. */
     external fun trashPutMany(pathsJson: String): String
+
+    /** Every file below [folder], as [trashPutMany], and their `paths`. */
+    external fun trashPutFolder(folder: String): String
+
+    /** All of these files into [folder], the top of the account when it is empty; or none, and why. */
+    external fun moveInto(pathsJson: String, folder: String): String
 
     /** Delete many files of the trash for good at once; [pathsJson] is a JSON list. */
     external fun trashDeleteMany(pathsJson: String): String
@@ -254,15 +286,33 @@ data class Known(
     val here: Boolean,
     /** Where it is in the folders this phone sends, when only they have it. */
     val onPhone: String? = null,
+    /** What keeps it always on this phone: itself, or a folder it is in. */
+    val always: String? = null,
+    /** The machine that wrote it last, in the list of the recent files alone. */
+    val by: String? = null,
+    val at: Long = 0,
+    /** The name of its small picture ([Thumbs]), when it is a photo or a film. */
+    val look: String? = null,
 ) {
     val name: String get() = path.substringAfterLast('/')
+
+    /** What the other applications tell it by. */
+    val mime: String
+        get() = android.webkit.MimeTypeMap.getSingleton()
+            .getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
+
+    /** As the photos have it, to be drawn; null when it is none. */
+    fun photo(): Photo? = look?.let {
+        val where = if (here) Photo.Where.STORE else if (onPhone != null) Photo.Where.LIBRARY else Photo.Where.ELSEWHERE
+        Photo(path, size, modifiedUnix, where, mime.startsWith("video/"), it, onPhone)
+    }
 
     /** Whether it opens without another machine. */
     val within: Boolean get() = here || onPhone != null
 }
 
 /** A folder inside the one on screen, with everything below it counted. */
-data class KnownFolder(val name: String, val path: String, val files: Long, val size: Long, val notHere: Long)
+data class KnownFolder(val name: String, val path: String, val files: Long, val size: Long, val notHere: Long, val always: String? = null)
 
 /** What a search found: the first files, and how many there are. */
 data class Found(val files: List<Known>, val count: Int)
@@ -322,6 +372,10 @@ object Answers {
                 modifiedUnix = file.getLong("modified"),
                 here = file.getBoolean("here"),
                 onPhone = if (file.isNull("onPhone")) null else file.getString("onPhone"),
+                always = if (file.isNull("always")) null else file.getString("always"),
+                by = if (file.isNull("by")) null else file.getString("by"),
+                at = file.optLong("at"),
+                look = if (file.isNull("look")) null else file.getString("look"),
             )
         }
     }
@@ -339,6 +393,7 @@ object Answers {
                     files = folder.getLong("files"),
                     size = folder.getLong("size"),
                     notHere = folder.getLong("notHere"),
+                    always = if (folder.isNull("always")) null else folder.getString("always"),
                 )
             },
             files = files(json),

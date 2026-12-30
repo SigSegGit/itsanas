@@ -67,6 +67,7 @@ fn is_done_here(command: &Command) -> Option<bool> {
         | Command::Compare
         | Command::Prove
         | Command::Duplicates { .. }
+        | Command::Sizes { .. }
         | Command::Rewind { apply: false, .. }
         | Command::Device {
             what: DeviceCommand::List,
@@ -85,9 +86,19 @@ fn is_done_here(command: &Command) -> Option<bool> {
             apply,
             ..
         } => Some(*apply),
-        Command::Keep { size, order, only } => {
-            Some(size.is_some() || order.is_some() || !only.is_empty())
-        }
+        Command::Keep {
+            size,
+            order,
+            only,
+            always,
+            not_always,
+        } => Some(
+            size.is_some()
+                || order.is_some()
+                || ![only, always, not_always]
+                    .iter()
+                    .all(|paths| paths.is_empty()),
+        ),
         Command::Pledge { .. }
         | Command::Locate { .. }
         | Command::Peer { .. }
@@ -209,6 +220,7 @@ fn on(node: &Node, config: &mut Config, command: Command) -> Result<()> {
         Command::Compare => crate::agreement::on(node),
         Command::Prove => crate::proof::on(node),
         Command::Duplicates { json, remove } => crate::duplicates::on(node, json, remove),
+        Command::Sizes { folder, json } => crate::sizes::on(node, &folder, json),
         Command::Rewind { when, folder, .. } => crate::rewind::preview(node, &when, &folder),
         Command::Device { .. } => crate::device_command::list(node),
         Command::Locate { action } => crate::locating::on(node, config, action.as_ref()),
@@ -219,7 +231,22 @@ fn on(node: &Node, config: &mut Config, command: Command) -> Result<()> {
             apply,
             ..
         } => crate::space::space_on(node, config, pledge.as_deref(), keep.as_deref(), apply),
-        Command::Keep { size, order, only } => {
+        Command::Keep {
+            size,
+            order,
+            only,
+            always,
+            not_always,
+        } => {
+            for (paths, on) in [(&not_always, false), (&always, true)] {
+                for path in paths {
+                    let said = crate::always::set(node, path, on);
+                    say!(
+                        "{}",
+                        said.map_err(|error| CliError::Usage(error.message()))?
+                    );
+                }
+            }
             crate::space::keep(node, config, size.as_deref(), order.as_deref(), &only)
         }
         Command::Pledge { size } => crate::space::pledge(node, config, &size),

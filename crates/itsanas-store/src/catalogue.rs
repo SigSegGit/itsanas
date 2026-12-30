@@ -53,6 +53,7 @@ pub mod compared;
 pub(crate) mod dating;
 mod following;
 mod leftovers;
+mod moving;
 pub(crate) mod past;
 pub mod rewind;
 pub mod sample;
@@ -60,8 +61,9 @@ pub mod taking_over;
 pub mod waiting;
 mod walk;
 
-pub use following::follow_edits;
+pub use following::{follow_always, follow_edits};
 pub use leftovers::{Leftovers, settle_leftovers};
+pub use moving::{Renamed, move_into, rename_known};
 pub use walk::HeldListing;
 pub(crate) use walk::Kept;
 use walk::{Latest, Walk, each_body, walk_vault};
@@ -591,84 +593,6 @@ pub(crate) fn written(
         &mut found,
     )?;
     Ok(found.into_iter().collect())
-}
-
-/// What [`rename_known`] did.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Renamed {
-    /// So many files moved: one for a file, every file under it for a folder.
-    Moved(usize),
-    /// Nothing of the account is at the old name, as a file or as a folder.
-    NoSuchFile,
-    /// The account already has a file at this new name: nothing was moved,
-    /// since a rename that replaced it would delete it without a word.
-    Taken(String),
-    /// The file waits in the account's trash: it is put back first, and then
-    /// it has a name to change.
-    InTrash(String),
-}
-
-/// Give a file of the account a new name, or a folder (every file under
-/// `from/`) a new place, on every machine.
-///
-/// The same content under the new name and a delete of the old, written in one
-/// segment so a machine that applies one applies the other: a rename seen half
-/// done would show the file twice or not at all. Nothing is read or uploaded
-/// again, so a phone renames a file it has not downloaded, and the date stays
-/// the file's own.
-///
-/// Every new name is checked before anything is written: one taken name moves
-/// nothing.
-///
-/// # Errors
-///
-/// When a name is not a valid path or is one of the account's own files, or the
-/// store cannot be read or written.
-pub fn rename_known(store: &Store, vault: &Vault, from: &str, to: &str) -> Result<Renamed> {
-    let from = from.trim_end_matches('/');
-    let to = to.trim_end_matches('/');
-    movable(from)?;
-    movable(to)?;
-    let listed: BTreeSet<String> = catalogue(store, vault)?
-        .files
-        .into_iter()
-        .map(|known| known.path)
-        .collect();
-    let under = format!("{from}/");
-    let moves: Vec<(String, String)> = if listed.contains(from) {
-        vec![(from.to_owned(), to.to_owned())]
-    } else {
-        listed
-            .iter()
-            .filter_map(|path| {
-                path.strip_prefix(&under)
-                    .map(|rest| (path.clone(), format!("{to}/{rest}")))
-            })
-            .collect()
-    };
-    if moves.is_empty() {
-        return Ok(Renamed::NoSuchFile);
-    }
-    if to == from || to.starts_with(&under) {
-        // Into itself: every new name is under the old one.
-        return Err(crate::StoreError::InvalidPath(
-            to.to_owned(),
-            "a folder cannot move into itself",
-        ));
-    }
-    let trashed = crate::deletion::shared(store, vault)?;
-    for (old, new) in &moves {
-        if trashed.contains_key(old) {
-            return Ok(Renamed::InTrash(old.clone()));
-        }
-        if listed.contains(new) || trashed.contains_key(new) {
-            return Ok(Renamed::Taken(new.clone()));
-        }
-        crate::path::validate(new)?;
-    }
-
-    move_all(store, vault, &moves)?;
-    Ok(Renamed::Moved(moves.len()))
 }
 
 /// Move files, each `(old, new)`, onto names that may be taken, as a file

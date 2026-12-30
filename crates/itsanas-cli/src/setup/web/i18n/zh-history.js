@@ -1,4 +1,53 @@
     // The Chinese table goes on: who changed what, and what new keys kept.
+    'Always on this machine, whatever the limit':
+      '始终保留在此机器上，不受限制影响',
+    'A file or a folder of the account, as the Files screen names it: it opens here with no other machine up. What comes into the folder later is kept too.':
+      '账户中的一个文件或文件夹，名称与“文件”页面所示相同：即使其他机器都关闭，也能在这里打开。之后放进该文件夹的内容也会保留。',
+    'Always keep here':
+      '始终保留在此',
+    'No longer always':
+      '不再始终保留',
+    'always here':
+      '始终在此',
+    '{count} still to fetch':
+      '还有 {count} 个待获取',
+    'It follows the limit of this machine again.':
+      '它重新遵循此机器的限制。',
+    'It stays on this machine. The next round fetches what is missing.':
+      '它会留在此机器上。下一轮同步会获取缺少的内容。',
+    'What takes the space':
+      '空间占用情况',
+    'The account by kind of file, by folder, and its largest files.':
+      '按文件类型、文件夹查看账户，以及最大的文件。',
+    'Folder above':
+      '上一级文件夹',
+    'By folder':
+      '按文件夹',
+    'Largest files':
+      '最大的文件',
+    'The whole account':
+      '整个账户',
+    '1 file': '1 个文件',
+    '{size} in {files}, {here} of it on this machine.':
+      '{files}共 {size}，其中 {here} 在此机器上。',
+    'And {count} smaller folders.':
+      '另有 {count} 个较小的文件夹。',
+    '{size} in the trash of the account, for {days} days.':
+      '{size} 已放入账户回收站，保留 {days} 天。',
+    '{size} let go on this machine alone.':
+      '仅在此机器上释放了 {size}。',
+    'Videos':
+      '视频',
+    'Music and recordings':
+      '音乐和录音',
+    'Documents':
+      '文档',
+    'Archives and installers':
+      '压缩包和安装程序',
+    'Everything else':
+      '其他',
+    'Delete':
+      '删除',
     'Still to send to another machine: {size}':
       '尚待发送到其他设备：{size}',
     'Still to send to another machine: {size}, about {n} min at the present pace':
@@ -55,3 +104,9 @@
       '旧数据保存在：',
     'The old device is still on the account\'s list: it leaves it once the network is reached.':
       '旧设备仍在账户的设备列表中：连接到网络后即会移除。',
+    'ITSaNAS in your other apps':
+      '在其他应用中使用 ITSaNAS',
+    'Show my files when another app opens or saves one':
+      '其他应用打开或保存文件时显示我的文件',
+    'Another app reaches only what you pick for it. Whoever holds this phone unlocked can then see your files without your fingerprint.':
+      '其他应用只能访问你为它选择的内容。这样，任何拿到这部已解锁手机的人都无需你的指纹即可看到你的文件。',

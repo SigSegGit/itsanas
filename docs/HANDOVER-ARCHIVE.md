@@ -11,6 +11,18 @@ both.
 
 ---
 
+## 2026-12-28 — 0.1.36 and 0.1.37, from §0
+
+- **0.1.35 is published (2026-12-28, #539) and on the fleet.** 0.1.36 and 0.1.37 are built and not published: signing is done from
+  Nicolas's computer.
+- **2026-12-28, 0.1.37, what is new:** a replay reads the logs one segment at a time, checked and opened once
+  (`session/pulling.rs`, `itsanas-sync/src/history.rs`); the listing of a large account is made once a question, not once
+  a use (`Store::hold_listing`); the setup page asks the code mailed to the account's address (§8 21 b), and a phone
+  recovers from its own network only; an offer of a lost machine goes (`sharing/offered.rs`). Plan
+  `scripts/sabotage/recover-37.json`, figures in ROADMAP M11. On computers: what is left to send with its time
+  (`left_to_send.rs`, the pace read from two snapshots), one notice when a machine goes silent, and the entry in
+  the list of programs, which the tray makes once (`menu-37.json`).
+
 ## Moved from §0, 2026-12-28
 
 - **2026-12-28, 0.1.36, what is new:** the conflict copies an older version left in no log are settled by each machine

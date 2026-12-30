@@ -17,8 +17,8 @@
       "dead": ""
     },
     "rename: a taken name is replaced": {
-      "file": "crates/itsanas-store/src/catalogue.rs",
-      "live": "        if listed.contains(new) || trashed.contains_key(new) {",
+      "file": "crates/itsanas-store/src/catalogue/moving.rs",
+      "live": "        if listed.contains(new)\n            || trashed.contains_key(new)\n            || staying.contains(&new.to_lowercase())\n        {",
       "dead": "        if false {"
     },
     "versions: brought back beside the newest, not over it": {

@@ -17,7 +17,7 @@ pub(crate) fn keep(
 ) -> Result<()> {
     if size.is_none() && order.is_none() && only.is_empty() {
         report_keeping_settings(config);
-        return Ok(());
+        return report_always(node);
     }
 
     if let Some(order) = order {
@@ -62,6 +62,7 @@ pub(crate) fn keep(
     }
 
     report_keeping_settings(config);
+    report_always(node)?;
 
     // The consequence nobody would guess from the command they just typed.
     //
@@ -100,6 +101,14 @@ pub(crate) fn keep(
         say!("  the order ranks lowest, keeping anything no other machine holds.");
     }
 
+    Ok(())
+}
+
+/// What stays here whatever the limit, a line each.
+fn report_always(node: &Node) -> Result<()> {
+    for line in crate::always::lines(node).map_err(|error| CliError::Usage(error.message()))? {
+        say!("  always here: {line}");
+    }
     Ok(())
 }
 

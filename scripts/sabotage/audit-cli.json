@@ -144,8 +144,8 @@
     },
     "duplicates: this machine only, whatever its trash days": {
       "file": "crates/itsanas-store/src/trash.rs",
-      "live": "rules.mode != crate::deletion::Mode::Local\n        && (",
-      "dead": "rules.days < 99_999\n        && ("
+      "live": "    rules.mode != Mode::Local\n        && (",
+      "dead": "    true\n        && ("
     }
   }
 }

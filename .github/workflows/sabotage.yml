@@ -2,12 +2,15 @@ name: Sabotage
 
 # Every red-team test must go red when its defence is cancelled. Each plan in
 # scripts/sabotage/ names defences; scripts/sabotage.py breaks them one at a
-# time and fails on any that no test notices. It rebuilds per defence, so it
-# runs when a plan changes or on request, not on every push.
+# time and fails on any that no test notices. It rebuilds per defence, so a pull
+# request runs the plans it changes; all of them run once a week, on request, or
+# when the script itself changes.
 # In its own workflow because ci.yml is protected from remote writes.
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "17 2 * * 0"
   pull_request:
     paths:
       - scripts/sabotage/**
@@ -29,15 +32,31 @@ jobs:
       plans: ${{ steps.list.outputs.plans }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - id: list
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           # A plan that runs the emulator suite (send-now.json) needs a device:
           # it is run by hand, not on this runner.
-          echo "plans=$(python3 -c "import glob,json,os; print(json.dumps(sorted(os.path.basename(p)[:-5] for p in glob.glob('scripts/sabotage/*.json') if 'android-e2e' not in ' '.join(json.load(open(p))['command']))))")" >> "$GITHUB_OUTPUT"
+          python3 - <<'EOF' >> "$GITHUB_OUTPUT"
+          import glob, json, os, subprocess
+          plans = [p for p in sorted(glob.glob("scripts/sabotage/*.json"))
+                   if "android-e2e" not in " ".join(json.load(open(p))["command"])]
+          base = os.environ["BASE"]
+          if base:
+              diff = ["git", "diff", "--name-only", f"{base}...HEAD"]
+              changed = set(subprocess.check_output(diff, text=True).split())
+              if "scripts/sabotage.py" not in changed:
+                  plans = [p for p in plans if p in changed]
+          print("plans=" + json.dumps([os.path.basename(p)[:-5] for p in plans]))
+          EOF
 
   sabotage:
     name: Sabotage (${{ matrix.plan }})
     needs: plans
+    if: needs.plans.outputs.plans != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:

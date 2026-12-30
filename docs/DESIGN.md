@@ -1470,6 +1470,12 @@ deterministic, which is not tidiness: the same listing and settings must give
 the same answer on every round, or two rounds disagree and spend a data plan
 swapping the same two files back and forth.
 
+What the person named with `keep --always` comes before all of it: it is kept
+over the budget and outside `--only`, a file freed in it earlier is fetched
+again, and freeing one by hand is refused. The list is this machine's alone
+(`itsanas_store::always`), and follows a rename made anywhere
+(`catalogue::follow_always`), which the logs say. A phone does not let go of it because it has the original.
+
 ### 11.3 Letting go — and the refusal that makes it safe
 
 A budget that only ever refuses is a ratchet. It fills once, and from then on

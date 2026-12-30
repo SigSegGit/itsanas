@@ -30,7 +30,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 @Composable
-internal fun Unlock(onOpen: () -> Unit, complain: (String) -> Unit) {
+internal fun Unlock(onOpen: () -> Unit, onFinger: (() -> Unit)? = null, complain: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var passphrase by remember { mutableStateOf("") }
@@ -54,6 +54,7 @@ internal fun Unlock(onOpen: () -> Unit, complain: (String) -> Unit) {
                     try {
                         orSay(complain, "unknown failure") {
                             Account.unlock(context, passphrase)
+                            Biometric.typed(context)
                             onOpen()
                         }
                     } finally {
@@ -64,6 +65,11 @@ internal fun Unlock(onOpen: () -> Unit, complain: (String) -> Unit) {
             enabled = !busy && passphrase.isNotEmpty(),
             modifier = Modifier.fillMaxWidth().testTag("unlock-open"),
         ) { Text(stringResource(R.string.unlock_open)) }
+        onFinger?.let {
+            TextButton(it, Modifier.fillMaxWidth().testTag("unlock-finger"), enabled = !busy) {
+                Text(stringResource(R.string.unlock_use_finger))
+            }
+        }
         TextButton(
             onClick = {
                 busy = true
@@ -80,6 +86,7 @@ internal fun Unlock(onOpen: () -> Unit, complain: (String) -> Unit) {
                             val chosen = Vault.current(context)
                             if (chosen != null) {
                                 Account.unlock(context, chosen)
+                                Biometric.typed(context)
                                 onOpen()
                             }
                             onlyHere(context, done)?.let(complain)

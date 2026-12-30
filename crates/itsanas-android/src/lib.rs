@@ -55,6 +55,7 @@ mod alike;
 mod folder;
 mod host;
 mod offload;
+mod outside;
 mod pace;
 mod page;
 mod photos;
@@ -476,6 +477,34 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_release(
     })
 }
 
+/// Have a file or a folder always on this phone, or, `on` false, no longer
+/// ([`itsanas_cli::always::set`]): what to tell the person.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_ngas_itsanas_Native_always(
+    mut env: JNIEnv,
+    _class: JClass,
+    path: JString,
+    on: jboolean,
+) -> jstring {
+    let path = text(&mut env, &path, "the path");
+    answer(&mut env, move || {
+        let path = path?;
+        with_node(|node| itsanas_cli::always::set(node, &path, on != 0))
+    })
+}
+
+/// The files that came or changed last, the newest first
+/// ([`itsanas_cli::phone::recent`]).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_ngas_itsanas_Native_recent(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    answer(&mut env, || {
+        with_node(|node| itsanas_cli::phone::recent(node, itsanas_cli::phone::unix_now()))
+    })
+}
+
 /// Put a file into the account.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_fr_ngas_itsanas_Native_put(
@@ -603,6 +632,37 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_trashPutMany(
     answer(&mut env, move || {
         let paths = paths_of(&paths?)?;
         with_node(|node| trash_put_many(node, &paths))
+    })
+}
+
+/// Delete a folder: every file below it, by this machine's rules.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_ngas_itsanas_Native_trashPutFolder(
+    mut env: JNIEnv,
+    _class: JClass,
+    folder: JString,
+) -> jstring {
+    let folder = text(&mut env, &folder, "the folder");
+    answer(&mut env, move || {
+        let folder = folder?;
+        with_node(|node| itsanas_cli::phone::trash_put_folder(node, &folder))
+    })
+}
+
+/// Move many files into a folder, all of them or none
+/// ([`itsanas_cli::phone::move_into`]).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_ngas_itsanas_Native_moveInto(
+    mut env: JNIEnv,
+    _class: JClass,
+    paths: JString,
+    folder: JString,
+) -> jstring {
+    let paths = text(&mut env, &paths, "the paths");
+    let folder = text(&mut env, &folder, "the folder");
+    answer(&mut env, move || {
+        let (paths, folder) = (paths_of(&paths?)?, folder?);
+        with_node(|node| itsanas_cli::phone::move_into(node, &paths, &folder))
     })
 }
 

@@ -75,6 +75,11 @@ enum Core {
     /// Let this phone's copy go once other machines prove they hold it:
     /// `freed`, and the sentence to show.
     static func release(_ path: String) throws -> [String: Any] { try object(itsanas_release(path)) }
+    /// Have a file or a folder always on this iPhone, or, not `on`, no longer.
+    static func always(_ path: String, on: Bool) throws { _ = try take(itsanas_always(path, on)) }
+    /// The files that came or changed last, the newest first: the rows of the
+    /// other lists, with `at` and `by`.
+    static func recent() throws -> [String: Any] { try object(itsanas_recent()) }
     static func sync() throws -> [String: Any] { try object(itsanas_sync(false)) }
 
     /// A new name, or a folder with a slash, on every machine.
@@ -195,7 +200,14 @@ enum Core {
 
     /// Delete as this phone's rules say (Settings, Trash): the days are the
     /// rules' too, so the count passed is not used.
+    /// Every file below `folder`, as `trashPut` for each.
+    static func trashPutFolder(_ folder: String) throws { _ = try take(itsanas_trash_put_folder(folder)) }
+    /// All of `paths` into `folder`, the top of the account when it is empty; or none, and why.
+    static func move(_ paths: [String], into folder: String) throws {
+        _ = try take(itsanas_move_into(json(paths), folder))
+    }
     static func trashPut(_ path: String) throws { _ = try take(itsanas_trash_put(path, 0)) }
+    static func newFolder(_ path: String) throws { _ = try take(itsanas_new_folder(path)) }
     static func trashList() throws -> [String: Any] { try object(itsanas_trash_list()) }
     static func trashRestore(_ path: String) throws { _ = try take(itsanas_trash_restore(home, path)) }
     static func trashDelete(_ path: String) throws { _ = try take(itsanas_trash_delete(path)) }

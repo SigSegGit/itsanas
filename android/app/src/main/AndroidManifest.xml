@@ -144,6 +144,19 @@
                 tools:node="remove" />
         </provider>
 
+        <!-- Documents.kt: the account in the system's file picker. Only the
+             system holds that permission; an application gets what was picked. -->
+        <provider
+            android:name=".Documents"
+            android:authorities="${applicationId}.documents"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+
         <!-- Sharing a downloaded file out to another application needs a
              content URI: a file:// URI has been refused since Android 7. -->
         <provider

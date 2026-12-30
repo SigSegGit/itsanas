@@ -298,6 +298,13 @@
           <div class="controls"><input id="st-keep" class="short" type="number" min="0" step="1" inputmode="numeric"><button type="button" id="st-keep-save">Save</button></div>
           <p id="st-keep-said" class="said" role="status" aria-live="polite"></p>
         </div>
+        <div class="field">
+          <label for="st-always-path">Always on this machine, whatever the limit</label>
+          <p class="help">A file or a folder of the account, as the Files screen names it: it opens here with no other machine up. What comes into the folder later is kept too.</p>
+          <ul id="st-always" class="devices"></ul>
+          <div class="controls"><input id="st-always-path" spellcheck="false" autocapitalize="none" autocomplete="off"><button type="button" id="st-always-add">Always keep here</button></div>
+          <p id="st-always-said" class="said" role="status" aria-live="polite"></p>
+        </div>
         <div class="field" data-feature="metered">
           <label class="choice"><input type="checkbox" id="st-metered"> Download files over mobile data too</label>
         </div>
@@ -452,6 +459,11 @@
         <div class="field">
           <label class="choice"><input type="checkbox" id="st-folder-line"> Name them at the top of the Files screen</label>
         </div>
+      </section>
+      <section class="card" data-feature="phone_folders" aria-labelledby="st-h-outside">
+        <h2 id="st-h-outside">ITSaNAS in your other apps</h2>
+        <label class="choice"><input type="checkbox" id="st-outside"> Show my files when another app opens or saves one</label>
+        <p class="help">Another app reaches only what you pick for it. Whoever holds this phone unlocked can then see your files without your fingerprint.</p>
       </section>
       <section class="card" data-feature="roll" aria-labelledby="st-h-roll">
         <h2 id="st-h-roll">Photos of this iPhone</h2>
@@ -904,6 +916,24 @@
         <label class="choice" id="st-rewind-added-field" hidden><input type="checkbox" id="st-rewind-added"> <span>Also put in the trash the files added since</span></label>
         <div class="controls"><button type="button" id="st-rewind-go" hidden>Put it back as it was</button></div>
         <p id="st-rewind-said" class="said" role="status" aria-live="polite"></p>
+      </section>
+      </details>
+
+      <details class="group" id="st-g-sizes">
+        <summary><span class="group-title">What takes the space</span> <span class="group-help">The account by kind of file, by folder, and its largest files.</span></summary>
+      <section class="card" aria-labelledby="st-h-sizes">
+        <h2 id="st-h-sizes" tabindex="-1">What takes the space</h2>
+        <p id="st-sizes-all"></p>
+        <p id="st-sizes-said" class="said" role="status" aria-live="polite"></p>
+        <h3 id="st-sizes-at"></h3>
+        <div class="controls"><button type="button" id="st-sizes-up" hidden>Folder above</button></div>
+        <ul id="st-sizes-kinds" class="devices"></ul>
+        <div id="st-sizes-folders-field">
+        <h3>By folder</h3>
+        <ul id="st-sizes-folders" class="devices"></ul>
+        </div>
+        <h3>Largest files</h3>
+        <ul id="st-sizes-largest" class="devices"></ul>
       </section>
       </details>
 

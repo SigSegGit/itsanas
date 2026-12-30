@@ -141,6 +141,7 @@ fn every_kotlin_native_call_has_its_rust_entry_point_and_back() {
         include_str!("albums.rs"),
         include_str!("alike.rs"),
         include_str!("offload.rs"),
+        include_str!("outside.rs"),
         include_str!("pace.rs"),
         include_str!("photos.rs"),
         include_str!("whereabouts.rs")

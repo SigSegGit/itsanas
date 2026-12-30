@@ -116,6 +116,7 @@ impl Ask {
                 | "traces.set"
                 | "withdraw"
                 | "duplicates.remove"
+                | "sizes.remove"
                 | "photos.trash"
                 | "email.set"
                 | "email.remove"

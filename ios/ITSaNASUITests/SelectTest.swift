@@ -3,6 +3,25 @@ import XCTest
 /// Several files chosen together are handed to another application together:
 /// one at a time, a person sharing ten photos did it ten times.
 final class SelectTest: E2eCase {
+    /// The folder is made where the order is chosen, and all the files are chosen at once.
+    func testAFolderIsMadeAndEveryFileChosen() throws {
+        try logIn()
+        try syncUntilListed("from-computer.txt")
+        app.buttons["files-sort"].tap()
+        let new = app.buttons["New folder"]
+        try waitFor("there is no way to make a folder") { new.exists }
+        new.tap()
+        let field = app.alerts.firstMatch.textFields["folder-name"]
+        try waitFor("no name is asked for the folder") { field.exists }
+        field.typeText("Trip")
+        app.alerts.firstMatch.buttons["Create"].tap()
+        try waitFor("the folder made is not listed") { app.cells["folder:Trip"].exists }
+        app.buttons["files-select"].tap()
+        app.buttons["files-select-all"].tap()
+        try waitFor("choosing all chose none") { app.cells["file:from-computer.txt"].isSelected }
+        XCTAssertFalse(app.cells["folder:Trip"].isSelected, "a folder was chosen with the files")
+    }
+
     func testTwoFilesAreSharedTogether() throws {
         try logIn()
         try syncUntilListed("from-computer.txt")

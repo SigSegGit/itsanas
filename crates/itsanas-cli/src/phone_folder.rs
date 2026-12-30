@@ -138,7 +138,10 @@ pub fn sent(node: &itsanas_node::Node, listed: &[FolderFile]) -> std::io::Result
         .filter(|file| seen.get(&file.path) == Some(&(file.size, file.modified)))
         .map(FolderFile::in_account)
         .collect();
-    itsanas_store::freed::add_many(node.store.root(), paths.iter().map(String::as_str))
+    // Asked to be here always, it is here whatever becomes of the original.
+    let dir = node.store.root();
+    let may_go = itsanas_store::always::without(dir, paths.iter().map(String::as_str));
+    itsanas_store::freed::add_many(dir, may_go)
 }
 
 /// The files this phone sent that were in its folders at the last walk, by

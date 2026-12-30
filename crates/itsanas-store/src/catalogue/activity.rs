@@ -17,7 +17,7 @@ use crate::store::Store;
 use crate::vault::Vault;
 
 /// How far apart, in seconds, the two halves of a move are written.
-const ONE_MOVE: u64 = 120;
+pub(super) const ONE_MOVE: u64 = 120;
 /// And what the end of a wait in the trash writes: the file and its marker.
 const ONE_END: u64 = 5;
 

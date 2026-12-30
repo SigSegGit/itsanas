@@ -52,6 +52,8 @@ object Background {
         Account.release()
         Front.wake()
         arm(context)
+        Outside.rootsChanged(context)
+        Saving.resume(context)
     }
 
     private fun works(context: Context) =
@@ -75,6 +77,7 @@ object Background {
         listOf(PERIODIC, NOW, NEXT, PHOTO, LIBRARY).forEach(jobs::cancelUniqueWork)
         SendNow.cancel(context)
         context.getSystemService(AlarmManager::class.java)?.cancel(wake(context))
+        Outside.rootsChanged(context)
     }
 
     /** A pass now, under a job of its own, which the system runs first while its quota lasts. */

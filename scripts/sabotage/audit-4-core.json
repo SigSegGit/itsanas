@@ -239,8 +239,8 @@
     },
     "audit 4: a photo no sealed log names stays": {
       "file": "crates/itsanas-cli/src/phone/offload.rs",
-      "live": "        !unsealed.contains(&original.path)\n",
-      "dead": "        (!unsealed.contains(&original.path) || true)\n"
+      "live": "            && !unsealed.contains(&original.path)\n",
+      "dead": ""
     },
     "audit 5: a day alone is counted over restarts": {
       "file": "crates/itsanas-store/src/store/own_log.rs",

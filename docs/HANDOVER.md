@@ -11,8 +11,8 @@ contract.
 <!-- ITSANAS-STATE
 NEXT: 8.32
 TITLE: The gate before opening: aged accounts on the fleet, the ageing test, the second audit (§8 32)
-WRITTEN-AT: 2026-12-28
-BASE: f4d70946
+WRITTEN-AT: 2026-12-30
+BASE: b1800f60
 -->
 
 Read this section, then §8. Nothing else is needed to continue. The block
@@ -20,20 +20,19 @@ above names the next step and `scripts/check-handover.py` keeps it honest;
 whether CI is green and whether a PR is open are facts for `git` and `gh`,
 never for this file.
 
-**State now (2026-12-28).** Older: [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md). `news.txt`'s `[version]` must be the one released.
+**State now (2026-12-30).** Older: [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md). `news.txt`'s `[version]` must be the one released.
 
-- **0.1.35 is published (2026-12-28, #539) and on the fleet.** 0.1.36 and 0.1.37 are built and not published: signing is done from
-  Nicolas's computer.
-- **2026-12-28, 0.1.37, what is new:** a replay reads the logs one segment at a time, checked and opened once
-  (`session/pulling.rs`, `itsanas-sync/src/history.rs`); the listing of a large account is made once a question, not once
-  a use (`Store::hold_listing`); the setup page asks the code mailed to the account's address (§8 21 b), and a phone
-  recovers from its own network only; an offer of a lost machine goes (`sharing/offered.rs`). Plan
-  `scripts/sabotage/recover-37.json`, figures in ROADMAP M11. On computers: what is left to send with its time
-  (`left_to_send.rs`, the pace read from two snapshots), one notice when a machine goes silent, and the entry in
-  the list of programs, which the tray makes once (`menu-37.json`).
+- **0.1.37 is published (2026-12-30, #542)**; the fleet takes it by itself.
+- **In flight, 0.1.38:** what is always here (`itsanas_store::always`, ranked first by
+  `itsanas_policy::keeping`), what takes the space (`sizes.rs`, `kinds.rs`), the files that came last on a
+  phone (`phone/recent.rs`), files moved together and folders renamed or deleted from a phone
+  (`catalogue/moving.rs`, `Moving.kt`), a folder sorted and a file's details on a phone (`Listing.kt`,
+  `Listing.swift`); the account in Android's file picker (`Documents.kt`, `Saving.kt`, `phone/reading.rs`, plan
+  `outside.json`), folders made before they hold a file (`itsanas_store::made`), several files added, saved out and a
+  delete undone (`FileGestures.kt`), and one way to ask for a fingerprint (`Biometric.ask`). `sabotage.yml` runs the plans a pull request changes, and all of them weekly. Plan `scripts/sabotage/always.json`.
 - **Last passes:** the second full audit (three readings of the whole code, 24 defects, 0.1.34) and two red teams on the
   0.1.34 diff, 2026-12-24; two on the several-coordinators and countries diff, 2026-12-25 (twelve defects, then eleven, all fixed), one on what probes prove (seven, six fixed, one accepted),
-  one on reserved room (eleven) and one on the gallery and the import (nine), 2026-12-26, all fixed; the third audit, of what came since 0.1.34 (ledger, coordinators, what hosts sign, import), 2026-12-26, all fixed; one on the photo library of an iPhone (nine, all fixed), 2026-12-26; one on copies with two members (ten), four readers on the rules of a host's word before they were written and three on their code (fifteen), 2026-12-26, all fixed; a full audit in two halves, four readers each (25 defects: 23 closed, one said in ARCHITECTURE §5, one in §9; `audit-2.json`, `audit-2b.json`) and a red team on its fixes (five, all fixed), 2026-12-26; a third one of what was read least, four readers (33, all fixed), 2026-12-27; Rodin on the roadmap, 2026-12-22 (#526). Two red teams on the 0.1.36 diff, 2026-12-28 (fifteen defects: thirteen fixed, two in §9), one on the 0.1.37 diff (four, all fixed). Next: Rodin after ten merged pull requests.
+  one on reserved room (eleven) and one on the gallery and the import (nine), 2026-12-26, all fixed; the third audit, of what came since 0.1.34 (ledger, coordinators, what hosts sign, import), 2026-12-26, all fixed; one on the photo library of an iPhone (nine, all fixed), 2026-12-26; one on copies with two members (ten), four readers on the rules of a host's word before they were written and three on their code (fifteen), 2026-12-26, all fixed; a full audit in two halves, four readers each (25 defects: 23 closed, one said in ARCHITECTURE §5, one in §9; `audit-2.json`, `audit-2b.json`) and a red team on its fixes (five, all fixed), 2026-12-26; a third one of what was read least, four readers (33, all fixed), 2026-12-27; Rodin on the roadmap, 2026-12-22 (#526). Two red teams on the 0.1.36 diff, 2026-12-28 (fifteen defects: thirteen fixed, two in §9), one on the 0.1.37 diff (four, all fixed). Three on the 0.1.38 diff, 2026-12-30 (thirteen, then eleven, then six in the fixes, all fixed). Rodin on the state of things, 2026-12-30. Next: Rodin after ten merged pull requests.
 - **Waits for people:** Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and
   F between all of them through the account itself and ends in `PASS kit-day`; the partner's page

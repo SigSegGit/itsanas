@@ -183,6 +183,8 @@ private fun App(shared: (Int) -> List<Uri>) {
                 // The fingerprint or face check below decides, even over a node
                 // the background opened with its own copy of the passphrase.
                 Screen.Biometric
+            } else if (Biometric.wantsPassphrase(context)) {
+                Screen.Locked
             } else if (Account.open) {
                 // The process lived on, and the node with it.
                 Screen.Ready
@@ -346,31 +348,30 @@ private fun App(shared: (Int) -> List<Uri>) {
                     }
                 }
                 LaunchedEffect(Unit) {
-                    val activity = context as FragmentActivity
-                    Biometric.unlock(activity, { passphrase ->
-                        scope.launch {
-                            screen = try {
-                                // Opened by the background already: the check was the point,
-                                // but what it holds must be what opened the node.
-                                if (Account.open) {
-                                    val kept = Vault.current(context)
-                                    check(kept == null || kept == passphrase) { context.getString(R.string.biometric_stale) }
-                                    Vault.keep(context, passphrase)
-                                } else {
-                                    Account.unlock(context, passphrase)
-                                }
-                                Background.opened(context)
-                                Screen.Ready
-                            } catch (error: Throwable) {
-                                if (error is CancellationException) throw error
-                                // What the fingerprint holds opened nothing: the passphrase
-                                // was changed since. Typing it works; asking again never would.
-                                Biometric.disable(context)
-                                complaint = error.message
-                                Screen.Locked
+                    val passphrase = Biometric.ask(context as FragmentActivity)
+                    screen = if (passphrase == null) {
+                        Screen.Locked
+                    } else {
+                        try {
+                            // Opened by the background already: the check was the point,
+                            // but what it holds must be what opened the node.
+                            if (Account.open && Vault.current(context) == passphrase) {
+                                Vault.keep(context, passphrase)
+                            } else {
+                                Account.unlock(context, passphrase)
                             }
+                            Background.opened(context)
+                            Screen.Ready
+                        } catch (error: Throwable) {
+                            if (error is CancellationException) throw error
+                            // The passphrase was changed since: typing it works, asking again
+                            // never would. Any other failure is not the fingerprint's, which stays.
+                            val stale = Account.refusedPassphrase(error)
+                            if (stale) Biometric.lost(context)
+                            complaint = if (stale) context.getString(R.string.biometric_stale) else error.message
+                            Screen.Locked
                         }
-                    }, { screen = Screen.Locked })
+                    }
                 }
             }
             is Screen.Page -> Page(
@@ -388,6 +389,8 @@ private fun App(shared: (Int) -> List<Uri>) {
             )
             Screen.Locked -> Unlock(
                 onOpen = { Background.opened(context); screen = Screen.Ready },
+                // The check was put off, or the system took it away: asked again, not lost.
+                onFinger = if (Biometric.enabled(context)) ({ screen = Screen.Biometric }) else null,
                 complain = { complaint = it },
             )
             Screen.Ready -> {

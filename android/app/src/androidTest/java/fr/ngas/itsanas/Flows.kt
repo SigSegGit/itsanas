@@ -69,6 +69,13 @@ object Flows {
         compose.onNodeWithTag(tag).performClick()
     }
 
+    /** A line of the menu of the one file listed. */
+    fun fileMenu(compose: ComposeTestRule, tag: String) {
+        click(compose, "file-more")
+        waitTag(compose, tag, "the menu of a file does not offer $tag", 10)
+        click(compose, tag)
+    }
+
     /** What a node shows, as one string. */
     /** What a field shows as typed (its label is Text too), else the node's text. */
     fun textOf(compose: ComposeTestRule, tag: String): String {
@@ -173,7 +180,18 @@ object Flows {
 
     fun openSettings(compose: ComposeTestRule) {
         click(compose, "files-settings")
-        E2e.waitFor("Settings never opened") { E2e.onSection("settings") }
+        // On the emulator a tap on a list just drawn was lost (2026-12-29): nothing
+        // opened for thirty seconds. Tapped again, and said, while Files is still up.
+        var tapped = System.nanoTime()
+        E2e.waitFor("Settings never opened") {
+            val open = E2e.onSection("settings")
+            if (!open && System.nanoTime() - tapped > RETAP_NANOS && has(compose, "files-settings")) {
+                android.util.Log.w("e2e", "the Settings tap did nothing")
+                click(compose, "files-settings")
+                tapped = System.nanoTime()
+            }
+            open
+        }
     }
 
     fun okInDialog() {

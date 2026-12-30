@@ -128,6 +128,7 @@ const APP_JS: &str = concat!(
     include_str!("app/email.js"),
     include_str!("app/usage.js"),
     include_str!("app/duplicates.js"),
+    include_str!("app/sizes.js"),
     include_str!("app/activity.js"),
     include_str!("app/rewind.js"),
     include_str!("app/proof.js"),

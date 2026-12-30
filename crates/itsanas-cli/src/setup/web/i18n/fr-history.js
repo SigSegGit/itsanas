@@ -1,4 +1,53 @@
     // The French table goes on: who changed what, and what new keys kept.
+    'Always on this machine, whatever the limit':
+      'Toujours sur cette machine, quelle que soit la limite',
+    'A file or a folder of the account, as the Files screen names it: it opens here with no other machine up. What comes into the folder later is kept too.':
+      'Un fichier ou un dossier du compte, avec le nom que montre l’écran Fichiers : il s’ouvre ici sans qu’aucune autre machine soit allumée. Ce qui arrive plus tard dans le dossier est gardé aussi.',
+    'Always keep here':
+      'Toujours garder ici',
+    'No longer always':
+      'Ne plus toujours garder',
+    'always here':
+      'toujours ici',
+    '{count} still to fetch':
+      '{count} encore à récupérer',
+    'It follows the limit of this machine again.':
+      'Il suit de nouveau la limite de cette machine.',
+    'It stays on this machine. The next round fetches what is missing.':
+      'Il reste sur cette machine. Le prochain passage récupère ce qui manque.',
+    'What takes the space':
+      'Ce qui prend la place',
+    'The account by kind of file, by folder, and its largest files.':
+      'Le compte par type de fichier, par dossier, et ses plus gros fichiers.',
+    'Folder above':
+      'Dossier au-dessus',
+    'By folder':
+      'Par dossier',
+    'Largest files':
+      'Les plus gros fichiers',
+    'The whole account':
+      'Tout le compte',
+    '1 file': '1 fichier',
+    '{size} in {files}, {here} of it on this machine.':
+      '{size} dans {files}, dont {here} sur cette machine.',
+    'And {count} smaller folders.':
+      'Et {count} dossiers plus petits.',
+    '{size} in the trash of the account, for {days} days.':
+      '{size} dans la corbeille du compte, pour {days} jours.',
+    '{size} let go on this machine alone.':
+      '{size} libérés sur cette machine seulement.',
+    'Videos':
+      'Vidéos',
+    'Music and recordings':
+      'Musique et enregistrements',
+    'Documents':
+      'Documents',
+    'Archives and installers':
+      'Archives et installateurs',
+    'Everything else':
+      'Tout le reste',
+    'Delete':
+      'Supprimer',
     'Still to send to another machine: {size}':
       'Reste à envoyer sur une autre machine : {size}',
     'Still to send to another machine: {size}, about {n} min at the present pace':
@@ -55,3 +104,9 @@
       'Les anciennes données sont gardées dans :',
     'The old device is still on the account\'s list: it leaves it once the network is reached.':
       'L’ancien appareil est encore dans la liste du compte : il en sort dès que le réseau est joint.',
+    'ITSaNAS in your other apps':
+      'ITSaNAS dans vos autres applications',
+    'Show my files when another app opens or saves one':
+      'Montrer mes fichiers quand une autre application en ouvre ou en enregistre un',
+    'Another app reaches only what you pick for it. Whoever holds this phone unlocked can then see your files without your fingerprint.':
+      'Une autre application n’atteint que ce que vous choisissez pour elle. Qui tient ce téléphone déverrouillé peut alors voir vos fichiers sans votre empreinte.',

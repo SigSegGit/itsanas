@@ -16,10 +16,14 @@ import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.SaveAlt
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -40,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
@@ -52,7 +57,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun FolderRow(folder: KnownFolder, onOpen: () -> Unit) {
+internal fun FolderRow(
+    folder: KnownFolder,
+    onAlways: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+    onOpen: () -> Unit,
+) {
     Card(
         onOpen,
         Modifier
@@ -84,13 +95,40 @@ internal fun FolderRow(folder: KnownFolder, onOpen: () -> Unit) {
                         if (folder.notHere > 0) {
                             append(" · ${stringResource(R.string.tree_not_here, folder.notHere)}")
                         }
+                        if (folder.always != null) append(" · ${stringResource(R.string.always_here)}")
                     },
                     style = MaterialTheme.typography.labelSmall,
                 )
             }
+            FolderMenu(folder, onAlways, onRename, onDelete)
         }
     }
 }
+
+/** What a folder is asked, with all that is below it. */
+@Composable
+private fun FolderMenu(folder: KnownFolder, onAlways: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+
+    @Composable
+    fun line(tag: String, words: Int, icon: ImageVector, act: () -> Unit) =
+        MenuLine(tag, words, icon) { open = false; act() }
+    IconButton({ open = true }, Modifier.testTag("folder-more")) {
+        Icon(Icons.Default.MoreVert, stringResource(R.string.files_more_chosen))
+        DropdownMenu(open, { open = false }) {
+            // In a folder that is always here, it is changed on that one.
+            if (folder.always == null || folder.always == folder.path) {
+                line("folder-always", if (folder.always == null) R.string.always_on else R.string.always_off, Icons.Default.PushPin, onAlways)
+            }
+            line("folder-rename", R.string.files_rename_chosen, Icons.Default.Edit, onRename)
+            line("folder-delete", R.string.file_delete, Icons.Default.Delete, onDelete)
+        }
+    }
+}
+
+@Composable
+private fun MenuLine(tag: String, words: Int, icon: ImageVector, act: () -> Unit) =
+    DropdownMenuItem({ Text(stringResource(words)) }, act, Modifier.testTag(tag), { Icon(icon, null) })
 
 @Composable
 internal fun FileRow(
@@ -100,20 +138,25 @@ internal fun FileRow(
     onChoose: () -> Unit,
     onOpen: () -> Unit,
     onShare: () -> Unit,
-    onDelete: () -> Unit,
+    onSave: () -> Unit,
+    onDetails: () -> Unit,
     onFree: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
     /** Where it is, for a list that is not one folder's. */
     folder: String = "",
 ) {
     val choose = stringResource(R.string.photo_pick)
+    val opening = stringResource(if (file.within) R.string.file_open else R.string.file_fetch)
+    val context = LocalContext.current
     Card(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp)
             .testTag("file-row")
-            // A long press chooses the file; once one is chosen, a tap chooses or drops another.
-            .pointerInput(selecting) {
-                detectTapGestures(onLongPress = { onChoose() }, onTap = { if (selecting) onChoose() })
+            // A tap opens the file, a long press chooses it; once one is chosen, a tap chooses or drops another.
+            .pointerInput(selecting, file) {
+                detectTapGestures(onLongPress = { onChoose() }, onTap = { if (selecting) onChoose() else onOpen() })
             }
             // The same without a finger: TalkBack does only what a row says it can.
             .semantics(mergeDescendants = true) {
@@ -121,6 +164,8 @@ internal fun FileRow(
                 if (selecting) {
                     selected = chosen
                     onClick(choose) { onChoose(); true }
+                } else {
+                    onClick(opening) { onOpen(); true }
                 }
             },
         colors = if (chosen) {
@@ -140,52 +185,91 @@ internal fun FileRow(
                     null,
                     Modifier.padding(end = 8.dp),
                 )
+            } else {
+                FileFace(file)
             }
             Column(Modifier.weight(1f)) {
                 Text(
                     file.name,
                     style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
+                    // Whole, but for the longest: files of one folder often differ by their last letters.
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     buildString {
                         append(humanSize(file.size))
+                        // The recent files say it as "an hour ago", with the machine.
+                        if (file.by == null) changedOn(context, file.modifiedUnix)?.let { append(" · $it") }
                         if (!file.within) append(" · ${stringResource(R.string.file_not_here)}")
+                        if (file.always != null) append(" · ${stringResource(R.string.always_here)}")
                         if (folder.isNotEmpty()) append(" · $folder")
+                        file.by?.let {
+                            append(" · $it, ${android.text.format.DateUtils.getRelativeTimeSpanString(file.at * 1000)}")
+                        }
                     },
                     style = MaterialTheme.typography.labelSmall,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(onOpen) {
-                Icon(
-                    if (file.within) Icons.Default.OpenInNew else Icons.Default.CloudDownload,
-                    stringResource(if (file.within) R.string.file_open else R.string.file_fetch),
-                )
+            if (!selecting) FileMenu(file, onOpen, onShare, onSave, onDetails, onFree, onRename, onDelete)
+        }
+    }
+}
+
+/** What a file is asked: in one menu, since four buttons beside a name left it a few letters. */
+@Composable
+private fun FileMenu(
+    file: Known,
+    onOpen: () -> Unit,
+    onShare: () -> Unit,
+    onSave: () -> Unit,
+    onDetails: () -> Unit,
+    onFree: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+
+    @Composable
+    fun line(tag: String, words: Int, icon: ImageVector, act: () -> Unit) =
+        MenuLine(tag, words, icon) { open = false; act() }
+    IconButton({ open = true }, Modifier.testTag("file-more")) {
+        Icon(Icons.Default.MoreVert, stringResource(R.string.files_more_chosen))
+        DropdownMenu(open, { open = false }) {
+            if (file.within) {
+                line("file-open", R.string.file_open, Icons.Default.OpenInNew, onOpen)
+            } else {
+                line("file-open", R.string.file_fetch, Icons.Default.CloudDownload, onOpen)
             }
-            IconButton(onShare, Modifier.testTag("file-share")) {
-                Icon(Icons.Default.Share, stringResource(R.string.file_share))
+            line("file-share", R.string.file_share, Icons.Default.Share, onShare)
+            line("file-save", R.string.file_save, Icons.Default.SaveAlt, onSave)
+            line("file-details", R.string.photo_details, Icons.Default.Info, onDetails)
+            if (file.here && file.always == null) {
+                line("file-free", R.string.file_free, Icons.Default.CloudUpload, onFree)
             }
-            if (file.here) {
-                IconButton(onFree, Modifier.testTag("file-free")) {
-                    Icon(Icons.Default.CloudUpload, stringResource(R.string.file_free))
-                }
-            }
-            IconButton(onDelete, Modifier.testTag("file-delete")) { Icon(Icons.Default.Delete, stringResource(R.string.file_delete)) }
+            line("file-rename", R.string.files_rename_chosen, Icons.Default.Edit, onRename)
+            line("file-delete", R.string.file_delete, Icons.Default.Delete, onDelete)
         }
     }
 }
 
 /** What a delete asks, in the words of this phone's rules: one file named, several counted. */
 @Composable
-internal fun DeleteDialog(files: List<Known>, onKeep: () -> Unit, shared: Boolean = false, onDelete: () -> Unit) {
+internal fun DeleteDialog(
+    files: List<Known>,
+    onKeep: () -> Unit,
+    shared: Boolean = false,
+    /** For a folder, whose files are not listed here. */
+    title: String? = null,
+    onDelete: () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = onKeep,
         title = {
             Text(
-                if (files.size == 1) {
+                title ?: if (files.size == 1) {
                     stringResource(R.string.delete_title, files[0].name)
                 } else {
                     stringResource(R.string.delete_title_many, files.size)
@@ -275,7 +359,13 @@ internal fun ChosenBar(
     onDelete: () -> Unit,
     onRename: (() -> Unit)?,
     onVersions: (() -> Unit)?,
+    onAll: () -> Unit,
+    onSave: () -> Unit,
     onSend: () -> Unit,
+    onMove: () -> Unit,
+    /** Whether the files chosen are to be always here from now on, or no longer. */
+    always: Boolean,
+    onAlways: () -> Unit,
     onShare: () -> Unit,
 ) {
     Row(
@@ -301,29 +391,35 @@ internal fun ChosenBar(
         IconButton(onDelete, Modifier.testTag("files-delete-chosen")) {
             Icon(Icons.Default.Delete, stringResource(R.string.files_delete_chosen))
         }
-        ChosenMenu(onSend, onRename, onVersions)
+        ChosenMenu(onAll, onSave, onSend, onMove, onRename, onVersions, always, onAlways)
     }
 }
 
 /** What is done less often with the files chosen. A new name, which moves a file too, and versions are for one alone. */
 @Composable
-private fun ChosenMenu(onSend: () -> Unit, onRename: (() -> Unit)?, onVersions: (() -> Unit)?) {
+private fun ChosenMenu(
+    onAll: () -> Unit,
+    onSave: () -> Unit,
+    onSend: () -> Unit,
+    onMove: () -> Unit,
+    onRename: (() -> Unit)?,
+    onVersions: (() -> Unit)?,
+    always: Boolean,
+    onAlways: () -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
 
     @Composable
-    fun line(tag: String, words: Int, icon: ImageVector, act: () -> Unit) = DropdownMenuItem(
-        { Text(stringResource(words)) },
-        {
-            open = false
-            act()
-        },
-        Modifier.testTag(tag),
-        { Icon(icon, null) },
-    )
+    fun line(tag: String, words: Int, icon: ImageVector, act: () -> Unit) =
+        MenuLine(tag, words, icon) { open = false; act() }
     IconButton({ open = true }, Modifier.testTag("files-more-chosen")) {
         Icon(Icons.Default.MoreVert, stringResource(R.string.files_more_chosen))
         DropdownMenu(open, { open = false }) {
+            line("files-choose-all", R.string.files_choose_all, Icons.Default.SelectAll, onAll)
+            line("files-save-chosen", R.string.file_save, Icons.Default.SaveAlt, onSave)
             line("files-send-chosen", R.string.member_send, Icons.Default.PersonAdd, onSend)
+            line("files-move-chosen", R.string.move_chosen, Icons.Default.Folder, onMove)
+            line("files-always-chosen", if (always) R.string.always_on else R.string.always_off, Icons.Default.PushPin, onAlways)
             onRename?.let { line("files-rename-chosen", R.string.files_rename_chosen, Icons.Default.Edit, it) }
             onVersions?.let { line("files-versions-chosen", R.string.files_versions_chosen, Icons.Default.History, it) }
         }

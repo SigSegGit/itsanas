@@ -185,6 +185,7 @@ pub(super) fn state_json(ctx: &Context) -> String {
                     "upkeep",
                     "folders",
                     "folder-line",
+                    "outside",
                     "media",
                     "permissions",
                     "roll",

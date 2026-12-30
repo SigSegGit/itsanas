@@ -10,7 +10,10 @@ use jni::sys::{jboolean, jbyteArray, jint, jlong, jstring};
 use crate::{answer, caught, text, throw, with_node};
 
 /// [`answer`] for bytes; `None` is Kotlin's null.
-fn bytes(env: &mut JNIEnv, body: impl FnOnce() -> Result<Option<Vec<u8>>, Failure>) -> jbyteArray {
+pub(crate) fn bytes(
+    env: &mut JNIEnv,
+    body: impl FnOnce() -> Result<Option<Vec<u8>>, Failure>,
+) -> jbyteArray {
     let Some(Some(bytes)) = caught(env, body) else {
         return std::ptr::null_mut();
     };

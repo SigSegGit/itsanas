@@ -10,7 +10,7 @@
     // Each bad word says what was detected and what to do about it.
     stale: [N('Running, but its status has not been updated for {n} min: restart it if this lasts'), 'bad'],
     // MVP.md test L: the daemon runs, the person's files are not elsewhere yet.
-    exposed: [N('Running, but fewer than 2 complete copies of your files are elsewhere right now: your other machines are unreachable or refusing, or there is none yet (itsanas status says which)'), 'bad'],
+    exposed: [N('Running, but fewer than 2 complete copies of your files are elsewhere right now: your other machines are unreachable or refusing, or there is none yet: My machines, below, says which'), 'bad'],
     short: [N('Running, but this disk no longer has room for what it pledged: lower the pledge'), 'bad'],
     // ARCHITECTURE §7: rounds that reach no other machine for hours, and a
     // vault that refuses the daemon's write probe.
@@ -20,7 +20,7 @@
     failing: [N('Running, but a machine failed a storage check: what it holds no longer counts as a copy'), 'bad'],
     lowdisk: [N('Running, but this disk is nearly full: free some room before writes start to fail'), 'bad'],
     // A machine of the account unheard for over 30 hours (`unseen.rs`, `SILENT_AFTER`).
-    unseen: [N('Running, but a machine of your account has not been seen for more than a day: its files since then are not backed up here (itsanas status says which)'), 'bad'],
+    unseen: [N('Running, but a machine of your account has not been seen for more than a day: its files since then are not backed up here: My machines, below, says which'), 'bad'],
     stopped: [N('Not running'), 'bad'],
     departed: [N('This machine has left the network'), 'bad'],
     unknown: [N('No status yet: the service has not written one'), ''],
@@ -342,7 +342,7 @@
       const label = document.createElement('span');
       const words = [folder.name];
       if (folder.files) {
-        words.push(t('{count} files').replace('{count}', folder.files), folder.bytes < 1e9 ? Math.ceil(folder.bytes / 1e6) + ' ' + t('MB') : gigabytes(folder.bytes));
+        words.push(filesOf(folder.files), folder.bytes < 1e9 ? Math.ceil(folder.bytes / 1e6) + ' ' + t('MB') : gigabytes(folder.bytes));
       }
       if (folder.origin) { words.push(names[folder.origin] || folder.origin); }
       label.textContent = words.join(' \u00b7 ') + ' ';

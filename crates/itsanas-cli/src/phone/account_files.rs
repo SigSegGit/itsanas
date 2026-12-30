@@ -61,20 +61,79 @@ pub fn put_beside(node: &Node, name: &str, source: &str) -> Answer {
     let _one = ONE
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let name = itsanas_store::path::holdable(name.rsplit(['/', '\\']).next().unwrap_or(name));
-    let taken: std::collections::BTreeSet<String> =
-        itsanas_store::catalogue(&node.store, &node.vault)?
-            .files
-            .iter()
-            .map(|known| known.path.split('/').next().unwrap_or_default())
-            .map(str::to_lowercase)
-            .collect();
+    put_file(node, &free_path(node, "", name)?, source)
+}
+
+/// Where `name` goes in `folder`, the top of the account when it is empty, for
+/// something new there: under a name every machine can hold, and none a file or
+/// a folder has, in the trash or not. "name (2)" beside "name".
+///
+/// # Errors
+///
+/// When the store cannot be read.
+pub fn free_path(node: &Node, folder: &str, name: &str) -> Result<String, Failure> {
+    let folder = folder.trim_matches('/');
+    let inside = |path: &str| match folder {
+        "" => format!("/{path}"),
+        folder => path.strip_prefix(folder).unwrap_or_default().to_owned(),
+    };
+    let known = itsanas_store::catalogue(&node.store, &node.vault)?.files;
+    let made = itsanas_store::made::list(node.store.root());
+    let taken: std::collections::BTreeSet<String> = known
+        .iter()
+        .map(|known| &known.path)
+        .chain(&made)
+        .filter_map(|path| {
+            Some(
+                inside(path)
+                    .strip_prefix('/')?
+                    .split('/')
+                    .next()?
+                    .to_lowercase(),
+            )
+        })
+        .collect();
+    let place = |name: &str| match folder {
+        "" => itsanas_store::path::holdable(name),
+        folder => itsanas_store::path::holdable(&format!("{folder}/{name}")),
+    };
+    // As it will be there: a name Windows cannot hold is given another.
+    let whole = place(name.rsplit(['/', '\\']).next().unwrap_or(name));
+    let name = whole.rsplit('/').next().unwrap_or(&whole);
     let dot = name.rfind('.').filter(|dot| *dot > 0).unwrap_or(name.len());
     let others = (2..).map(|n| format!("{} ({n}){}", &name[..dot], &name[dot..]));
-    let free = std::iter::once(name.clone())
+    let free = std::iter::once(name.to_owned())
         .chain(others)
         .find(|name| !taken.contains(&name.to_lowercase()));
-    put_file(node, &free.unwrap_or(name), source)
+    Ok(place(&free.unwrap_or_else(|| name.to_owned())))
+}
+
+/// Make the folder `path` on this phone, empty until a file is in it: what is
+/// there already is opened, and a file of that name refused.
+pub fn new_folder(node: &Node, path: &str) -> Answer {
+    let path = itsanas_store::path::holdable(path.trim().trim_matches('/'));
+    let same = |other: &str| other.to_lowercase() == path.to_lowercase();
+    let files = shown(node)?.0;
+    let made = itsanas_store::made::list(node.store.root());
+    if let Some(file) = files.iter().find(|file| same(&file.path)) {
+        return Err(Failure::Usage(format!(
+            "{} is already a file of the account",
+            file.path
+        )));
+    }
+    // One a file goes through, or made here: whatever its letters, it is that one.
+    let folders = files
+        .iter()
+        .map(|file| &file.path)
+        .flat_map(|path| path.match_indices('/').map(|(at, _)| &path[..at]));
+    let there = folders
+        .chain(made.iter().map(String::as_str))
+        .find(|folder| same(folder));
+    if let Some(folder) = there {
+        return Ok(serde_json::json!({ "path": folder }).to_string());
+    }
+    itsanas_store::made::add(node.store.root(), &path)?;
+    Ok(serde_json::json!({ "path": path }).to_string())
 }
 
 /// Write `source` at `path`, without sealing the segment: a caller that writes
@@ -114,8 +173,50 @@ pub fn write_file(
 /// taken, a file in the trash or nothing at the old name is a sentence for the
 /// person, and nothing moved.
 pub fn rename(node: &Node, from: &str, to: &str) -> Answer {
+    use itsanas_store::{Renamed, made};
+    let failed = |error: std::io::Error| Failure::Usage(error.to_string());
+    let renamed = itsanas_store::rename_known(&node.store, &node.vault, from, to)?;
+    let is_made = made::list(node.store.root()).contains(from.trim_matches('/'));
+    let answer = match renamed {
+        // Made here and empty still: its name alone changes, to one nothing has.
+        Renamed::NoSuchFile if is_made => {
+            itsanas_store::path::validate(to)?;
+            let (folder, name) = to.rsplit_once('/').unwrap_or(("", to));
+            // The same letters in another case are its own name still.
+            if to.to_lowercase() != from.to_lowercase() && free_path(node, folder, name)? != to {
+                return Err(Failure::Usage(format!(
+                    "{to} is taken, or no machine could hold that name"
+                )));
+            }
+            itsanas_store::always::renamed(node.store.root(), from, to).map_err(failed)?;
+            Ok(serde_json::json!({ "moved": 0 }).to_string())
+        }
+        renamed => moved(renamed, from),
+    }?;
+    made::renamed(node.store.root(), from, to).map_err(failed)?;
+    Ok(answer)
+}
+
+/// Move several files into `folder`, the top of the account when it is empty,
+/// on every machine: all of them, or none and why.
+pub fn move_into(node: &Node, paths: &[String], folder: &str) -> Answer {
+    let folder = folder.trim().trim_matches('/');
+    let answer = moved(
+        itsanas_store::move_into(&node.store, &node.vault, paths, folder)?,
+        paths.first().map_or("", String::as_str),
+    )?;
+    for path in paths {
+        let name = path.rsplit('/').next().unwrap_or(path);
+        let to = format!("{folder}/{name}");
+        itsanas_store::always::renamed(node.store.root(), path, &to)
+            .map_err(|error| Failure::Usage(error.to_string()))?;
+    }
+    Ok(answer)
+}
+
+fn moved(renamed: itsanas_store::Renamed, from: &str) -> Answer {
     use itsanas_store::Renamed;
-    match itsanas_store::rename_known(&node.store, &node.vault, from, to)? {
+    match renamed {
         Renamed::Moved(count) => Ok(serde_json::json!({ "moved": count }).to_string()),
         Renamed::NoSuchFile => Err(Failure::Usage(format!("{from} is not in the account"))),
         Renamed::Taken(name) => Err(Failure::Usage(format!(
@@ -194,9 +295,35 @@ pub fn list_all(node: &Node) -> Answer {
     Ok(serde_json::json!({ "files": files, "complete": complete }).to_string())
 }
 
+/// One file as [`list_at`] says it: `{"files": [row]}`, none when the account
+/// has none there. What another application asks about a file must not cost the
+/// reading of the whole account.
+pub fn file_at(node: &Node, path: &str) -> Answer {
+    let known = itsanas_store::known_at(&node.store, &node.vault, path)?;
+    let hidden = purged_trash(node)?;
+    let originals = Originals::of(&node.home);
+    let files: Vec<_> = known
+        .iter()
+        .filter(|file| !hidden.contains_key(&file.path))
+        .map(|file| {
+            serde_json::json!({
+                "path": file.path,
+                "size": file.size,
+                "modified": file.modified_unix,
+                "here": file.presence == itsanas_store::Presence::Local,
+                "onPhone": originals.holding(file),
+                "look": super::photos::look(node, &file.path, &file.content_hash),
+            })
+        })
+        .collect();
+    Ok(serde_json::json!({ "files": files }).to_string())
+}
+
 /// One folder of the account, the trash hidden: what a phone's `listAt` answers.
 pub fn list_at(node: &Node, folder: &str) -> Answer {
     let originals = Originals::of(&node.home);
+    let always = itsanas_store::always::list(node.store.root());
+    let kept = |path: &str| itsanas_store::always::by(&always, path);
     let entries: Vec<_> = shown(node)?
         .0
         .into_iter()
@@ -206,9 +333,11 @@ pub fn list_at(node: &Node, folder: &str) -> Answer {
             path: file.path,
             size: file.size,
             modified_unix: file.modified_unix,
+            content_hash: file.content_hash,
         })
         .collect();
-    let level = crate::file_tree::level(&entries, folder);
+    let made = itsanas_store::made::list(node.store.root());
+    let level = crate::file_tree::level(&entries, &made, folder);
     Ok(serde_json::json!({
         "at": level.at,
         "folders": level.folders.iter().map(|folder| serde_json::json!({
@@ -217,6 +346,8 @@ pub fn list_at(node: &Node, folder: &str) -> Answer {
             "files": folder.files,
             "size": folder.size,
             "notHere": folder.not_here,
+            // The entry that keeps it here: itself, or a folder above it.
+            "always": kept(&folder.path),
         })).collect::<Vec<_>>(),
         "files": level.files.iter().map(|file| serde_json::json!({
             "path": file.path,
@@ -224,7 +355,149 @@ pub fn list_at(node: &Node, folder: &str) -> Answer {
             "modified": file.modified_unix,
             "here": file.here,
             "onPhone": file.on_phone,
+            "always": kept(&file.path),
+            "look": super::photos::look(node, &file.path, &file.content_hash),
         })).collect::<Vec<_>>(),
     })
     .to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn node(paths: &[&str]) -> (tempfile::TempDir, Node) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (node, _) =
+            Node::create(&dir.path().join("me"), "a passphrase", "camille").expect("node");
+        for path in paths {
+            node.store.write_file(path, path.as_bytes()).expect("write");
+        }
+        (dir, node)
+    }
+
+    fn paths(node: &Node) -> Vec<String> {
+        let files = shown(node).expect("list").0;
+        files.into_iter().map(|file| file.path).collect()
+    }
+
+    /// Files of several folders go into one, new or not, or none of them does:
+    /// a name taken there, or the same name twice, would lose a file. Sabotage:
+    /// do not look for the same name twice.
+    #[test]
+    fn files_move_together_into_a_folder_or_not_at_all() {
+        let (_dir, node) = node(&["a.txt", "Old/b.txt", "Old/a.txt", "New/c.txt"]);
+        let go = |paths: &[&str], folder: &str| {
+            let paths: Vec<String> = paths.iter().map(|path| (*path).to_owned()).collect();
+            move_into(&node, &paths, folder)
+        };
+        let before = paths(&node);
+        go(&["a.txt", "Old/a.txt"], "New").expect_err("two files of one name");
+        go(&["Old/b.txt", "Old/a.txt"], "").expect_err("a.txt is there");
+        go(&["a.txt", "gone.txt"], "New").expect_err("one is not in the account");
+        assert_eq!(paths(&node), before, "some moved all the same");
+
+        go(&["a.txt", "Old/b.txt", "New/c.txt"], "/New/").expect("together");
+        assert_eq!(
+            paths(&node),
+            ["New/a.txt", "New/b.txt", "New/c.txt", "Old/a.txt"]
+        );
+        go(&["New/c.txt"], "").expect("to the top");
+        node.store.write_file("Old/C.TXT", b"c").expect("write");
+        go(&["Old/C.TXT"], "").expect_err("one name for a Windows folder");
+        assert!(paths(&node).contains(&"c.txt".to_owned()));
+    }
+
+    /// A folder deleted takes what is below it to the trash and nothing that
+    /// only begins like it. Sabotage: compare without the slash.
+    #[test]
+    fn a_folder_deleted_takes_what_is_below_it_and_nothing_else() {
+        let (_dir, node) = node(&["Trip/a.jpg", "Trip/day/b.jpg", "Trip-old/c.jpg", "Trip.txt"]);
+        super::super::trash_put_folder(&node, "Trip").expect("delete");
+        assert_eq!(paths(&node), ["Trip-old/c.jpg", "Trip.txt"]);
+        let trash = itsanas_store::deletion::shared(&node.store, &node.vault).expect("trash");
+        assert_eq!(trash.len(), 2, "what was deleted cannot be restored");
+    }
+
+    /// Something new in a folder takes the place of nothing there: a file, a
+    /// folder, one made here, one in the trash. Sabotage: look at the files
+    /// alone; or at the whole account.
+    #[test]
+    fn what_is_new_in_a_folder_takes_a_name_nothing_there_has() {
+        let (_dir, node) = node(&["Trip/a.txt", "Trip/day/b.txt", "Trip-old/c.txt", "note.txt"]);
+        new_folder(&node, "/Trip/Rome/").expect("a new folder");
+        super::super::trash_put_many(&node, &["Trip/a.txt".to_owned()]).expect("trash");
+        let free = |folder: &str, name: &str| free_path(&node, folder, name).expect("free");
+        assert_eq!(free("Trip", "A.txt"), "Trip/A (2).txt");
+        assert_eq!(free("Trip", "day"), "Trip/day (2)");
+        assert_eq!(free("Trip", "rome"), "Trip/rome (2)");
+        assert_eq!(free("Trip", "c.txt"), "Trip/c.txt");
+        assert_eq!(free("Trip", "../note.txt"), "Trip/note.txt");
+        assert_eq!(free("", "note.txt"), "note (2).txt");
+        assert_ne!(free("", "notes."), "notes.", "a name Windows cannot hold");
+    }
+
+    /// One file asked about alone is what its folder says of it, and none once it
+    /// is in the trash; where a delete is for good, whatever says so, another
+    /// application makes none. Sabotage: look at the mode alone.
+    #[test]
+    fn red_team_another_application_deletes_nothing_for_good() {
+        let (_dir, node) = node(&["a.jpg", "Trip/b.txt"]);
+        let rows = |answer: String| {
+            let answer: serde_json::Value = serde_json::from_str(&answer).expect("JSON");
+            answer["files"].as_array().expect("files").clone()
+        };
+        let alone = rows(file_at(&node, "a.jpg").expect("one"));
+        let listed = rows(list_at(&node, "").expect("folder"));
+        for field in ["path", "size", "modified", "here", "look", "onPhone"] {
+            assert_eq!(alone[0][field], listed[0][field], "{field}");
+        }
+        itsanas_store::trash::set_days(node.store.root(), 0).expect("no trash");
+        let outside = |path, folder| super::super::trash_put_from_outside(&node, path, folder);
+        outside("a.jpg", false).expect_err("deleted for good");
+        outside("Trip", true).expect_err("a folder deleted for good");
+        assert_eq!(rows(list_all(&node).expect("list")).len(), 2);
+        itsanas_store::trash::set_days(node.store.root(), 30).expect("a trash");
+        outside("a.jpg", false).expect("to the trash");
+        assert_eq!(rows(file_at(&node, "a.jpg").expect("one")).len(), 0);
+    }
+
+    /// A folder made on a phone is listed, renamed and deleted empty, and one
+    /// deleted says which files went, so that they can come back. Sabotage:
+    /// leave the folder made in the record when it is deleted.
+    #[test]
+    fn a_folder_made_here_lives_and_goes_as_any_other() {
+        let (_dir, node) = node(&["note.txt", "Rome/a.txt"]);
+        let folders = || -> Vec<String> {
+            let answer = list_at(&node, "").expect("list");
+            let level: serde_json::Value = serde_json::from_str(&answer).expect("JSON");
+            let folders = level["folders"].as_array().expect("folders").iter();
+            folders
+                .map(|folder| folder["path"].as_str().expect("path").to_owned())
+                .collect()
+        };
+        new_folder(&node, "note.txt").expect_err("a file has that name");
+        new_folder(&node, "Trip").expect("new");
+        assert_eq!(folders(), ["Rome", "Trip"]);
+        rename(&node, "Trip", "../out").expect_err("out of the account");
+        rename(&node, "Trip", "note.txt").expect_err("a file has that name");
+        rename(&node, "Trip", "Rome").expect_err("another folder has that name");
+        rename(&node, "Trip", "trip").expect("in other letters");
+        rename(&node, "trip", "Trip").expect("and back");
+        rename(&node, "Trip", "Oslo").expect("rename");
+        assert_eq!(folders(), ["Oslo", "Rome"]);
+        super::super::trash_put_folder(&node, "Oslo").expect("delete");
+        assert_eq!(folders(), ["Rome"], "an empty folder cannot be deleted");
+        let there = new_folder(&node, "rome").expect("there already");
+        assert_eq!(
+            there, "{\"path\":\"Rome\"}",
+            "a second folder in other letters"
+        );
+        let gone = super::super::trash_put_folder(&node, "Rome").expect("delete");
+        assert!(
+            gone.contains("\"Rome/a.txt\""),
+            "nothing says what to bring back: {gone}"
+        );
+        assert_eq!(folders(), Vec::<String>::new());
+    }
 }

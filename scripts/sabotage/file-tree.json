@@ -10,13 +10,13 @@
   "defences": {
     "tree: the separator is part of the match": {
       "file": "crates/itsanas-cli/src/file_tree.rs",
-      "live": "entry.path.strip_prefix(folder)?.strip_prefix('/')",
-      "dead": "entry.path.strip_prefix(folder).map(|rest| rest.trim_start_matches('/'))"
+      "live": "path.strip_prefix(folder)?.strip_prefix('/')",
+      "dead": "path.strip_prefix(folder).map(|rest| rest.trim_start_matches('/'))"
     },
     "tree: a gone folder climbs": {
       "file": "crates/itsanas-cli/src/file_tree.rs",
-      "live": "    while !folder.is_empty() && !entries.iter().any(|entry| below(entry, folder).is_some()) {",
-      "dead": "    while false && !folder.is_empty() && !entries.iter().any(|entry| below(entry, folder).is_some()) {"
+      "live": "    while !folder.is_empty() && !is_there(folder) {",
+      "dead": "    while false && !folder.is_empty() && !is_there(folder) {"
     },
     "tree: only a folder's own files": {
       "file": "crates/itsanas-cli/src/file_tree.rs",

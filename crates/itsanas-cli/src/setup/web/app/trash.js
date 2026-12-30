@@ -304,7 +304,9 @@
       const label = document.createElement('span');
       label.textContent = row.path + ' \u00b7 ' + row.size + ' \u00b7 ' + (row.freed ? t('freed here') : row.here ? t('here') : t('not here'));
       item.appendChild(label);
-      if (reply.folder) {
+      if (row.always) {
+        label.textContent += ' \u00b7 ' + t('always here');
+      } else if (reply.folder) {
         const button = document.createElement('button');
         button.type = 'button';
         button.textContent = row.freed ? t('Keep here') : t('Free up');

@@ -22,6 +22,7 @@
 pub mod account;
 mod activity;
 mod agreement;
+pub mod always;
 mod app_mode;
 mod backup;
 mod bench;
@@ -95,6 +96,7 @@ mod ports;
 mod qr;
 mod refusals;
 mod registration;
+mod sizes;
 mod space;
 mod spares;
 mod status;
@@ -555,6 +557,7 @@ fn own_command(home: &Path, instance: Option<&str>, command: Command) -> Result<
         | Command::Locate { .. }
         | Command::Peer { .. }
         | Command::Keep { .. }
+        | Command::Sizes { .. }
         | Command::Pledge { .. } => unreachable!("done by `terminal::command`"),
     }
 }

@@ -30,7 +30,7 @@ class TrashTest {
     }
 
     private fun deleteOnScreen() {
-        Flows.click(compose, "file-delete")
+        Flows.fileMenu(compose, "file-delete")
         Flows.waitTag(compose, "delete-confirm", "Delete asked nothing")
         Flows.click(compose, "delete-confirm")
         Flows.waitNoTag(compose, "file-row", "a file in the trash is still listed among the files", 120)

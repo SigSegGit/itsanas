@@ -202,9 +202,10 @@ object Passes {
         var cut = false
         if (kind == Kind.PHOTO) stamp(context, "photo")
         val due = Vault.roundDue(context, plan.everySeconds)
-        var took = 0
+        // What another application saved while the account was closed or full.
+        var took = Saving.carryNow(context)
         if (plan.movesContent && (kind != Kind.PERIODIC || due || PhoneFolder.owes(context))) {
-            took = PhoneFolder.taken(context, ::late)
+            took += PhoneFolder.taken(context, ::late)
             // Late with nothing left is not cut short.
             cut = late() && PhoneFolder.owes(context)
         }

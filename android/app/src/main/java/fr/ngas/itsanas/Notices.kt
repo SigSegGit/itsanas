@@ -41,6 +41,7 @@ object Notices {
     private const val LOCKED = 2
     private const val ALERT = 3
     private const val GAP = 4
+    private const val UNSAVED = 40
     const val TRANSFER_ID = 5
     internal const val UPDATE = 6
     private const val ROOM = 7
@@ -163,6 +164,10 @@ object Notices {
         val size = Formatter.formatShortFileSize(context, bytes)
         return say(context, ROOM, context.getString(R.string.offload_ended, photos, size), context.getString(R.string.freed_text), FREED)
     }
+
+    /** Another application saved [name] here, and the account has not taken it. */
+    fun unsaved(context: Context, name: String, why: String): Boolean =
+        say(context, UNSAVED, context.getString(R.string.unsaved_title, name), context.getString(R.string.unsaved_text, why))
 
     /** The phone let nothing run for [hours]. */
     fun gap(context: Context, hours: Long): Boolean =

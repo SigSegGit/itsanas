@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-28 — 2984 test functions across 58 binaries, 29 of them
-`#[ignore]`d, plus 2 doctests. 1614 are red-team tests.**
+**Last updated: 2026-12-30 — 3007 test functions across 58 binaries, 29 of them
+`#[ignore]`d, plus 2 doctests. 1615 are red-team tests.**
 
-**2700 of the 2984 tests have an entry of their own on this page** — an *entry*,
+**2723 of the 3007 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 20 |
 | `itsanas-tls` unit | 29 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 375 |
+| `itsanas-store` unit | 380 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 64 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -180,7 +180,7 @@ guarantee and is not one.
 | `itsanas-coordinator` unit | 7 |
 | `itsanas-coordinator` crash (`tests/crash.rs`) | 2 |
 | `itsanas-discover` unit | 52 |
-| `itsanas-policy` unit | 33 |
+| `itsanas-policy` unit | 34 |
 | `itsanas-folder` unit | 45 |
 | `itsanas-folder` integration (`tests/folder.rs`) | 34 |
 | `itsanas-folder` many changes at once (`tests/rush.rs`) | 11 |
@@ -189,11 +189,11 @@ guarantee and is not one.
 | `itsanas-folder` copies no log names (`tests/leftovers.rs`) | 1 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 839 (3 `#[ignore]`d) |
+| `itsanas-cli` unit | 852 (3 `#[ignore]`d) |
 | `itsanas-android` unit | 38 |
 | `itsanas-ios` unit | 30 |
 | `itsanas-drive` unit | 41 |
-| `itsanas-node` unit | 362 |
+| `itsanas-node` unit | 366 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 6 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -238,7 +238,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 245 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 148 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 560 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 561 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -501,7 +501,7 @@ The proxy the tests of a poor network put between two real nodes.
 
 ---
 
-# `itsanas-store` — unit tests (327, plus the 48 vault tests below)
+# `itsanas-store` — unit tests (332, plus the 48 vault tests below)
 
 | Test | What it proves |
 | --- | --- |
@@ -820,6 +820,26 @@ with `scripts/sabotage.py`: each defence below turned its test red.
 | `messaging_screenshots_and_downloads_are_told_from_the_camera_by_their_path` | WhatsApp, Telegram and Signal folders are forwarded media, a `Screenshots` folder or a `Screenshot` name a screenshot, `Download(s)` a download, case ignored; the camera's folder and a file merely named after an application are none. Sabotaged (the messaging row dropped): red. |
 | `the_totals_count_each_origin_and_leave_out_the_owners_own` | One total per origin that has files, in a fixed order, the camera's photos counted in none. Sabotaged (the filter inverted): red. |
 
+
+## `always` — folders and files kept on this machine whatever its limit (3)
+
+| Test | What it proves |
+| --- | --- |
+| `a_folder_always_here_keeps_what_is_in_it_and_nothing_that_begins_like_it` | `Trip` keeps `Trip/a` and not `Trip-old/a`; what was kept below it is one with it, and it is taken out by its own name. Sabotaged (`scripts/sabotage/always.json`): red. |
+| `a_folder_always_here_takes_back_what_was_freed_in_it` | A folder kept always takes the files freed in it off the list of freed files, and those alone. Sabotaged (`scripts/sabotage/always.json`): red. |
+| `what_is_always_here_stays_so_under_its_new_name` | Renamed, a folder kept always is kept under its new name, with what was kept below it. Sabotaged (`scripts/sabotage/always.json`): red. |
+
+## `made` — folders made here before any file is in them (1)
+
+| Test | What it proves |
+| --- | --- |
+| `a_folder_made_here_goes_with_what_is_below_it_alone` | Renamed or taken out, a folder made here takes those made below it and not `Tripod` beside `Trip`; a name that climbs or that no machine can hold is refused. Sabotaged (`scripts/sabotage/outside.json`): red. |
+
+## `kinds` — photo, film, document, by the ending of the name (1)
+
+| Test | What it proves |
+| --- | --- |
+| `a_file_is_of_the_kind_its_name_ends_with` | The ending decides, case ignored; a name with none, or a folder that ends like a photo, is of no known kind. |
 
 ## `bursts` — shots a second apart, the largest kept (2)
 
@@ -1852,7 +1872,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_the_only_copy_in_a_country_is_not_let_go`** | With copies kept in countries apart, a full host releases one only when its country has another. Sabotaged (`scripts/sabotage/countries.json`): red. |
 | **`red_team_a_choice_of_countries_holds_from_the_pull_that_brings_it`** | A choice made on another machine shuts out a host nobody asked about as soon as it is pulled, and "anywhere" lets it in again. Sabotaged (`scripts/sabotage/countries.json`): red. |
 
-# `itsanas-cli` — unit tests (839)
+# `itsanas-cli` — unit tests (852)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2502,7 +2522,7 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | **`red_team_a_node_that_never_reached_anybody_turns_isolated`** | The review of #345: a node with nothing stored (no `copies`, never `exposed`) that no round ever reached anybody from -- a Mac with an empty folder behind a firewall, or a header from before `reached` -- read green for good. `reached_words` writes `reached never since T` on the first snapshot with no contact, keeps T at the next, and `isolated_for` ages it: `isolated` at six hours; a contact then replaces it with `reached T`. Sabotaged (the wait restarted at every snapshot; `isolated_for` reading only `reached T`): red, both. |
 | **`red_team_a_contact_dated_in_the_future_is_not_kept`** | The review of #345: the larger value wins at every write, so a `reached` stamped with a clock a day ahead (a resumed VM, a dead RTC) stayed for good and the machine read healthy cut off that whole day. A contact later than now, carried or this process's own, and a wait dated later, are dropped; a real past contact is kept. Sabotaged (no filter): red. The same for the date a shortfall of copies began at: a file on this machine alone was drawn green until that day. |
 
-## `file_tree` — an account's flat paths, read one folder at a time (8)
+## `file_tree` — an account's flat paths, read one folder at a time (9)
 
 | Test | What it proves |
 |---|---|
@@ -2514,6 +2534,7 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | `an_empty_account_has_an_empty_root` | No file, no folder, whatever was asked. |
 | `a_deep_folder_names_its_whole_path` | A folder two levels down carries the path that opens it. |
 | `a_size_no_real_account_has_does_not_panic` | Sizes that overflow a sum saturate. |
+| `a_folder_made_here_is_there_before_any_file_is_in_it` | A folder made on this machine is listed and opens, empty; one that has files counts them once. Sabotaged (`scripts/sabotage/outside.json`): red. |
 
 ## `phone_folder` — which files of a phone's chosen folder enter the account (10)
 
@@ -2588,11 +2609,12 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | **`red_team_the_looks_are_sealed_and_go_with_their_photos`** | Neither a look nor its photo's name is on the disk in clear, and the look of a photo deleted goes with it. Sabotaged (`scripts/sabotage/alike.json`): red. |
 | `a_photo_is_looked_at_once_and_only_where_it_can_be_drawn` | The application is asked once for each photo, never for one with no picture here, and what it sends is checked. Sabotaged (`scripts/sabotage/alike.json`): red. |
 
-## `offload` — photos leave the phone once two other machines prove them (`phone/`) (9)
+## `offload` — photos leave the phone once two other machines prove them (`phone/`) (10)
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_a_photo_leaves_the_phone_only_when_two_machines_prove_all_of_it_now`** | One machine, or a second that lost one chunk of the photo since it said it held it, is not enough: the photo stays. Sabotaged (`scripts/sabotage/offload.json`): red. |
+| `a_photo_always_here_never_leaves_the_phone` | A photo of what a person asked to have here always is not offered to be freed, not proved for it, and not noted as freed. Sabotaged (`scripts/sabotage/always.json`): red. |
 | **`red_team_one_machine_at_two_addresses_proves_a_photo_once`** | A machine reached twice counts as one. Sabotaged (`scripts/sabotage/offload.json`): red. |
 | **`red_team_a_photo_edited_since_a_run_that_was_cut_stays_on_the_phone`** | A photo read by a run that was cut, then edited, is proved by nobody at the next run, and no machine is said to have been silent. Sabotaged (`scripts/sabotage/offload.json`: both readings kept; nobody asked said as nobody answering): red. |
 | **`red_team_two_originals_that_differ_never_leave_on_the_proof_of_one`** | Two photos of the phone said to be one file of the account, and that differ: neither leaves the phone, whichever is the one the account has. Sabotaged (`scripts/sabotage/offload.json`): red. |
@@ -2923,6 +2945,48 @@ Two accounts on real nodes, met by hand. Plan: `scripts/sabotage/albums-36.json`
 | `machines_at_one_place_are_one_point_and_one_point_is_no_route` | Three machines within 200 m are one point, and one point is a pin and no route; two a few metres apart on each side of the 180° line are one too. Sabotaged (every machine kept): red. |
 | `more_places_than_a_map_takes_leave_the_oldest_out_and_say_so` | Fifteen places give the eleven newest, nine of them stops, and say that four are left out; a phone's route takes five. Sabotaged (no limit): red. |
 | `the_way_there_is_any_application_on_android_and_one_address_elsewhere` | "Go there" is a `geo:` point with the machine's name on Android, Apple's maps on an iPhone and Google's directions on a computer, whatever the age of the position. Sabotaged (one address for all): red. |
+
+## `always` — what is always here, and freeing it refused (2)
+
+| Test | What it proves |
+|---|---|
+| `what_is_always_here_is_listed_and_not_let_go_of_by_hand` | A folder kept always is listed with its files and its size, and freeing a file of it is refused with the folder's name. Sabotaged (`scripts/sabotage/always.json`): red. |
+| `a_folder_always_here_is_so_under_its_new_name` | A rename from this machine carries it. Sabotaged (`scripts/sabotage/always.json`): red. |
+
+## `sizes` — what takes the space (2)
+
+| Test | What it proves |
+|---|---|
+| `what_takes_the_space_is_counted_by_folder_and_by_kind` | The bytes and files of each folder of a level, of each kind and of the largest files, and how much of it is here. |
+| `a_large_file_sent_away_from_the_list_waits_in_the_trash` | Delete on a large file of the list takes it to the account's trash, where it can be restored, and it leaves the list. |
+
+## `recent` — the files that came last, on a phone (1)
+
+`src/phone/recent.rs`.
+
+| Test | What it proves |
+|---|---|
+| `the_recent_files_are_each_there_once_under_their_present_name` | The last files added, edited or renamed, newest first, each once under its name of now, with the machine that did it, and none that is in the trash. Sabotaged (`scripts/sabotage/always.json`): red. |
+
+## `account_files` — several files moved, a folder deleted (5)
+
+`src/phone/account_files.rs`.
+
+| Test | What it proves |
+|---|---|
+| `files_move_together_into_a_folder_or_not_at_all` | Files of several folders go into one, new or not; a name taken there, the same name twice or a file the account does not have moves none of them. Sabotaged (`scripts/sabotage/always.json`): red. |
+| `a_folder_deleted_takes_what_is_below_it_and_nothing_else` | Every file below the folder waits in the trash; `Trip-old/` and `Trip.txt` stay. Sabotaged (`scripts/sabotage/always.json`): red. |
+| `what_is_new_in_a_folder_takes_a_name_nothing_there_has` | A new file or folder is `name (2)` beside a file, a folder, one made here or one in the trash, whatever the case, in that folder alone; a name that climbs is its last part. Sabotaged (`scripts/sabotage/outside.json`): red. |
+| `a_folder_made_here_lives_and_goes_as_any_other` | A folder made on a phone is listed, renamed and deleted while empty; a folder deleted says which files went, for them to come back; a file's name is refused. Sabotaged (`scripts/sabotage/outside.json`): red. |
+| `red_team_another_application_deletes_nothing_for_good` | Where a delete goes to no trash, by the mode or by zero days, another application's is refused, of a file or a folder; one file asked about alone is what its folder says of it, and none once in the trash. Sabotaged (`scripts/sabotage/outside.json`): red. |
+
+## `reading` — a file another application reads on a phone (`phone/`) (1)
+
+`src/phone/reading.rs`.
+
+| Test | What it proves |
+|---|---|
+| `a_file_read_by_another_application_is_one_version_to_its_end` | Two files read at once, a part at a time, one of them written again meanwhile: each gives what it was when opened, and nothing once closed. Sabotaged (`scripts/sabotage/outside.json`): red. |
 
 ## `freeing` — files that need not stay on this machine (2)
 
@@ -3377,7 +3441,7 @@ output of `install/provision.sh`, which pipes `status` into `head` itself.
 | **`red_team_a_coordinator_wanting_an_invitation_asks_for_the_code`** | Against a coordinator admitting by invitation: `needsInvite` with nothing enrolled, `codeRefused` for a code it will not take, and an unreachable coordinator still throws. Sabotaged twice (the refusal thrown; everything read as an invitation): red. |
 | `the_list_marks_this_phone_among_the_account_s_devices` | The devices screen's list: both devices of the account, this phone marked once, `complete` true when enrolled. |
 
-# `itsanas-policy` — when to sync, and how much (33)
+# `itsanas-policy` — when to sync, and how much (34)
 
 `src/lib.rs`. A decision table with an argument attached to every row, and no
 dependency on anything — so the phone, the Mac shell and `itsanas daemon` reach
@@ -3409,7 +3473,7 @@ uses it today: `itsanas daemon` prints the interval, the scope and the reason.
 | **`background_intervals_sit_above_every_platform_floor`** | Every mobile platform imposes a fifteen-minute floor on periodic background work. An interval below it is not a schedule, it is a number the operating system ignores. |
 | **`a_day_of_metered_checking_is_not_measurable_on_a_data_plan`** | The arithmetic behind the once-a-day metadata round, so the claim in the module documentation is checked rather than asserted. |
 
-## `keeping` — what a device holds when it cannot hold everything (8)
+## `keeping` — what a device holds when it cannot hold everything (9)
 
 `src/keeping.rs`. A budget bounds the *quantity*; this decides the *choice*.
 Pure, so the reasoning can be argued with in a test instead of observed on a
@@ -3426,8 +3490,9 @@ swapping the same two files back and forth.
 | `no_budget_and_no_filter_keeps_everything` | The laptop case, and the one that must not change. |
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
+| `what_is_always_here_is_kept_before_anything_the_limit_chooses` | What a person asked to have here always comes first, over the budget and outside `--only`, and the rest fills what is left. Sabotaged (`scripts/sabotage/always.json`): red. |
 
-# `itsanas-node` — a node on disk (390)
+# `itsanas-node` — a node on disk (394)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -3903,7 +3968,7 @@ contradicted; and what goes beyond what proof earns comes out of one share,
 | **`red_team_a_sibling_presenting_here_joins_the_roster_and_a_stranger_does_not`** | A machine only ever pushed to learns its siblings from the claims they present; another account's device presenting here joins nothing. |
 | **`red_team_only_a_confirmed_device_of_the_account_speaks_for_it`** | The `MayEvict` gate: only a confirmed device of the account speaks for it. |
 
-## `keeping::tests` — a round on a device short of room, or with files freed (19)
+## `keeping::tests` — a round on a device short of room, or with files freed (21)
 
 `src/keeping.rs` (tests in `keeping/tests.rs`). Where the choice, the catalogue and a real socket meet. Both
 tests were confirmed by sabotage: removing the release, and removing the notice
@@ -3932,6 +3997,10 @@ to the peer, each turns the matching test red.
 | **`red_team_a_copy_goes_only_on_the_word_of_a_machine_that_has_one_now`** | A freed file leaves this machine only once another has said within minutes that it holds it, and none says so of what it is letting go of itself. Sabotaged (`scripts/sabotage/audit-2.json`): red. |
 | **`red_team_a_new_file_comes_to_a_name_freed_here_before_it`** | A file freed here, deleted everywhere since: another one written at that name comes to this machine. Sabotaged (`scripts/sabotage/audit-2.json`): red. |
 | `a_file_held_by_the_hosts_of_others_goes_on_what_they_proved` | What two hosts of other accounts proved they hold leaves on that proof, with no word asked. Sabotaged (`scripts/sabotage/audit-2.json`): red. |
+| `a_folder_always_here_is_still_here_when_another_machine_renames_it` | A folder kept always and renamed twice elsewhere is kept under its new name whatever the limit; one taken apart is kept nowhere else. Sabotaged (`scripts/sabotage/always.json`): red. |
+| `a_folder_always_here_never_brings_what_it_was_sorted_into` | Sorted into a folder that had files, a folder kept always keeps none of those; a file renamed in it before, or in the trash, does not stop it being followed. Sabotaged (`scripts/sabotage/always.json`): red. |
+| `a_folder_always_here_comes_whatever_the_limit_and_leaves_with_it` | Under a limit too small for it, a folder kept always comes whole over a socket, and follows the limit again once taken out. Sabotaged (`scripts/sabotage/always.json`): red. |
+| `a_file_freed_before_its_folder_was_always_here_comes_back` | On a machine with no limit, a file that came, was freed and had left comes back at the next round once its folder is kept always. Sabotaged (`scripts/sabotage/always.json`): red. |
 
 ## `pledge_tests` — what the other nodes on this disk promised, and whether its vault still takes a write (17)
 
@@ -4103,7 +4172,7 @@ Asking a machine where it is, now (`places/asks.rs`, tests in
 contract is with another language. What every shell shares (the account, the
 devices, the limits, the machines to dial) moved to the `itsanas-cli` unit tests
 below, which run against a real coordinator in-process (`itsanas-cli`'s `testing`
-module; `itsanas-coord`, `hostile` for `bound_devices`). **The Kotlin is tested only by the end-to-end protocol** (`scripts/android-e2e.sh`, the `e2e` job of `.github/workflows/android.yml`, `android/app/src/androidTest`): the page and the native screens driven on an emulator against a local coordinator. `UpdaterTest` (an answer with no end), `ShareTest` (a share goes in once; words shared into the locked application are in clear once however often its screen is made again, and not at all once taken) and `ForgotTest` (the words open the account with nothing kept for the background) are among them. On the last run of that job, `WelcomeTest` and `NameTest` (Welcome, the account question, the username check: refused, free, unreachable) were green; the Compose-driven classes (`PassphraseTest`, `WordsTest`, `JoinedTest`, `FilesTest`, `SessionTest`, `SettingsTest`, `LogoutTest`, `ForgotTest`) had not yet been seen green (the words screen was reached; the tap on "I have them" landed off screen, fixed since). `WordsTest.the_words_survive_a_rotation_and_a_night_mode_change` is `@Ignore`d: the words on screen differed from the engine's after a rotation, unexplained. `WorkerTest` is the app closed: left with Home, a pass runs under a job and neither a notification nor a service in front is there; a photo added to the phone’s library sends the chosen folder by itself, the job started by the system; an account the system closed is opened again, one the person closed is not; a passphrase that opens nothing is tried once; the pass asked on leaving is expedited (Android 12+, `WorkerTest.the_app_left_asks_an_expedited_pass`), and a delayed photo pass never is, which WorkManager would refuse (`WorkerTest.red_team_a_delayed_photo_pass_is_never_expedited`). `SendNowJobTest` (Android 14+) is "Send now": `SendNowJobTest.red_team_send_now_runs_a_user_initiated_job_whose_notification_ends_with_it`, `SendNowJobTest.red_team_a_backup_job_the_person_stops_leaves_the_rest_owed_and_is_not_rescheduled` (stop reason 13, the user's) and `SendNowJobTest.red_team_a_backup_job_and_a_pass_never_run_a_round_at_once` (the pass is `busy`). `PhotosTest` is the Photos screen and the search: `PhotosTest.the_photos_are_shown_by_month_opened_and_their_thumbnails_go_with_the_account` (pictures, a film, a photo cut short and a file that is no picture; one opened, swiped, seen closer, deleted to the trash; nothing in clear on the disk; signing out leaves no thumbnail), `PhotosTest.a_live_photo_is_one_photo_with_its_film` (the engine's own answer, whose keys come in no useful order), `PhotosTest.a_photo_that_is_elsewhere_says_so_and_asks_again` (a list where some are made to be elsewhere, and no machine answers), `PhotosTest.a_photo_the_account_let_go_of_is_drawn_from_the_phones_own_library`, `PhotosTest.a_photo_is_drawn_the_way_the_phone_was_held`, `PhotosTest.a_library_of_twenty_thousand_photos_is_read_and_scrolled_to_its_end`, `PhotosTest.the_application_opens_on_the_photos_until_told_otherwise` and `PhotosTest.a_file_is_found_by_its_words_whatever_its_accents`. `UpkeepTest` reads the rows Android says itself: `UpkeepTest.a_phone_that_restricts_the_app_s_battery_says_so_in_upkeep` (AppOps `RUN_ANY_IN_BACKGROUND`) and `UpkeepTest.a_rare_standby_bucket_is_said_in_upkeep` (from the rule: Android puts the app the tests run in back to "active" whatever `am set-standby-bucket` says). `BackgroundKeyTest.red_team_the_background_keeps_the_passphrase_only_while_the_person_lets_it`: a new account keeps its passphrase for the background, sealed by the keystore; turned off, the copy goes and an unlock keeps nothing; on again, the next unlock keeps it. `BackgroundKeyTest.red_team_nothing_kept_still_enrols_and_a_new_passphrase_ends_the_fingerprint` (red team of 2026-12-18): with nothing kept the passphrase typed is still there for a fingerprint to enrol, and a new passphrase turns the fingerprint off, whose old copy would otherwise be taken for the good one; the fingerprint is asked again over a node the background reopened (`closed`). `SendNowJobTest` grants notifications for the rest of the run, so it sorts after `PermissionsTest`, which needs every permission refused, and `E2e.wipe` clears the app's notifications. Their sabotages are `scripts/sabotage/send-now.json`; `android-e2e.sh` prints each failed scenario as cargo does, for `sabotage.py`. `PaceTest` holds the decisions as functions: how long a pass hosts, whether another follows, what counts as silence, and a folder read again once the person has left it (`PaceTest.a_folder_read_again_never_takes_the_person_back_to_the_one_they_left`). An emulator has neither a maker’s battery screens nor a night: those are read on a phone (HANDOVER §8 29). What is tested here is deliberately
+module; `itsanas-coord`, `hostile` for `bound_devices`). **The Kotlin is tested only by the end-to-end protocol** (`scripts/android-e2e.sh`, the `e2e` job of `.github/workflows/android.yml`, `android/app/src/androidTest`): the page and the native screens driven on an emulator against a local coordinator. `UpdaterTest` (an answer with no end), `ShareTest` (a share goes in once; words shared into the locked application are in clear once however often its screen is made again, and not at all once taken) and `ForgotTest` (the words open the account with nothing kept for the background) are among them. On the last run of that job, `WelcomeTest` and `NameTest` (Welcome, the account question, the username check: refused, free, unreachable) were green; the Compose-driven classes (`PassphraseTest`, `WordsTest`, `JoinedTest`, `FilesTest`, `SessionTest`, `SettingsTest`, `LogoutTest`, `ForgotTest`) had not yet been seen green (the words screen was reached; the tap on "I have them" landed off screen, fixed since). `WordsTest.the_words_survive_a_rotation_and_a_night_mode_change` is `@Ignore`d: the words on screen differed from the engine's after a rotation, unexplained. `WorkerTest` is the app closed: left with Home, a pass runs under a job and neither a notification nor a service in front is there; a photo added to the phone’s library sends the chosen folder by itself, the job started by the system; an account the system closed is opened again, one the person closed is not; a passphrase that opens nothing is tried once; the pass asked on leaving is expedited (Android 12+, `WorkerTest.the_app_left_asks_an_expedited_pass`), and a delayed photo pass never is, which WorkManager would refuse (`WorkerTest.red_team_a_delayed_photo_pass_is_never_expedited`). `SendNowJobTest` (Android 14+) is "Send now": `SendNowJobTest.red_team_send_now_runs_a_user_initiated_job_whose_notification_ends_with_it`, `SendNowJobTest.red_team_a_backup_job_the_person_stops_leaves_the_rest_owed_and_is_not_rescheduled` (stop reason 13, the user's) and `SendNowJobTest.red_team_a_backup_job_and_a_pass_never_run_a_round_at_once` (the pass is `busy`). `PhotosTest` is the Photos screen and the search: `PhotosTest.the_photos_are_shown_by_month_opened_and_their_thumbnails_go_with_the_account` (pictures, a film, a photo cut short and a file that is no picture; one opened, swiped, seen closer, deleted to the trash; nothing in clear on the disk; signing out leaves no thumbnail), `PhotosTest.a_live_photo_is_one_photo_with_its_film` (the engine's own answer, whose keys come in no useful order), `PhotosTest.a_photo_that_is_elsewhere_says_so_and_asks_again` (a list where some are made to be elsewhere, and no machine answers), `PhotosTest.a_photo_the_account_let_go_of_is_drawn_from_the_phones_own_library`, `PhotosTest.a_photo_is_drawn_the_way_the_phone_was_held`, `PhotosTest.a_library_of_twenty_thousand_photos_is_read_and_scrolled_to_its_end`, `PhotosTest.the_application_opens_on_the_photos_until_told_otherwise` and `PhotosTest.a_file_is_found_by_its_words_whatever_its_accents`. `UpkeepTest` reads the rows Android says itself: `UpkeepTest.a_phone_that_restricts_the_app_s_battery_says_so_in_upkeep` (AppOps `RUN_ANY_IN_BACKGROUND`) and `UpkeepTest.a_rare_standby_bucket_is_said_in_upkeep` (from the rule: Android puts the app the tests run in back to "active" whatever `am set-standby-bucket` says). `BackgroundKeyTest.red_team_the_background_keeps_the_passphrase_only_while_the_person_lets_it`: a new account keeps its passphrase for the background, sealed by the keystore; turned off, the copy goes and an unlock keeps nothing; on again, the next unlock keeps it. `BackgroundKeyTest.red_team_nothing_kept_still_enrols_and_a_new_passphrase_ends_the_fingerprint` (red team of 2026-12-18): with nothing kept the passphrase typed is still there for a fingerprint to enrol, and a new passphrase turns the fingerprint off, whose old copy would otherwise be taken for the good one; the fingerprint is asked again over a node the background reopened (`closed`). `SendNowJobTest` grants notifications for the rest of the run, so it sorts after `PermissionsTest`, which needs every permission refused, and `E2e.wipe` clears the app's notifications. Their sabotages are `scripts/sabotage/send-now.json`; `android-e2e.sh` prints each failed scenario as cargo does, for `sabotage.py`. `DocumentsTest` is ITSaNAS in the file picker of the other applications, called as the system calls it: a file read whole and anywhere in it, what is saved in the account once closed and never before, a save closed after the account was locked kept and put in at the next opening, an id that climbs refused, nothing shown once Settings says no, a delete that goes to the trash, a file renamed or deleted while it is saved, two saves put off of which the last is the file, another machine's edit never written over, and what a process that ended left put beside; and on the Files screen a new folder, several files added at once with two of one name, all chosen, deleted and brought back, and a file saved out whole or not at all. `BackgroundKeyTest` also holds the fingerprint: a question the system takes away is asked again, a refusal is not; a Keystore that does not answer is not a key that is gone; the passphrase's screen leads back to it; one lost with nobody asking opens nothing until the passphrase is typed and shows the account to no other application. `PaceTest` holds the decisions as functions: how long a pass hosts, whether another follows, what counts as silence, and a folder read again once the person has left it (`PaceTest.a_folder_read_again_never_takes_the_person_back_to_the_one_they_left`). An emulator has neither a maker’s battery screens nor a night: those are read on a phone (HANDOVER §8 29). What is tested here is deliberately
 thin: the behaviour underneath belongs to the crates that own it, and repeating
 it through a JNI call would test the same thing twice. What cannot be tested
 anywhere else is the *shape* — field names Kotlin parses by string, and a
@@ -4172,7 +4241,7 @@ simulator's enrolment change seals nothing away). Each scenario starts from a ph
 with nothing on it; a failure stops with its consequence, the screen's texts
 and a screenshot in `result.xcresult`.
 
-| UI test (`HandTest`, `FreeTest`, `FileEditsTest`, `RollTest`, `SelectTest`, `SearchTest`) | What it establishes |
+| UI test (`HandTest`, `FreeTest`, `FileEditsTest`, `RollTest`, `SelectTest`, `SearchTest`, `AlwaysTest`, `OrderTest`) | What it establishes |
 | --- | --- |
 | `test1_anExistingAccountOpensOnThePhone` | Step 1: Welcome, "I already have an account", the name, the passphrase in the native question, and the file list opens. |
 | `test2_aFileFromAComputerIsListedAndOpens` | Step 2: a file the computer holds is listed after Sync, and tapping it fetches it and opens the share sheet. |
@@ -4186,6 +4255,8 @@ and a screenshot in `result.xcresult`.
 | `RollTest.testTheLibraryGoesToTheAccountOnceTurnedOn` | *Photos of this iPhone* turned on in Settings, iOS asked and answered: the simulator's photos are sent, and the script finds them on the computer under `Phone`. |
 | `SelectTest.testTwoFilesAreSharedTogether` | Select, two files chosen, Share: nothing can be shared before one is chosen, and the system's sheet is given both. |
 | `SearchTest.testAFileIsFoundByAWordOfItsName` | The Files screen's search: the words of a name in any order and case leave that file alone in the list, Rename on it asks over the search, and the folder comes back when the words go. |
+| `AlwaysTest.testAFileIsKeptAlwaysAndIsAmongTheRecentOnes` | A long press keeps a file always on the iPhone, which its row then says; the clock of the search field lists the files that came last, that one among them. |
+| `OrderTest.testAFolderIsPutInTheOrderAskedAndAFileSaysItsDetails` | A folder is listed by name, the other way round when Name is chosen again, and a long press on a file opens its details: its whole name and its size. |
 | **`red_team_a_file_shared_on_an_iphone_replaces_none_of_the_account`** | A file shared into the iPhone's app goes in beside the one of the same name, whatever its case, and two of one name shared together are two files. Sabotaged (`scripts/sabotage/audit-2b.json`): red. |
 | **`red_team_no_alert_of_the_iphone_is_lost_with_its_screen`** | Reads the Swift: one function presents every alert, on the screen in front, once nothing else is on it. iOS drops one presented by a screen that was left, without a word. Sabotaged (`scripts/sabotage/audit-3-apps.json`): red. |
 | **`red_team_a_file_picked_on_an_iphone_is_kept_until_it_is_in_the_account`** | Reads the Swift: a file picked with + is kept with the path it was picked for before it is written; `CoreTests.testRedTeamAPickedFileWaitsWithItsPathUntilItIsInTheAccount` runs the keeping on the simulator. Sabotaged (`scripts/sabotage/audit-3-apps.json`): red. |
