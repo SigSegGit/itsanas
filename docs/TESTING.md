@@ -3979,7 +3979,7 @@ to the peer, each turns the matching test red.
 | **`red_team_a_new_file_comes_to_a_name_freed_here_before_it`** | A file freed here, deleted everywhere since: another one written at that name comes to this machine. Sabotaged (`scripts/sabotage/audit-2.json`): red. |
 | `a_file_held_by_the_hosts_of_others_goes_on_what_they_proved` | What two hosts of other accounts proved they hold leaves on that proof, with no word asked. Sabotaged (`scripts/sabotage/audit-2.json`): red. |
 | `a_folder_always_here_comes_whatever_the_limit_and_leaves_with_it` | Under a limit too small for it, a folder kept always comes whole over a socket, and follows the limit again once taken out. Sabotaged (`scripts/sabotage/always.json`): red. |
-| `a_file_freed_before_its_folder_was_always_here_comes_back` | On a machine with no limit, a file freed long ago comes back at the next round once its folder is kept always. Sabotaged (`scripts/sabotage/always.json`): red. |
+| `a_file_freed_before_its_folder_was_always_here_comes_back` | On a machine with no limit, a file that came, was freed and had left comes back at the next round once its folder is kept always. Sabotaged (`scripts/sabotage/always.json`): red. |
 
 ## `pledge_tests` — what the other nodes on this disk promised, and whether its vault still takes a write (17)
 

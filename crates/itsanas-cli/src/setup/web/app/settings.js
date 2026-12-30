@@ -342,7 +342,7 @@
       const label = document.createElement('span');
       const words = [folder.name];
       if (folder.files) {
-        words.push(t('{count} files').replace('{count}', folder.files), folder.bytes < 1e9 ? Math.ceil(folder.bytes / 1e6) + ' ' + t('MB') : gigabytes(folder.bytes));
+        words.push(filesOf(folder.files), folder.bytes < 1e9 ? Math.ceil(folder.bytes / 1e6) + ' ' + t('MB') : gigabytes(folder.bytes));
       }
       if (folder.origin) { words.push(names[folder.origin] || folder.origin); }
       label.textContent = words.join(' \u00b7 ') + ' ';

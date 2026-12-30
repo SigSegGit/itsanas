@@ -1,6 +1,9 @@
   // What takes the space (/api/sizes), and what is always on this machine
   // (/api/always). Both read when their section opens.
   let sizesAt = '';
+  function filesOf(count) {
+    return count === 1 ? t('1 file') : t('{count} files').replace('{count}', count);
+  }
   async function sizes(folder, gone) {
     const line = $('st-sizes-said');
     const done = busy(line);
@@ -32,7 +35,7 @@
     } else {
       item.appendChild(document.createTextNode(name));
     }
-    item.appendChild(document.createTextNode(' \u00b7 ' + sized(row.bytes) + ' \u00b7 ' + t('{count} files').replace('{count}', row.files) + ' '));
+    item.appendChild(document.createTextNode(' \u00b7 ' + sized(row.bytes) + ' \u00b7 ' + filesOf(row.files) + ' '));
     const bar = document.createElement('meter');
     bar.max = Math.max(all.bytes, 1);
     bar.value = row.bytes;
@@ -46,8 +49,8 @@
       documents: t('Documents'), archives: t('Archives and installers'), others: t('Everything else'),
     };
     const all = reply.all;
-    $('st-sizes-all').textContent = t('{size} in {count} files, {here} of it on this machine.')
-      .replace('{size}', sized(all.bytes)).replace('{count}', all.files).replace('{here}', sized(all.here));
+    $('st-sizes-all').textContent = t('{size} in {files}, {here} of it on this machine.')
+      .replace('{size}', sized(all.bytes)).replace('{files}', filesOf(all.files)).replace('{here}', sized(all.here));
     $('st-sizes-at').textContent = reply.at || t('The whole account');
     $('st-sizes-up').hidden = !reply.at;
     const list = $('st-sizes-kinds');
@@ -99,7 +102,7 @@
     list.textContent = '';
     reply.always.forEach(function (row) {
       const item = document.createElement('li');
-      const parts = [row.path, t('{count} files').replace('{count}', row.files), sized(row.bytes)];
+      const parts = [row.path, filesOf(row.files), sized(row.bytes)];
       if (row.missing) { parts.push(t('{count} still to fetch').replace('{count}', row.missing)); }
       item.appendChild(document.createTextNode(parts.join(' \u00b7 ') + ' '));
       const button = document.createElement('button');

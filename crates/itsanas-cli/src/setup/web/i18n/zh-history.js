@@ -27,8 +27,9 @@
       '最大的文件',
     'The whole account':
       '整个账户',
-    '{size} in {count} files, {here} of it on this machine.':
-      '{count} 个文件共 {size}，其中 {here} 在此机器上。',
+    '1 file': '1 个文件',
+    '{size} in {files}, {here} of it on this machine.':
+      '{files}共 {size}，其中 {here} 在此机器上。',
     'And {count} smaller folders.':
       '另有 {count} 个较小的文件夹。',
     '{size} in the trash of the account, for {days} days.':

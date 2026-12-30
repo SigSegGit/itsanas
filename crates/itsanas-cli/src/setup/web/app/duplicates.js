@@ -91,7 +91,7 @@
     (reply.notTaken || []).forEach(function (total) {
       const item = document.createElement('li');
       item.textContent = [names[total.origin] || total.origin,
-        t('{count} files').replace('{count}', total.files), sized(total.bytes)].join(' \u00b7 ');
+        filesOf(total.files), sized(total.bytes)].join(' \u00b7 ');
       others.appendChild(item);
     });
     if (!others.childNodes.length) {

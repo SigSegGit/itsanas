@@ -277,11 +277,9 @@ fn push_and_pull(
     // the peer holds and then lets them go, a limit or not. So does only that
     // round bring back what this device wrote and let go of under a limit
     // since lifted: a machine with none said it had everything and did not.
-    // And what is always here, freed before it was asked for.
     let everything = keeping.is_everything()
         && !(scope.moves_content()
             && (freed_may_go(store)?
-                || itsanas_store::always::lacks(store, vault)?
                 || itsanas_store::catalogue::lacks_what_no_pull_brings(store, vault)?));
     // A round that got this far spoke to the peer, which is what makes its past
     // acknowledgements count as copies.

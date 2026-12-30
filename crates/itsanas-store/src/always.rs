@@ -9,9 +9,6 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use crate::catalogue::Presence;
-use crate::{Store, Vault};
-
 /// One path per line.
 const RECORD: &str = "always";
 
@@ -109,26 +106,6 @@ pub fn renamed(dir: &Path, from: &str, to: &str) -> std::io::Result<()> {
         return Ok(());
     }
     save(dir, &next)
-}
-
-/// Whether a file always kept here is not here yet. A pull takes in what the
-/// logs say anew, and this one may be old: a round has to go and fetch it.
-///
-/// # Errors
-///
-/// When the store or the vault cannot be read.
-pub fn lacks(store: &Store, vault: &Vault) -> crate::Result<bool> {
-    let always = list(store.root());
-    if always.is_empty() {
-        return Ok(false);
-    }
-    let freed = crate::freed::list(store.root());
-    let files = crate::catalogue::catalogue(store, vault)?.files;
-    Ok(files.iter().any(|file| {
-        file.presence != Presence::Local
-            && by(&always, &file.path).is_some()
-            && !freed.contains(&file.path)
-    }))
 }
 
 fn save(dir: &Path, always: &BTreeSet<String>) -> std::io::Result<()> {

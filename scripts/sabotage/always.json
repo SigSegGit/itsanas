@@ -43,11 +43,6 @@
       "live": "always: itsanas_store::always::by(&always, &known.path).is_some(),",
       "dead": "always: itsanas_store::always::by(&always, &known.path).is_some() && false,"
     },
-    "a round fetches what is always here and missing": {
-      "file": "crates/itsanas-node/src/keeping.rs",
-      "live": "                || itsanas_store::always::lacks(store, vault)?\n",
-      "dead": ""
-    },
     "freeing it by hand is refused": {
       "file": "crates/itsanas-cli/src/always.rs",
       "live": "        None => Ok(()),\n        Some(kept) => Err(",

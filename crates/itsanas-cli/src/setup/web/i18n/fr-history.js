@@ -27,8 +27,9 @@
       'Les plus gros fichiers',
     'The whole account':
       'Tout le compte',
-    '{size} in {count} files, {here} of it on this machine.':
-      '{size} dans {count} fichiers, dont {here} sur cette machine.',
+    '1 file': '1 fichier',
+    '{size} in {files}, {here} of it on this machine.':
+      '{size} dans {files}, dont {here} sur cette machine.',
     'And {count} smaller folders.':
       'Et {count} dossiers plus petits.',
     '{size} in the trash of the account, for {days} days.':

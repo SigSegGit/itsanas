@@ -2,7 +2,7 @@
 
 use itsanas_policy::keeping::Keeping;
 
-use super::{machine, sync, tight};
+use super::{machine, note_a_second_holder, sync, tight};
 use itsanas_crypto::MasterSecret;
 
 /// A folder asked for on a train is there, over the limit and against its
@@ -36,7 +36,7 @@ fn a_folder_always_here_comes_whatever_the_limit_and_leaves_with_it() {
 }
 
 /// With no limit too, what was freed here before its folder was asked for
-/// comes back: no pull says it again. Sabotage: drop `lacks` from the round.
+/// comes back. Sabotage: leave it on the list of what was freed.
 #[test]
 fn a_file_freed_before_its_folder_was_always_here_comes_back() {
     let master = MasterSecret::from_bytes([0x72; 32]);
@@ -46,7 +46,6 @@ fn a_file_freed_before_its_folder_was_always_here_comes_back() {
         .write_file("Trip/map.bin", &[7; 4096])
         .expect("write");
     big.store.flush_segment().expect("flush");
-    itsanas_store::freed::add(small.store.root(), "Trip/map.bin").expect("freed");
     let here = || {
         small
             .store
@@ -54,6 +53,11 @@ fn a_file_freed_before_its_folder_was_always_here_comes_back() {
             .expect("read")
             .is_some()
     };
+    sync(&small, &big, &Keeping::everything());
+    assert!(here(), "it never came");
+    itsanas_store::freed::add(small.store.root(), "Trip/map.bin").expect("freed");
+    note_a_second_holder(&small);
+    assert_eq!(sync(&small, &big, &Keeping::everything()).released, 1);
     sync(&small, &big, &Keeping::everything());
     assert!(!here(), "a file freed by hand came back by itself");
 

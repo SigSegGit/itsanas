@@ -137,9 +137,10 @@ fn render(shown: &Value) -> String {
     let sum = |row: &Value| {
         let size = |key: &str| row[key].as_u64().unwrap_or(0);
         format!(
-            "{:>12}  {:>8} files  {}",
+            "{:>12}  {:>8} {}  {}",
             format_size(size("bytes")),
             size("files"),
+            if size("files") == 1 { "file " } else { "files" },
             row["name"].as_str().unwrap_or_default()
         )
     };
@@ -160,8 +161,11 @@ fn render(shown: &Value) -> String {
             let _ = writeln!(out, "{}", sum(row));
         }
     }
-    let _ = writeln!(out, "\nLargest files");
-    for row in rows("largest") {
+    let largest = rows("largest");
+    if !largest.is_empty() {
+        let _ = writeln!(out, "\nLargest files");
+    }
+    for row in largest {
         let _ = writeln!(
             out,
             "{:>12}  {}{}",
