@@ -90,6 +90,28 @@ pub fn renamed(dir: &Path, from: &str, to: &str) -> std::io::Result<()> {
     crate::path_record::renamed(dir, RECORD, from, to)
 }
 
+/// The files of `from`, a folder kept here, are now in one that has others: each is kept by
+/// itself, and what was there already is not.
+pub(crate) fn joined(dir: &Path, from: &str, moves: &[(String, String)]) -> std::io::Result<()> {
+    let _turn = crate::trash::edit();
+    let always = list(dir);
+    let mut next = always.clone();
+    for (old, new) in moves {
+        if by(&always, old).is_some() {
+            if by(&next, new).is_none() {
+                next.insert(new.clone());
+            }
+        }
+    }
+    if next == always {
+        return Ok(());
+    }
+    // Nothing is left under the old name.
+    let gone = BTreeSet::from([from.to_owned()]);
+    next.retain(|kept| by(&gone, kept).is_none());
+    crate::path_record::save(dir, RECORD, &next)
+}
+
 /// Those of `paths` nothing keeps here always: what a phone may let go of
 /// because it has the original.
 #[must_use]

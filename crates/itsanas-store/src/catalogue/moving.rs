@@ -71,7 +71,21 @@ pub fn rename_known(store: &Store, vault: &Vault, from: &str, to: &str) -> Resul
             "a folder cannot move into itself",
         ));
     }
-    move_checked(store, vault, &listed, &moves)
+    let renamed = move_checked(store, vault, &listed, &moves)?;
+    if matches!(renamed, Renamed::Moved(_)) {
+        let into = format!("{to}/");
+        // Into a folder with files of its own, which nobody asked to keep here.
+        let joins = listed
+            .iter()
+            .any(|path| path.starts_with(&into) && !path.starts_with(&under));
+        let kept = if joins {
+            crate::always::joined(store.root(), from, &moves)
+        } else {
+            crate::always::renamed(store.root(), from, to)
+        };
+        kept.map_err(|error| crate::StoreError::io(to, error))?;
+    }
+    Ok(renamed)
 }
 
 /// Move the files `paths` into `folder`, the top of the account when it is

@@ -5,12 +5,11 @@
 //! with the edit, which had not seen the delete, and the new name pointed at a
 //! version nobody may hold any more: a name that never had a content.
 
-use std::collections::BTreeMap;
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
-use super::activity::Act;
+use super::activity::{Act, Did, ONE_MOVE};
 use super::{Known, move_all, walk_vault};
 use crate::{conflict, error::Result, store::Store, vault::Vault, version::CausalOrder};
 
@@ -69,37 +68,41 @@ pub fn follow_edits(store: &Store, vault: &Vault) -> Result<usize> {
 /// kept by its new name. Without this a folder renamed elsewhere followed the
 /// limit again, and left. `files` is the account as it is listed now.
 ///
-/// The logs are read only when an entry names nothing any more, and once for
-/// each state of the account.
+/// The logs are read once when an entry names nothing any more: a rename is in
+/// one segment, so what says the old name is gone says the new one too.
 ///
 /// # Errors
 ///
 /// When the store or the vault cannot be read, or the record cannot be written.
 pub fn follow_always(store: &Store, vault: &Vault, files: &[Known]) -> Result<usize> {
-    static LOOKED: Mutex<BTreeMap<PathBuf, u64>> = Mutex::new(BTreeMap::new());
-    let is_there = |name: &str| files.iter().any(|file| rest_of(&file.path, name).is_some());
+    static LOOKED: Mutex<BTreeMap<PathBuf, BTreeSet<String>>> = Mutex::new(BTreeMap::new());
     let mut lost = crate::always::list(store.root());
+    if lost.is_empty() || !store.still_reading(vault, crate::now_unix())?.is_empty() {
+        return Ok(0);
+    }
+    // A file in the trash stays at its old name when its folder is renamed.
+    let shared = crate::deletion::shared(store, vault)?;
+    let own = crate::trash::list(store.root());
+    let there: BTreeSet<&str> = files
+        .iter()
+        .map(|file| file.path.as_str())
+        .filter(|path| !shared.contains_key(*path) && !own.contains_key(*path))
+        .collect();
+    let is_there = |name: &str| there.iter().any(|path| rest_of(path, name).is_some());
     lost.retain(|name| !is_there(name));
-    if lost.is_empty() {
-        return Ok(0);
-    }
-    let mut state = DefaultHasher::new();
-    lost.hash(&mut state);
-    for file in files {
-        file.path.hash(&mut state);
-    }
     let mut looked = LOOKED.lock().unwrap_or_else(PoisonError::into_inner);
-    if looked.insert(store.root().to_owned(), state.finish()) == Some(state.finish()) {
+    let before = looked.insert(store.root().to_owned(), lost.clone());
+    drop(looked);
+    if lost.is_empty() || before.is_some_and(|before| before == lost) {
         return Ok(0);
     }
-    drop(looked);
     let acts = super::activity::activity(store, vault, 0)?;
     let mut count = 0;
     for name in lost {
         let mut now = name.clone();
         // Renamed again before this machine heard of it: a few times at most.
         for _ in 0..8 {
-            let Some(next) = moved_to(&acts, &now) else {
+            let Some(next) = moved_to(&acts, &there, &now) else {
                 break;
             };
             now = next;
@@ -120,14 +123,54 @@ fn rest_of<'a>(path: &'a str, name: &str) -> Option<&'a str> {
         .filter(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
-/// The name `name` was given, when all that moved out of it went to one place.
-fn moved_to(acts: &[Act], name: &str) -> Option<String> {
-    let mut places = acts.iter().filter_map(|act| {
-        let rest = rest_of(act.from.as_deref()?, name)?;
-        Some(act.path.strip_suffix(rest).unwrap_or_default())
+/// The name `name` was given by the move that emptied it, the last one made out
+/// of it: where most of it went, and only when nothing was there before. Put
+/// into a folder that had files of its own, it would keep all of those here.
+fn moved_to(acts: &[Act], there: &BTreeSet<&str>, name: &str) -> Option<String> {
+    let mut out = acts
+        .iter()
+        .filter(|act| rest_of(&act.path, name).is_none())
+        .filter_map(|act| Some((act, rest_of(act.from.as_deref()?, name)?)))
+        .peekable();
+    let last = out.peek()?.0;
+    // Filled or emptied some other way since: it is not this move that did it.
+    // The end of a wait in the trash that began before is.
+    let since = acts.iter().take_while(|act| act.at > last.at);
+    let waited = |act: &Act| {
+        let of_it = |other: &&Act| other.path == act.path && other.at < act.at;
+        let before = acts.iter().find(of_it);
+        act.did == Did::Deleted
+            && before.is_some_and(|other| other.did == Did::Trashed && other.at <= last.at)
+    };
+    if since
+        .filter(|act| rest_of(&act.path, name).is_some())
+        .any(|act| !waited(act))
+    {
+        return None;
+    }
+    let mut began = last.at;
+    let (mut places, mut came) = (BTreeMap::<&str, usize>::new(), BTreeSet::new());
+    let mut left = BTreeSet::new();
+    for (act, rest) in out.filter(|(act, _)| act.by == last.by) {
+        if began.saturating_sub(act.at) > ONE_MOVE {
+            break;
+        }
+        began = act.at;
+        // What went out of it twice counts for the last time.
+        if left.insert(act.from.as_deref()) {
+            came.insert(act.path.as_str());
+            let place = act.path.strip_suffix(rest).unwrap_or_default();
+            *places.entry(place).or_default() += 1;
+        }
+    }
+    let (place, count) = places.into_iter().max_by_key(|(_, count)| *count)?;
+    let had_its_own = acts.iter().any(|act| {
+        act.at < began
+            && rest_of(&act.path, place).is_some()
+            && there.contains(act.path.as_str())
+            && !came.contains(act.path.as_str())
     });
-    let first = places.next().filter(|place| !place.is_empty())?;
-    places.all(|place| place == first).then(|| first.to_owned())
+    (!place.is_empty() && count * 2 > left.len() && !had_its_own).then(|| place.to_owned())
 }
 
 /// Take out of the files freed here those the account deleted: a file written

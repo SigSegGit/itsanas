@@ -158,9 +158,24 @@ internal object SaveOut {
         }
     }
 
-    /** [paths] as the account has them now: the picker may have outlived the screen that opened it. */
-    suspend fun now(paths: List<String>): List<Known> =
-        withContext(Dispatchers.IO) { paths.flatMap { Answers.files(Native.fileAt(it)) } }
+    private fun chosen(context: Context) = File(Vault.home(context), "save-out")
+
+    /**
+     * What the person chose, kept while they say where: the picker may outlive the screen that opened
+     * it, and the paths of a whole folder are more than Android lets a screen remember.
+     */
+    fun choose(context: Context, paths: List<String>) = chosen(context).writeText(paths.joinToString("\n"))
+
+    /** What was chosen, as the account has it now, and chosen no more. */
+    suspend fun take(context: Context): List<Known> = withContext(Dispatchers.IO) {
+        val paths = chosen(context).takeIf { it.exists() }?.readLines().orEmpty().filter { it.isNotEmpty() }
+        forget(context)
+        paths.flatMap { Answers.files(Native.fileAt(it)) }
+    }
+
+    fun forget(context: Context) {
+        chosen(context).delete()
+    }
 
     private fun isEmpty(context: Context, target: Uri): Boolean =
         runCatching { context.contentResolver.openInputStream(target)!!.use { it.read() < 0 } }.getOrDefault(false)

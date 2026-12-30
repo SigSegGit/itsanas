@@ -179,12 +179,13 @@ internal object Saving {
      * once it has been still for long.
      */
     private fun watch(context: Context, open: File) {
-        val note = File(open.path.removeSuffix(OPEN) + LOOSE)
-        if (!open.renameTo(note)) return drop(open)
+        val note = File(open.path.substringBeforeLast('.') + LOOSE)
+        if (open != note && !open.renameTo(note)) return drop(open)
         Passes.outliving.launch {
             val content = File(note.path.removeSuffix(LOOSE) + CONTENT)
             var seen = stamp(content)
-            var put: Pair<Long, Long>? = null
+            // The account's own content, or what went in already: only what is written next is a save.
+            var put = seen.takeIf { it.first <= (item(note)?.had ?: 0) }
             var looks = 0
             while (looks < LOOKS && note.exists()) {
                 delay(STILL_MS)
@@ -237,8 +238,9 @@ internal object Saving {
         // Of several saves of one file, the last is what the person has.
         for ((_, saves) in waiting.groupBy { it.path }) {
             val item = saves.last()
-            val place = place(context, item, saves.minOf { it.base })
+            var place = item.path
             try {
+                place = place(context, item, saves.minOf { it.base })
                 Native.put(place, item.content.absolutePath)
                 saves.forEach { drop(it.note) }
                 Outside.changed(context, Place(item.path, folder = false).parent)
@@ -292,7 +294,11 @@ internal object Saving {
                 file.name.endsWith(OPEN) || file.name.endsWith(LOOSE) -> {
                     val content = File(file.path.substringBeforeLast('.') + CONTENT)
                     val isIn = content.lastModified() <= (item(file)?.had ?: 0)
-                    if (content.length() == 0L || isIn) drop(file) else unfinished(context, file)
+                    if (isIn && file.name.endsWith(LOOSE)) {
+                        // Whoever took the descriptor may hold it still.
+                        mine += file.name.substringBefore('.')
+                        watch(context, file)
+                    } else if (content.length() == 0L || isIn) drop(file) else unfinished(context, file)
                 }
             }
         }

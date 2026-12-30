@@ -53,7 +53,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,8 +99,6 @@ internal fun Files(
     var deletingFolder by remember { mutableStateOf<KnownFolder?>(null) }
     var moving by remember { mutableStateOf(emptyList<String>()) }
     var newFolder by remember { mutableStateOf(false) }
-    // The files to write out, once the person says where.
-    var saving by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     // How far adding or writing out several is.
     var done by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var trashOpen by remember { mutableStateOf(false) }
@@ -257,10 +254,8 @@ internal fun Files(
 
     // Written out for the other applications: one under a name the person sees, several into a folder.
     fun saved(what: suspend (List<Known>) -> List<String>) {
-        val paths = saving
-        saving = arrayListOf()
         act("could not save it", bar = true) {
-            val files = SaveOut.now(paths)
+            val files = SaveOut.take(context)
             val refused = try {
                 what(files)
             } finally {
@@ -273,13 +268,13 @@ internal fun Files(
         }
     }
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { target ->
-        if (target != null) saved { SaveOut.one(context, it.singleOrNull(), target); emptyList() }
+        if (target == null) SaveOut.forget(context) else saved { SaveOut.one(context, it.singleOrNull(), target); emptyList() }
     }
     val saveFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
-        if (tree != null) saved { files -> SaveOut.many(context, files, tree) { done = it to files.size } }
+        if (tree == null) SaveOut.forget(context) else saved { files -> SaveOut.many(context, files, tree) { done = it to files.size } }
     }
     fun save(files: List<Known>) {
-        saving = ArrayList(files.map { it.path })
+        SaveOut.choose(context, files.map { it.path })
         if (files.size == 1) saver.launch(files[0].name) else saveFolder.launch(null)
     }
 

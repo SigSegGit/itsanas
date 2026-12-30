@@ -423,10 +423,6 @@ pub(crate) fn versions_in(node: &Node, path: &str, restore: Option<usize>) -> Re
 pub(crate) fn rename_in(node: &Node, from: &str, to: &str) -> Result<String> {
     use itsanas_store::Renamed;
     let renamed = itsanas_store::rename_known(&node.store, &node.vault, from, to)?;
-    if matches!(renamed, Renamed::Moved(_)) {
-        itsanas_store::always::renamed(node.store.root(), from, to)
-            .map_err(|error| CliError::Usage(error.to_string()))?;
-    }
     Ok(match renamed {
         Renamed::Moved(1) => format!("{from} is now {to}, on every machine"),
         Renamed::Moved(count) => {

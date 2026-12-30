@@ -188,12 +188,12 @@ pub fn rename(node: &Node, from: &str, to: &str) -> Answer {
                     "{to} is taken, or no machine could hold that name"
                 )));
             }
+            itsanas_store::always::renamed(node.store.root(), from, to).map_err(failed)?;
             Ok(serde_json::json!({ "moved": 0 }).to_string())
         }
         renamed => moved(renamed, from),
     }?;
     made::renamed(node.store.root(), from, to).map_err(failed)?;
-    itsanas_store::always::renamed(node.store.root(), from, to).map_err(failed)?;
     Ok(answer)
 }
 

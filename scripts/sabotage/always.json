@@ -68,11 +68,6 @@
       "live": "    itsanas_store::follow_always(store, vault, &listing.files)?;\n",
       "dead": ""
     },
-    "a folder taken apart is followed nowhere": {
-      "file": "crates/itsanas-store/src/catalogue/following.rs",
-      "live": "    places.all(|place| place == first).then(",
-      "dead": "    places.all(|_| true).then("
-    },
     "a photo always here is not offered": {
       "file": "crates/itsanas-cli/src/phone/offload.rs",
       "live": "            || itsanas_store::always::by(&always, &file.path).is_some()\n",
@@ -87,6 +82,31 @@
       "file": "crates/itsanas-store/src/catalogue/moving.rs",
       "live": "            || staying.contains(&new.to_lowercase())\n",
       "dead": "            || staying.contains(new)\n"
+    },
+    "a folder taken apart is followed nowhere": {
+      "file": "crates/itsanas-store/src/catalogue/following.rs",
+      "live": "count * 2 > left.len()",
+      "dead": "count > 0"
+    },
+    "a folder with files of its own is not brought": {
+      "file": "crates/itsanas-store/src/catalogue/following.rs",
+      "live": " && !had_its_own).then(",
+      "dead": " && (had_its_own || true)).then("
+    },
+    "what waits in the trash is not there": {
+      "file": "crates/itsanas-store/src/catalogue/following.rs",
+      "live": ".filter(|path| !shared.contains_key(*path) && !own.contains_key(*path))",
+      "dead": ".filter(|path| !own.contains_key(*path))"
+    },
+    "only what left the folder says where it went": {
+      "file": "crates/itsanas-store/src/catalogue/following.rs",
+      "live": "        .filter(|act| rest_of(&act.path, name).is_none())\n",
+      "dead": ""
+    },
+    "renamed into one that has files, each is kept by itself": {
+      "file": "crates/itsanas-store/src/catalogue/moving.rs",
+      "live": "        let kept = if joins {",
+      "dead": "        let kept = if joins && false {"
     }
   }
 }

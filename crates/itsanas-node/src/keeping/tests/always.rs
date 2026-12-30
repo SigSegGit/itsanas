@@ -109,3 +109,63 @@ fn a_folder_always_here_is_still_here_when_another_machine_renames_it() {
         "renamed elsewhere, it left this machine"
     );
 }
+
+/// Only the move that emptied a folder is followed, and only to a folder that
+/// move made: its files sorted into one that had others do not bring those
+/// here, a file renamed in it before or waiting in the trash hides nothing.
+/// Sabotage: follow wherever it went; read the whole history; count the trash.
+#[test]
+fn a_folder_always_here_never_brings_what_it_was_sorted_into() {
+    let master = MasterSecret::from_bytes([0x74; 32]);
+    let big = machine(&master, 96);
+    let small = machine(&master, 97);
+    let paths = [
+        "Photos/1.bin",
+        "Trip/a.bin",
+        "Used/a.bin",
+        "Used/bad.bin",
+        "Used/c.bin",
+    ];
+    for (path, byte) in paths.into_iter().zip(1_u8..) {
+        let bytes = vec![byte; 400 * 1024];
+        big.store.write_file(path, &bytes).expect("write");
+    }
+    for folder in ["Trip", "Used"] {
+        itsanas_store::always::add(small.store.root(), folder).expect("always");
+    }
+    let renames = |from: &str, to: &str| {
+        itsanas_store::rename_known(&big.store, &big.vault, from, to).expect("rename");
+        big.store.flush_segment().expect("flush");
+    };
+    renames("Used/a.bin", "Used/b.bin");
+    sync(&small, &big, &tight());
+
+    let out = ["Trip/a.bin".to_owned()];
+    itsanas_store::move_into(&big.store, &big.vault, &out, "Photos").expect("sort");
+    let now = itsanas_store::now_unix();
+    itsanas_store::deletion::trash_shared(&big.store, "Used/bad.bin", now, 30).expect("trash");
+    // As the drive does: what waits in the trash stays where it was.
+    let moves = ["b.bin", "c.bin"].map(|name| (format!("Used/{name}"), format!("Oslo/{name}")));
+    itsanas_store::rename_over(&big.store, &big.vault, &moves).expect("rename");
+    big.store.flush_segment().expect("flush");
+    sync(&small, &big, &tight());
+    note_a_second_holder(&small);
+    sync(&small, &big, &tight());
+
+    let always = itsanas_store::always::list(small.store.root());
+    assert_eq!(always.iter().collect::<Vec<_>>(), ["Oslo", "Trip"]);
+    let here = |path: &str| small.store.read_file(path).expect("read").is_some();
+    assert!(!here("Photos/1.bin"), "a folder nobody asked for came");
+    assert!(
+        here("Oslo/b.bin") && here("Oslo/c.bin"),
+        "it left with its name"
+    );
+
+    // Renamed here into one that has files, each file is kept by itself.
+    let root = big.store.root();
+    itsanas_store::always::add(root, "Oslo").expect("always");
+    renames("Oslo", "Photos");
+    let always = itsanas_store::always::list(root);
+    let kept: Vec<_> = always.iter().collect();
+    assert_eq!(kept, ["Photos/b.bin", "Photos/c.bin"]);
+}
