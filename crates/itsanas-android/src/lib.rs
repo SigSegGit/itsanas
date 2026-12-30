@@ -477,6 +477,20 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_release(
     })
 }
 
+/// Let this phone's copies of many files go ([`itsanas_cli::freeing::release_many`]).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_ngas_itsanas_Native_releaseMany(
+    mut env: JNIEnv,
+    _class: JClass,
+    paths: JString,
+) -> jstring {
+    let paths = text(&mut env, &paths, "the paths");
+    answer(&mut env, move || {
+        let paths = paths_of(&paths?)?;
+        with_node(|node| itsanas_cli::freeing::release_many(node, &paths))
+    })
+}
+
 /// Have a file or a folder always on this phone, or, `on` false, no longer
 /// ([`itsanas_cli::always::set`]): what to tell the person.
 #[unsafe(no_mangle)]

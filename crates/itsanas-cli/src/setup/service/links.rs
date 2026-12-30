@@ -20,13 +20,17 @@ const CLASSES: &str = r"HKCU:\Software\Classes\itsanas";
 /// The Linux entry of the links, which no list of programs shows.
 const ENTRY: &str = "itsanas-link.desktop";
 
-/// `itsanas open-link -- LINK`.
-pub(crate) fn open(home: &Path, instance: Option<&str>, link: String, here: bool) -> Result<()> {
+fn is_invitation(link: &str) -> bool {
     let start = itsanas_node::invited::text::LINK;
     let ours = link
         .get(..start.len())
         .is_some_and(|word| word.eq_ignore_ascii_case(start));
-    if !ours || link.len() > LONGEST {
+    ours && link.len() <= LONGEST
+}
+
+/// `itsanas open-link -- LINK`.
+pub(crate) fn open(home: &Path, instance: Option<&str>, link: String, here: bool) -> Result<()> {
+    if !is_invitation(&link) {
         return Err(CliError::Usage(
             "that link is no invitation to ITSaNAS".to_owned(),
         ));
@@ -149,18 +153,17 @@ mod tests {
     /// Sabotage: open whatever is given.
     #[test]
     fn red_team_a_link_that_is_no_invitation_opens_nothing() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let long = format!("itsanas://join#{}", "A".repeat(LONGEST));
         for link in [
             "https://example.org/#join",
             "itsanas://pay#AB",
             "itsanas://jo\u{e9}n#A",
             "",
+            &long,
         ] {
-            let said = open(dir.path(), None, link.to_owned(), true).expect_err(link);
-            assert!(said.to_string().contains("no invitation"), "{said}");
+            assert!(!is_invitation(link), "{link}");
         }
-        let long = format!("itsanas://join#{}", "A".repeat(LONGEST));
-        open(dir.path(), None, long, true).expect_err("too long");
+        assert!(is_invitation("ITSANAS://join#AB"), "a browser's letters");
     }
 
     /// Windows has the link opened by the program where it is now, with its

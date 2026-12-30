@@ -435,7 +435,13 @@ fn restamp_new(
     let mut buckets: BTreeSet<u8> = (0..=u8::MAX).filter(came).collect();
     if store.first_look(peer) {
         let risks = store.most_at_risk(itsanas_store::REPLICATION_TARGET, now)?;
-        let short: Vec<ChunkId> = risks.worst.iter().map(|risk| risk.chunk).collect();
+        // The worst alone would be a few buckets, the lowest, of a long list.
+        let short = if risks.count > risks.worst.len() {
+            store.under_replicated(itsanas_store::REPLICATION_TARGET, now)?
+        } else {
+            risks.worst
+        };
+        let short: Vec<ChunkId> = short.iter().map(|risk| risk.chunk).collect();
         let unheard = store.without_fresh_record(&short, peer)?;
         buckets.extend(unheard.iter().map(summary::bucket_of));
     }

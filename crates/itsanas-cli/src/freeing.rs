@@ -11,7 +11,7 @@
 
 use itsanas_node::Node;
 use itsanas_store::catalogue::{Known, Presence};
-use itsanas_store::{Release, freed, search::Names};
+use itsanas_store::{Going, Release, freed, search::Names};
 use serde_json::json;
 
 use crate::{failure::Failure, format_size};
@@ -84,8 +84,14 @@ const MOST_ASKED: usize = 4;
 /// Let go of the sealed copy of `path` if a machine of the account that can be
 /// reached now says it holds it, or the hosts of others proved they do; otherwise a later round does ([`crate::keeping`]).
 fn release(node: &Node, path: &str) -> Result<Release, Failure> {
+    Ok(heard(node, &[path])?.release(path)?)
+}
+
+/// `paths` about to go, once the machines that can be reached were asked, each
+/// of them once whatever their number.
+fn heard<'n>(node: &'n Node, paths: &[&str]) -> Result<Going<'n>, Failure> {
     let now = itsanas_store::now_unix();
-    let mut going = node.store.letting_go([path], now)?;
+    let mut going = node.store.letting_go(paths.iter().copied(), now)?;
     let mut asked = 0;
     for (target, pinned) in crate::rounds::targets(node) {
         if asked == MOST_ASKED || going.to_hear().is_empty() {
@@ -98,7 +104,39 @@ fn release(node: &Node, path: &str) -> Result<Release, Failure> {
         crate::keeping::hear(&node.store, &mut client, &mut going);
         asked += 1;
     }
-    Ok(going.release(path)?)
+    Ok(going)
+}
+
+/// [`release_here`] for many files, as a folder's: how many went,
+/// `{"freed"}`. One always kept here stays, and stops none of the others.
+///
+/// # Errors
+///
+/// When the store cannot be read or written.
+pub fn release_many(node: &Node, paths: &[String]) -> Result<String, Failure> {
+    let mut left =
+        itsanas_store::always::without(node.store.root(), paths.iter().map(String::as_str));
+    let mut freed = 0;
+    // Of two files with one content, the second goes once the first has.
+    loop {
+        let before = left.len();
+        let going = heard(node, &left)?;
+        let mut stay = Vec::new();
+        for path in left {
+            match going.release(path)? {
+                Release::Gone(_) => freed += 1,
+                Release::NotSafeYet { .. } | Release::NotHere => stay.push(path),
+            }
+        }
+        left = stay;
+        if left.is_empty() || left.len() == before {
+            break;
+        }
+    }
+    if freed > 0 {
+        let _ = reclaimed(node);
+    }
+    Ok(json!({ "freed": freed }).to_string())
 }
 
 /// Let this machine's copy of `path` go where there is no folder of plain
@@ -263,6 +301,37 @@ mod tests {
                 .as_slice(),
             b"many bytes"
         );
+    }
+
+    /// Many let go of at once: two of one content both go, one always kept here
+    /// stays and stops no other, one nobody proved stays. Sabotages: end at the
+    /// first that stays; go through them once.
+    #[test]
+    fn red_team_many_files_freed_leave_the_kept_ones_and_stop_at_none() {
+        use itsanas_crypto::{DeviceKeys, SecretBytes};
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (node, _) =
+            Node::create(&dir.path().join("me"), "a passphrase", "camille").expect("node");
+        let names = ["f/a", "f/always", "f/same", "f/unproved", "f/z"];
+        for name in names {
+            let body = if name == "f/same" { "f/a" } else { name };
+            let entry = node.store.write_file(name, body.as_bytes()).expect("write");
+            for seed in [0xEE, 0xEF] {
+                let holder = DeviceKeys::from_seed(&SecretBytes::new([seed; 32])).device_id();
+                if name != "f/unproved" {
+                    let held = node.store.record_holders(&entry.chunks, &holder);
+                    held.expect("record");
+                    node.store.note_audit(&holder, true).expect("audit");
+                }
+            }
+        }
+        node.store.flush_segment().expect("flush");
+        itsanas_store::always::add(node.store.root(), "f/always").expect("always");
+        let said = release_many(&node, &names.map(ToOwned::to_owned)).expect("free");
+        assert_eq!(said, "{\"freed\":3}");
+        let here = |name: &&str| node.store.stat(name).expect("stat").is_some();
+        let stay: Vec<_> = names.into_iter().filter(here).collect();
+        assert_eq!(stay, ["f/always", "f/unproved"]);
     }
 
     /// A file freed here can be deleted from every machine from here, into the

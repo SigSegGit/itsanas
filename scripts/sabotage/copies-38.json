@@ -1,16 +1,26 @@
 {
   "command": [
     "cargo",
-    "nextest",
-    "run",
+    "test",
     "-p",
-    "itsanas-cli",
+    "itsanas-store",
     "-p",
     "itsanas-net",
     "-p",
-    "itsanas-node",
-    "-E",
-    "test(red_team_a_copy_the_other_machine) + test(red_team_a_copy_takes_the_place) + test(red_team_a_link_) + test(the_room_set_aside_for)"
+    "itsanas-cli",
+    "--lib",
+    "--test",
+    "two_nodes",
+    "--no-fail-fast",
+    "--",
+    "red_team_a_copy_the_other_machine",
+    "red_team_a_copy_takes_the_place",
+    "red_team_a_copy_is_of_the_newest",
+    "red_team_a_link_gives",
+    "red_team_a_link_that_is_no",
+    "the_room_set_aside_for",
+    "red_team_many_files_freed",
+    "red_team_another_application_deletes"
   ],
   "defences": {
     "a copy that came by itself is recorded": {
@@ -45,13 +55,33 @@
     },
     "nothing but an invitation": {
       "file": "crates/itsanas-cli/src/setup/service/links.rs",
-      "live": "if !ours || link.len() > LONGEST {",
-      "dead": "if !ours && link.len() > LONGEST {"
+      "live": "    ours && link.len() <= LONGEST",
+      "dead": "    ours || link.len() <= LONGEST"
     },
     "the reserve is no index": {
       "file": "crates/itsanas-cli/src/status/disk.rs",
       "live": ".filter(|entry| entry.file_name() != itsanas_node::pledges::RESERVE_FILE)",
       "dead": ".filter(|entry| entry.file_name() != \"nothing\")"
+    },
+    "not the worst chunks alone": {
+      "file": "crates/itsanas-net/src/session/sweep.rs",
+      "live": "let short = if risks.count > risks.worst.len() {",
+      "dead": "let short = if risks.count > usize::MAX - 1 {"
+    },
+    "a copy is of the newest version": {
+      "file": "crates/itsanas-store/src/catalogue.rs",
+      "live": "            let (newest, is_here) = newest_of(store, latest.get(*path), &entry);",
+      "dead": "            let (newest, is_here) = newest_of(store, None, &entry);"
+    },
+    "two of one content both go": {
+      "file": "crates/itsanas-cli/src/freeing.rs",
+      "live": "if left.is_empty() || left.len() == before {",
+      "dead": "if left.len() <= before {"
+    },
+    "a file always here is listed so": {
+      "file": "crates/itsanas-cli/src/phone/photos.rs",
+      "live": "itsanas_store::always::by(always, &file.path)",
+      "dead": "itsanas_store::always::by(&BTreeSet::new(), &file.path)"
     }
   }
 }

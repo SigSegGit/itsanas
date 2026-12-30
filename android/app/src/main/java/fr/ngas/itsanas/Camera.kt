@@ -20,19 +20,29 @@ import java.util.Locale
 
 /** A photo taken into the account, with the phone's own camera application. */
 internal object Camera {
-    /** Where the camera writes it: nothing else is there. */
-    private fun dir(context: Context) = File(context.cacheDir, "camera")
+    private const val INTO = "into"
 
-    /** A file for the next photo; those never taken go. */
-    fun next(context: Context): File {
+    /**
+     * Where the camera writes it: with what waits for the account, which Android does not clear as it
+     * does a cache, and which goes with the account.
+     */
+    fun dir(context: Context) = File(Saving.dir(context), "camera")
+
+    /** The folder the last photo asked for is for. */
+    fun into(context: Context): String = runCatching { File(dir(context), INTO).readText() }.getOrDefault("")
+
+    /** A file for the next photo, which goes into [folder]; those never taken go. */
+    fun next(context: Context, folder: String): File {
         val dir = dir(context).also { it.mkdirs() }
         dir.listFiles().orEmpty().filter { it.length() == 0L }.forEach { it.delete() }
+        // On a full disk it goes to the top of the account.
+        runCatching { File(dir, INTO).writeText(folder) }
         return File(dir, "Photo ${SimpleDateFormat("yyyy-MM-dd HH-mm-ss", Locale.ROOT).format(Date())}.jpg")
     }
 
     /** Those taken, one an ended application left too. */
     fun taken(context: Context): List<File> =
-        dir(context).listFiles().orEmpty().filter { it.length() > 0 }.sortedBy { it.name }
+        dir(context).listFiles().orEmpty().filter { it.name != INTO && it.length() > 0 }.sortedBy { it.name }
 }
 
 /**
@@ -44,7 +54,6 @@ internal fun rememberCamera(folder: String, complain: (String) -> Unit, onAdded:
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // The application may be ended while the camera is in front.
-    var into by rememberSaveable { mutableStateOf("") }
     var file by rememberSaveable { mutableStateOf("") }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { done ->
         if (!done && file.isNotEmpty()) File(file).delete()
@@ -52,16 +61,15 @@ internal fun rememberCamera(folder: String, complain: (String) -> Unit, onAdded:
             orSay(complain, "could not add that file") {
                 val taken = Camera.taken(context)
                 if (taken.isEmpty()) return@orSay
-                val went = Saving.take(context, taken, into)
+                val went = Saving.take(context, taken, Camera.into(context))
                 if (went < taken.size) complain(context.getString(R.string.unsaved_title, taken.last().name))
                 if (went > 0) onAdded(went)
             }
         }
     }
     return {
-        val next = Camera.next(context)
+        val next = Camera.next(context, folder)
         file = next.path
-        into = folder
         try {
             camera.launch(FileProvider.getUriForFile(context, "${context.packageName}.files", next))
         } catch (none: ActivityNotFoundException) {

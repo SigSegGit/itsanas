@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.espresso.intent.Intents
@@ -39,7 +40,6 @@ class FolderGesturesTest {
     @After fun after() {
         runCatching { Intents.release() }
         Shortcuts.done()
-        File(context.cacheDir, "camera").deleteRecursively()
         E2e.end()
     }
 
@@ -126,7 +126,7 @@ class FolderGesturesTest {
         Intents.init()
         intending(hasAction(MediaStore.ACTION_IMAGE_CAPTURE)).respondWith(Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null))
         Flows.click(compose, "files-photo")
-        E2e.waitFor("the empty photo stays") { File(context.cacheDir, "camera").listFiles().orEmpty().isEmpty() }
+        E2e.waitFor("the empty photo stays") { Camera.dir(context).listFiles().orEmpty().none { it.name.endsWith(".jpg") } }
         assertEquals(0, Answers.files(Native.list()).size)
 
         intending(hasAction(MediaStore.ACTION_IMAGE_CAPTURE)).respondWithFunction { asked ->
@@ -140,20 +140,53 @@ class FolderGesturesTest {
         E2e.waitFor("the photo taken is not in the account") {
             Answers.files(Native.list()).singleOrNull()?.name?.matches(Regex("Photo [0-9 -]+\\.jpg")) == true
         }
-        E2e.waitFor("the photo taken stays in clear") { File(context.cacheDir, "camera").listFiles().orEmpty().isEmpty() }
+        E2e.waitFor("the photo taken stays in clear") { Camera.dir(context).listFiles().orEmpty().none { it.name.endsWith(".jpg") } }
     }
 
     /** A photo refused by the account waits on the phone, and is not lost. */
     @Test
     fun red_team_a_photo_the_account_refuses_is_kept() {
         Flows.createAccount(compose, Flows.freshName())
-        val taken = File(context.cacheDir, "camera").apply { mkdirs() }.let { File(it, "Photo 1.jpg") }.also(::picture)
+        val taken = File(Camera.dir(context).apply { mkdirs() }, "Photo 1.jpg").also(::picture)
         kotlinx.coroutines.runBlocking {
             Account.close(context)
             assertEquals("a closed account took it", 0, runCatching { Saving.take(context, listOf(taken), "") }.getOrDefault(0))
         }
         val waits = File(Vault.home(context), "saving").listFiles().orEmpty().any { it.length() > 1000 }
         assertTrue("the only copy of a photo is gone", waits || taken.length() > 1000)
+    }
+
+    /** A photo no screen came back for goes where it was meant to; removed with the account, into no other. */
+    @Test
+    fun red_team_a_photo_left_by_the_camera_goes_in_or_goes_with_the_account() {
+        Flows.createAccount(compose, Flows.freshName())
+        val left = Camera.next(context, "Trip").also(::picture)
+        kotlinx.coroutines.runBlocking {
+            Saving.leftByCamera(context)
+            assertTrue("one the camera may still write was taken", left.exists())
+            left.setLastModified(System.currentTimeMillis() - 120_000)
+            Saving.leftByCamera(context)
+        }
+        assertTrue("the photo left is not in the account", has("Trip/${left.name}"))
+        Camera.next(context, "Trip").also(::picture)
+        Saving.forget(context)
+        assertEquals("it would go into the next account", 0, Camera.taken(context).size)
+    }
+
+    /** A folder freed leaves what is always here, and says how many went. */
+    @Test
+    fun a_folder_freed_leaves_what_is_always_here() {
+        Flows.createAccount(compose, Flows.freshName())
+        put("Trip/a.txt", "one")
+        put("Trip/kept.txt", "two")
+        Native.always("Trip/kept.txt", true)
+        reopened()
+        folderMenu("folder-free")
+        // No other machine holds them here: nothing goes, and nothing fails.
+        E2e.waitFor("nothing says what was freed") {
+            compose.onAllNodesWithText(context.getString(R.string.files_freed, 0, 1)).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue(Answers.files(Native.list()).all { it.here })
     }
 
     /** A tap shows the photo here, with the others of the folder. */

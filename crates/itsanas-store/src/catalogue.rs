@@ -655,7 +655,8 @@ pub fn keep_beside_many(
         }
         let seen = taken.map(|taken| &taken.version);
         if let Some(entry) = store.stat(path)? {
-            store.place(copy, &entry, true, seen)?;
+            let (newest, is_here) = newest_of(store, latest.get(*path), &entry);
+            store.place(copy, newest, is_here, seen)?;
         } else if let Some(latest) = latest.get(*path)
             && let Some(entry) = still_a_file(store, path, latest)?
         {
@@ -668,6 +669,23 @@ pub fn keep_beside_many(
     Ok(named)
 }
 
+/// What the logs say of a file held `here`, when that is newer: its log can come
+/// long before its content. And whether the content is here.
+fn newest_of<'e>(
+    store: &Store,
+    latest: Option<&'e Latest>,
+    here: &'e FileEntry,
+) -> (&'e FileEntry, bool) {
+    let file = latest.and_then(|latest| latest.file.as_ref());
+    let newest = file
+        .filter(|file| file.version.compare(&here.version) == CausalOrder::After)
+        .unwrap_or(here);
+    (
+        newest,
+        newest.chunks.iter().all(|chunk| store.has_chunk(chunk)),
+    )
+}
+
 /// Write each of `paths` again as it is, as this device's newest version, the
 /// content here or not. A path the account has no file at is passed over.
 pub(crate) fn write_again(store: &Store, vault: &Vault, paths: &BTreeSet<&str>) -> Result<()> {
@@ -678,15 +696,8 @@ pub(crate) fn write_again(store: &Store, vault: &Vault, paths: &BTreeSet<&str>) 
     for path in paths {
         let latest = from_log.get(*path);
         let seen = latest.map(|latest| &latest.version);
-        // The version here may be older than the one in the trash, whose log
-        // came without its content.
-        let newer = |here: &FileEntry| {
-            let file = latest.and_then(|latest| latest.file.as_ref());
-            file.filter(|file| file.version.compare(&here.version) == CausalOrder::After)
-        };
         if let Some(entry) = store.stat(path)? {
-            let newest = newer(&entry).unwrap_or(&entry);
-            let is_here = newest.chunks.iter().all(|chunk| store.has_chunk(chunk));
+            let (newest, is_here) = newest_of(store, latest, &entry);
             store.place(path, newest, is_here, seen)?;
         } else if let Some(latest) = latest
             && let Some(entry) = still_a_file(store, path, latest)?

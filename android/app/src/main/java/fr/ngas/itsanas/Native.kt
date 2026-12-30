@@ -184,6 +184,9 @@ object Native {
     /** Let this phone's copy go once other machines prove they hold it: `{"freed","said"}`. */
     external fun release(path: String): String
 
+    /** [release] for many files, the machines asked once: `{"freed"}`, how many went. */
+    external fun releaseMany(pathsJson: String): String
+
     /** Have a file or a folder always on this phone, whatever its limit; [on] false, no longer. */
     external fun always(path: String, on: Boolean): String
 
@@ -235,10 +238,10 @@ object Native {
     /** Every file below [folder], as [trashPutMany], and their `paths`. */
     external fun trashPutFolder(folder: String): String
 
-    /** All of these files into [folder], the top of the account when it is empty; or none, and why. */
     /** Copy files and folders into a folder, each beside what is there: `{"copied"}`. */
     external fun copyInto(pathsJson: String, folder: String): String
 
+    /** All of these files into [folder], the top of the account when it is empty; or none, and why. */
     external fun moveInto(pathsJson: String, folder: String): String
 
     /** Delete many files of the trash for good at once; [pathsJson] is a JSON list. */

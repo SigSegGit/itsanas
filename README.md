@@ -72,7 +72,7 @@ reboots — and your data stays in sync.
 > account, put back to a date; a folder shared by two accounts; and one look at
 > what each machine keeps. How to do each: [docs/QUICKSTART.md](docs/QUICKSTART.md).
 >
-> 3013 tests, 1619 of them red-team — a red-team test **passes when the attack
+> 3015 tests, 1621 of them red-team — a red-team test **passes when the attack
 > fails**. See [docs/TESTING.md](docs/TESTING.md), which lists every one of them
 > with the property it establishes.
 >

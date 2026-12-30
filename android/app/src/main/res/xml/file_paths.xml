@@ -4,7 +4,7 @@
          shared: a store another application can open is one it can corrupt. -->
     <cache-path name="opened" path="opened/" />
     <!-- The photo the camera application is asked for (Camera.kt). -->
-    <cache-path name="camera" path="camera/" />
+    <files-path name="camera" path="node/saving/camera/" />
     <!-- The downloaded update, handed to Android's installer (Updater.kt). -->
     <cache-path name="update" path="update/" />
 </paths>

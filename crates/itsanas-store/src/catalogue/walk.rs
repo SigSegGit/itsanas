@@ -560,6 +560,34 @@ mod tests {
         }
     }
 
+    /// A file edited on another machine, whose log came before its content, is
+    /// copied as it is now, not as this machine still holds it. Sabotage: copy
+    /// the version held here.
+    #[test]
+    fn red_team_a_copy_is_of_the_newest_version_whatever_is_held_here() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let here = store(&dir.path().join("here"), 1);
+        let sibling = store(&dir.path().join("sibling"), 2);
+        let vault = Vault::open(dir.path().join("vault")).expect("vault");
+        let theirs = Vault::open(dir.path().join("theirs")).expect("vault");
+        here.write_file("a.txt", b"first").expect("write");
+        let segment = here.flush_segment().expect("flush").expect("one");
+        theirs.put_segment(&segment).expect("put");
+        let known = walk_vault(&sibling, &theirs).expect("walk");
+        let seen = &known.latest["a.txt"].version;
+        let edited = sibling.write_file("edited", b"second").expect("write");
+        sibling
+            .place("a.txt", &edited, true, Some(seen))
+            .expect("edit");
+        let segment = sibling.flush_segment().expect("flush").expect("one");
+        vault.put_segment(&segment).expect("put");
+
+        crate::keep_beside_many(&here, &vault, &[("a.txt", "copy.txt")]).expect("copied");
+        let latest = &walk_vault(&here, &vault).expect("walk").latest;
+        let copied = latest["copy.txt"].file.as_ref().expect("a file");
+        assert_eq!(copied.content_hash, edited.content_hash);
+    }
+
     /// Whatever order the logs are read in, one version keeps the name and the
     /// same ones are set aside: a delete, an edit that saw the version it lost
     /// to, a file written anew once a delete's trace was gone. Sabotages: no

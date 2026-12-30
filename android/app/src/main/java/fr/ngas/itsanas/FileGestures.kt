@@ -172,7 +172,14 @@ internal object SaveOut {
         val lines = chosen(context).takeIf { it.exists() }?.readLines().orEmpty()
         forget(context)
         val paths = lines.drop(1).filter { it.isNotEmpty() }
-        Pair(paths.flatMap { Answers.files(Native.fileAt(it)) }, lines.firstOrNull()?.ifEmpty { null })
+        // The account is listed once for many, not asked for each.
+        val files = if (paths.size == 1) {
+            Answers.files(Native.fileAt(paths[0]))
+        } else {
+            val known = Answers.files(Native.list()).associateBy { it.path }
+            paths.mapNotNull(known::get)
+        }
+        Pair(files, lines.firstOrNull()?.ifEmpty { null })
     }
 
     fun forget(context: Context) {

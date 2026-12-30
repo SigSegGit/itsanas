@@ -685,6 +685,10 @@ fn red_team_a_copy_the_other_machine_got_by_itself_counts_at_the_next_round() {
         assert_eq!(copies(&phone, name), 2, "{name}: the other has it too");
     }
 
+    let many: Vec<String> = (0..200).map(|at| format!("many/{at}")).collect();
+    for name in &many {
+        laptop.store.write_file(name, name.as_bytes()).unwrap();
+    }
     write(&laptop, "restarted.bin");
     meet(&phone, &laptop);
     meet(&pi, &laptop);
@@ -714,4 +718,6 @@ fn red_team_a_copy_the_other_machine_got_by_itself_counts_at_the_next_round() {
         2,
         "a program started again"
     );
+    let counted = many.iter().filter(|name| copies(&phone, name) == 2);
+    assert_eq!(counted.count(), many.len(), "not the worst alone");
 }

@@ -353,7 +353,9 @@ pub(crate) fn shown(node: &Node) -> Result<(Vec<Known>, bool), Failure> {
 pub fn list_all(node: &Node) -> Answer {
     let (files, complete) = shown(node)?;
     let originals = Originals::of(&node.home);
-    let files: Vec<_> = files.iter().map(|file| row(file, &originals)).collect();
+    let always = itsanas_store::always::list(node.store.root());
+    let row = |file| row(file, &originals, &always);
+    let files: Vec<_> = files.iter().map(row).collect();
     Ok(serde_json::json!({ "files": files, "complete": complete }).to_string())
 }
 
@@ -364,18 +366,14 @@ pub fn file_at(node: &Node, path: &str) -> Answer {
     let known = itsanas_store::known_at(&node.store, &node.vault, path)?;
     let hidden = purged_trash(node)?;
     let originals = Originals::of(&node.home);
+    let always = itsanas_store::always::list(node.store.root());
     let files: Vec<_> = known
         .iter()
         .filter(|file| !hidden.contains_key(&file.path))
         .map(|file| {
-            serde_json::json!({
-                "path": file.path,
-                "size": file.size,
-                "modified": file.modified_unix,
-                "here": file.presence == itsanas_store::Presence::Local,
-                "onPhone": originals.holding(file),
-                "look": super::photos::look(node, &file.path, &file.content_hash),
-            })
+            let mut shown = row(file, &originals, &always);
+            shown["look"] = super::photos::look(node, &file.path, &file.content_hash).into();
+            shown
         })
         .collect();
     Ok(serde_json::json!({ "files": files }).to_string())
@@ -549,9 +547,16 @@ mod tests {
             let answer: serde_json::Value = serde_json::from_str(&answer).expect("JSON");
             answer["files"].as_array().expect("files").clone()
         };
-        let alone = rows(file_at(&node, "a.jpg").expect("one"));
-        let listed = rows(list_at(&node, "").expect("folder"));
-        for field in ["path", "size", "modified", "here", "look", "onPhone"] {
+        itsanas_store::always::add(node.store.root(), "a.jpg").expect("always");
+        let (alone, listed, all) = (
+            rows(file_at(&node, "a.jpg").expect("one")),
+            rows(list_at(&node, "").expect("folder")),
+            rows(list_all(&node).expect("all")),
+        );
+        assert_eq!(all[1]["always"], "a.jpg", "it would be asked to go");
+        for field in [
+            "path", "size", "modified", "here", "look", "onPhone", "always",
+        ] {
             assert_eq!(alone[0][field], listed[0][field], "{field}");
         }
         itsanas_store::trash::set_days(node.store.root(), 0).expect("no trash");

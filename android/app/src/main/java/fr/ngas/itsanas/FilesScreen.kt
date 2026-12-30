@@ -195,10 +195,10 @@ internal fun Files(
         if (on) syncOnce()
     }
 
-    // One at a time, as the row's button: each kept while no other machine holds it.
+    // As the row's button: each kept while no other machine holds it.
     suspend fun free(picked: List<Known>) {
         val freed = withContext(Dispatchers.IO) {
-            picked.count { org.json.JSONObject(Native.release(it.path)).optBoolean("freed") }
+            org.json.JSONObject(Native.releaseMany(org.json.JSONArray(picked.map { it.path }).toString())).getInt("freed")
         }
         chosen = emptySet()
         refresh()

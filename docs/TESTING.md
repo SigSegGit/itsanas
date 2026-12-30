@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-30 — 3013 test functions across 58 binaries, 29 of them
-`#[ignore]`d, plus 2 doctests. 1619 are red-team tests.**
+**Last updated: 2026-12-30 — 3015 test functions across 58 binaries, 29 of them
+`#[ignore]`d, plus 2 doctests. 1621 are red-team tests.**
 
-**2729 of the 3013 tests have an entry of their own on this page** — an *entry*,
+**2731 of the 3015 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 20 |
 | `itsanas-tls` unit | 29 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 380 |
+| `itsanas-store` unit | 381 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 64 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -189,7 +189,7 @@ guarantee and is not one.
 | `itsanas-folder` copies no log names (`tests/leftovers.rs`) | 1 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 857 (3 `#[ignore]`d) |
+| `itsanas-cli` unit | 858 (3 `#[ignore]`d) |
 | `itsanas-android` unit | 38 |
 | `itsanas-ios` unit | 30 |
 | `itsanas-drive` unit | 41 |
@@ -236,7 +236,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `placement-audit` | where copies go, audits, reliability, release | 75 |
 | `ledger` | what several coordinators agree on | 93 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
-| `peers-sync` | two nodes over sockets, logs and convergence | 246 |
+| `peers-sync` | two nodes over sockets, logs and convergence | 247 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 148 |
 | `local-control` | setup, secrets, the control socket, the daemon, updates | 564 |
 
@@ -501,7 +501,7 @@ The proxy the tests of a poor network put between two real nodes.
 
 ---
 
-# `itsanas-store` — unit tests (332, plus the 48 vault tests below)
+# `itsanas-store` — unit tests (333, plus the 48 vault tests below)
 
 | Test | What it proves |
 | --- | --- |
@@ -947,13 +947,14 @@ Two machines filling and deleting them apart: `albums` in `phone/`. Plan `script
 | `many_files_are_written_whole_and_one_that_fails_is_said` | `replace_many` waits for the disk with eight files at a time: twenty are whole under their names, one whose place is taken makes the call fail, and nothing is left beside them. Sabotaged (`scripts/sabotage/audit-3-ship.json`: only the first share's answer read): red. |
 | `a_directory_that_cannot_be_synced_is_no_failed_write` | A filesystem with no sync of a directory does not make a write that is in place read as failed; any other error still does. Sabotaged (`trash-records.json`): red. |
 
-## `walk` — the last walk of the logs, kept (`catalogue/`) (4)
+## `walk` — the last walk of the logs, kept (`catalogue/`) (5)
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_the_logs_are_walked_again_when_they_moved_and_only_then`** | A listing with nothing changed opens no segment; an entry written and not sealed, a segment sealed here and one of a sibling's are each in the next listing. Sabotaged (no walk kept; the kept one answered whatever the logs are): red both times. |
 | **`red_team_a_large_account_is_read_once_a_question_and_not_kept_after`** | A listing over the bound is made at each ask; while a question holds it, once for each change of a log, what is written meanwhile is in it, the end of one question does not end another's, and nothing of it stays in memory after the last; the offers told are read in one walk. Sabotaged (`scripts/sabotage/recover-37.json`): red. |
 | **`red_team_many_files_named_again_read_the_logs_once`** | Forty files named a second time, as an album shared does, read the logs once; two asked under one name are one file, and a name taken stays as it is. Sabotaged (`scripts/sabotage/core-36.json`): red. |
+| **`red_team_a_copy_is_of_the_newest_version_whatever_is_held_here`** | A file edited on another machine, whose log came before its content, is copied as it is now, not as this machine still holds it. Sabotaged (`scripts/sabotage/copies-38.json`): red. |
 | **`red_team_a_path_reads_the_same_in_whatever_order_the_logs_come`** | Three histories of one path (an edit of the version that had won a conflict; a file written anew once the trace of its delete was gone; a delete of one of two edits made apart), by three devices in each of their six roles, read in every order: one version keeps the name and the same ones are set aside. Sabotaged (no contest, a version that one set aside had seen, the deletes forgotten): red. |
 
 ## `compared::tests` — do two machines show the same files (`catalogue/`) (3)
@@ -1691,7 +1692,7 @@ Real stores, real chunking, real sealing, real signatures, real TCP.
 | **`red_team_a_stop_ends_a_session_that_waits_or_sends_on_a_silent_line`** | `Limits::halt` ends a session within a second or two, blocked reading or blocked writing. A stop or a pause waited for the thirty seconds of a silent machine, or the five minutes of a slow one. On Windows neither a shutdown from another thread nor a write timeout does it, hence the write that never blocks. Sabotaged (`bad-network.json`): red. |
 | **`red_team_a_stopping_listener_does_not_wait_for_a_peer_that_says_nothing`** | A stopping listener gives the answers under way two seconds, then ends every session: a caller connected and silent held the stop for thirty. Sabotaged (`bad-network.json`): red. |
 | **`red_team_a_session_with_nothing_new_does_not_read_every_record_of_the_machine`** | 300 files and 300 segments on a host that holds them all: once a session has found every recorded chunk on this disk, the next reads under a quarter of its bytes and under 64 KB, counted at the storage backend with next to no cache. Before, each session read every record of the machine and looked for each chunk on the disk, and read this one's whole log. Sabotaged (the records, or the log, read again): red each. Plan: `scripts/sabotage/idle-session.json`. |
-| **`red_team_a_copy_the_other_machine_got_by_itself_counts_at_the_next_round`** | A computer gives one file to a phone and to a third machine of the account: at the phone's next round with that machine, the copy it got by itself is recorded, whether the two hold all the same or differ elsewhere, and also when the phone's program was started again in between. Before, a round with nothing to send recorded nothing until the walk of the ledger days later, and a phone warned of a whole account over five chunks. Sabotaged (`scripts/sabotage/copies-38.json`): red. |
+| **`red_team_a_copy_the_other_machine_got_by_itself_counts_at_the_next_round`** | A computer gives one file to a phone and to a third machine of the account: at the phone's next round with that machine, the copy it got by itself is recorded, whether the two hold all the same or differ elsewhere, and also when the phone's program was started again in between, with 200 files come meanwhile. Before, a round with nothing to send recorded nothing until the walk of the ledger days later, and a phone warned of a whole account over five chunks. Sabotaged (`scripts/sabotage/copies-38.json`): red. |
 | **`red_team_a_host_that_refuses_costs_one_chunk_an_hour_and_takes_all_once_it_can`** | A host refusing for lack of proof (`UNPROVEN_FULL`, `CONTRADICTED`) is offered one chunk, then none for `FULL_RETRY`, then one again; the first time it accepts, it gets all four. One that has only not confirmed the device (`UNCONFIRMED`) is tried with one chunk at each round. Either is offered the first segment of the log and not the three chained to it. Sabotaged (the hour dropped, or kept for ever; every chunk; every segment): red each. Plan: `scripts/sabotage/idle-session.json`. |
 | **`red_team_a_machine_with_little_left_still_has_something_to_ask`** | A machine with one chunk left among two thousand a host holds for it asks about that one, and the host has proved it. Sabotaged (`scripts/sabotage/audit-2b.json`): red. |
 
@@ -1873,7 +1874,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_the_only_copy_in_a_country_is_not_let_go`** | With copies kept in countries apart, a full host releases one only when its country has another. Sabotaged (`scripts/sabotage/countries.json`): red. |
 | **`red_team_a_choice_of_countries_holds_from_the_pull_that_brings_it`** | A choice made on another machine shuts out a host nobody asked about as soon as it is pulled, and "anywhere" lets it in again. Sabotaged (`scripts/sabotage/countries.json`): red. |
 
-# `itsanas-cli` — unit tests (857)
+# `itsanas-cli` — unit tests (858)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2993,11 +2994,12 @@ Two accounts on real nodes, met by hand. Plan: `scripts/sabotage/albums-36.json`
 |---|---|
 | `a_file_read_by_another_application_is_one_version_to_its_end` | Two files read at once, a part at a time, one of them written again meanwhile: each gives what it was when opened, and nothing once closed. Sabotaged (`scripts/sabotage/outside.json`): red. |
 
-## `freeing` — files that need not stay on this machine (2)
+## `freeing` — files that need not stay on this machine (3)
 
 | Test | What it proves |
 |---|---|
 | `a_file_freed_with_no_proved_copy_elsewhere_keeps_its_sealed_copy` | `itsanas free` and Settings' Free up take the file off the folder, and its sealed copy stays on this machine while no other machine has proved it holds one; the page lists it freed, and Keep here brings it back into the folder. |
+| **`red_team_many_files_freed_leave_the_kept_ones_and_stop_at_none`** | A folder let go of at once: one always kept here stays and stops no other, two of one content both go, one nobody proved stays. Sabotaged (`scripts/sabotage/copies-38.json`): red. |
 | `a_file_absent_here_goes_to_the_accounts_trash_from_here` | Settings' Delete everywhere, on a file this machine does not hold: it goes to the account's trash, where any machine can restore it, and leaves this machine's freed list; a path the account never had is refused. |
 
 ## `trash` — the trash from a machine's home: a computer's delete, and what left a phone's folder (4)
