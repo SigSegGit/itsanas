@@ -66,8 +66,8 @@ class PrivateFoldersTest {
         }
         E2e.waitFor("the new folder is not listed while it is open") { E2e.pageHas("document.querySelectorAll('#folders li').length === 1") }
         E2e.tap("#folders .name")
-        E2e.waitFor("the file chosen is not offered to move in") { E2e.visible("#adding-yes") }
-        E2e.tapId("adding-yes")
+        E2e.waitFor("the file chosen is not offered to move in") { E2e.visible("#ask-yes") }
+        E2e.tapId("ask-yes")
         E2e.waitFor("the file is not in the folder") { E2e.textOf("#files").contains(name) }
         E2e.tapId("shut")
         E2e.waitFor("closed, a hidden folder is still listed") { E2e.pageHas("document.querySelectorAll('#folders li').length === 0") }
