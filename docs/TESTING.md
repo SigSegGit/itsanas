@@ -238,7 +238,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 247 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 148 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 564 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 565 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence

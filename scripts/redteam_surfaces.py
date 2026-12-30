@@ -248,6 +248,7 @@ SURFACES = [
         'itsanas-cli/src/left_to_send.rs',
         'itsanas-cli/src/phone_folder.rs',
         'itsanas-cli/src/trash.rs',
+        'itsanas-cli/src/freeing.rs',
         'itsanas-cli/src/deleting.rs',
         'itsanas-cli/src/duplicates.rs',
         'itsanas-cli/src/rewind.rs',

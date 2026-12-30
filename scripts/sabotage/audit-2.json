@@ -135,8 +135,8 @@
     },
     "trash: the newest comes back": {
       "file": "crates/itsanas-store/src/catalogue.rs",
-      "live": "            let newest = newer(&entry).unwrap_or(&entry);",
-      "dead": "            let newest = newer(&entry).map_or(&entry, |_| &entry);"
+      "live": "            let (newest, is_here) = newest_of(store, latest, &entry);",
+      "dead": "            let (newest, is_here) = newest_of(store, None, &entry);"
     },
     "trash: a line is judged by the newest": {
       "file": "crates/itsanas-cli/src/phone/deletes.rs",
