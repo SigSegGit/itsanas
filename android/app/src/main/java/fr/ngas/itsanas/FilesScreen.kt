@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -107,7 +108,11 @@ internal fun Files(
     val searching = asked.isNotBlank()
     // The files that came or changed last, in the place of the folder too.
     var recent by remember { mutableStateOf<List<Known>?>(null) }
-    val files = if (searching) found?.files.orEmpty() else recent ?: level.files
+    var order by remember { mutableStateOf(Order.kept(context)) }
+    val shown = remember(level, order) { order.of(level) }
+    val files = if (searching) found?.files.orEmpty() else recent ?: shown.files
+    // The file whose details are on the screen.
+    var detailed by remember { mutableStateOf<Known?>(null) }
     // Files chosen by a long press, to share together. Only files on the screen.
     var chosen by remember { mutableStateOf(emptySet<String>()) }
 
@@ -368,24 +373,32 @@ internal fun Files(
                     Text(stringResource(R.string.recent_title), Modifier.testTag("recent-at"), style = MaterialTheme.typography.titleSmall)
                 }
             }
-            if (level.at.isNotEmpty() && !searching && recent == null) {
+            if (!searching && recent == null && (level.at.isNotEmpty() || level.folders.isNotEmpty() || level.files.isNotEmpty())) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(
-                        { open(level.at.substringBeforeLast('/', "")) },
-                        Modifier.testTag("tree-up"),
-                    ) {
-                        Icon(Icons.Default.ArrowUpward, stringResource(R.string.tree_up))
+                    if (level.at.isEmpty()) {
+                        Spacer(Modifier.weight(1f))
+                    } else {
+                        IconButton(
+                            { open(level.at.substringBeforeLast('/', "")) },
+                            Modifier.testTag("tree-up"),
+                        ) {
+                            Icon(Icons.Default.ArrowUpward, stringResource(R.string.tree_up))
+                        }
+                        Text(
+                            level.at,
+                            Modifier.weight(1f).testTag("tree-at"),
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                    Text(
-                        level.at,
-                        Modifier.testTag("tree-at"),
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    SortButton(order) {
+                        order = it
+                        it.keep(context)
+                    }
                 }
             }
 
@@ -437,7 +450,7 @@ internal fun Files(
             }
 
             LazyColumn(Modifier.fillMaxSize()) {
-                items(if (searching || recent != null) emptyList() else level.folders, key = { "folder:${it.path}" }) { folder ->
+                items(if (searching || recent != null) emptyList() else shown.folders, key = { "folder:${it.path}" }) { folder ->
                     FolderRow(
                         folder,
                         onAlways = { always(listOf(folder.path), folder.always == null) },
@@ -463,6 +476,8 @@ internal fun Files(
                                 refresh()
                             }
                         },
+                        onDetails = { detailed = file },
+                        onRename = { renaming = file },
                         onDelete = { confirmDelete = listOf(file) },
                         onFree = {
                             act("could not free it") {
@@ -477,6 +492,8 @@ internal fun Files(
             }
         }
     }
+
+    detailed?.let { FileDetails(it) { detailed = null } }
 
     if (trashOpen) {
         TrashDialog({ trashOpen = false }, { refresh() }, { complain(it) })
@@ -699,8 +716,9 @@ private fun Notices(status: Status, folderLine: String?, importing: PhoneFolder.
     status.takeIf { !it.safe && !it.settling }?.let {
         Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
             Text(
-                stringResource(R.string.not_safe_yet, it.copiesElsewhere, it.copiesWanted),
-                Modifier.fillMaxWidth().padding(16.dp).testTag("not-safe"),
+                notSafeLine(context, it),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).testTag("not-safe"),
+                style = MaterialTheme.typography.bodyMedium,
             )
         }
     }

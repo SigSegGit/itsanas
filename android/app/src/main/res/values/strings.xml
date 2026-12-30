@@ -75,6 +75,17 @@
     <string name="vault_refuses">This phone can no longer write what it promised to hold for others.</string>
     <string name="low_disk">Only %1$s free on this phone. Free some room: saving fails when it is full.</string>
     <string name="not_safe_yet">Your files are not safe yet: %1$d of the %2$d copies they need exist outside this phone. If you lose it now, what is missing is gone.</string>
+    <string name="not_safe_part">About %1$s is on this phone alone: lose the phone now and that part is lost. The rest is on at least one other machine.</string>
+    <string name="sort_name">Name</string>
+    <string name="sort_date">Date</string>
+    <string name="sort_size">Size</string>
+    <string name="sort_kind">Type</string>
+    <string name="sort_by">Sort: %1$s</string>
+    <string name="sort_rising">Smallest or first at the top</string>
+    <string name="sort_falling">Largest or last at the top</string>
+    <string name="details_size">Size: %1$s</string>
+    <string name="details_changed">Changed: %1$s</string>
+    <string name="details_original">On this phone, where it was taken from</string>
     <string name="left_to_send">Still to send to another machine: %1$s</string>
     <string name="left_to_send_minutes">Still to send to another machine: %1$s, about %2$d min at the present pace</string>
     <string name="left_to_send_hours">Still to send to another machine: %1$s, about %2$d h at the present pace</string>

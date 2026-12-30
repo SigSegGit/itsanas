@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInNew
@@ -41,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
@@ -134,20 +136,24 @@ internal fun FileRow(
     onChoose: () -> Unit,
     onOpen: () -> Unit,
     onShare: () -> Unit,
-    onDelete: () -> Unit,
+    onDetails: () -> Unit,
     onFree: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
     /** Where it is, for a list that is not one folder's. */
     folder: String = "",
 ) {
     val choose = stringResource(R.string.photo_pick)
+    val opening = stringResource(if (file.within) R.string.file_open else R.string.file_fetch)
+    val context = LocalContext.current
     Card(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp)
             .testTag("file-row")
-            // A long press chooses the file; once one is chosen, a tap chooses or drops another.
-            .pointerInput(selecting) {
-                detectTapGestures(onLongPress = { onChoose() }, onTap = { if (selecting) onChoose() })
+            // A tap opens the file, a long press chooses it; once one is chosen, a tap chooses or drops another.
+            .pointerInput(selecting, file) {
+                detectTapGestures(onLongPress = { onChoose() }, onTap = { if (selecting) onChoose() else onOpen() })
             }
             // The same without a finger: TalkBack does only what a row says it can.
             .semantics(mergeDescendants = true) {
@@ -155,6 +161,8 @@ internal fun FileRow(
                 if (selecting) {
                     selected = chosen
                     onClick(choose) { onChoose(); true }
+                } else {
+                    onClick(opening) { onOpen(); true }
                 }
             },
         colors = if (chosen) {
@@ -179,13 +187,15 @@ internal fun FileRow(
                 Text(
                     file.name,
                     style = MaterialTheme.typography.bodyLarge,
-                    // Beside four buttons, one line cut nearly every name.
-                    maxLines = 2,
+                    // Whole, but for the longest: files of one folder often differ by their last letters.
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     buildString {
                         append(humanSize(file.size))
+                        // The recent files say it as "an hour ago", with the machine.
+                        if (file.by == null) changedOn(context, file.modifiedUnix)?.let { append(" · $it") }
                         if (!file.within) append(" · ${stringResource(R.string.file_not_here)}")
                         if (file.always != null) append(" · ${stringResource(R.string.always_here)}")
                         if (folder.isNotEmpty()) append(" · $folder")
@@ -198,21 +208,42 @@ internal fun FileRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(onOpen) {
-                Icon(
-                    if (file.within) Icons.Default.OpenInNew else Icons.Default.CloudDownload,
-                    stringResource(if (file.within) R.string.file_open else R.string.file_fetch),
-                )
+            if (!selecting) FileMenu(file, onOpen, onShare, onDetails, onFree, onRename, onDelete)
+        }
+    }
+}
+
+/** What a file is asked: in one menu, since four buttons beside a name left it a few letters. */
+@Composable
+private fun FileMenu(
+    file: Known,
+    onOpen: () -> Unit,
+    onShare: () -> Unit,
+    onDetails: () -> Unit,
+    onFree: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+
+    @Composable
+    fun line(tag: String, words: Int, icon: ImageVector, act: () -> Unit) =
+        MenuLine(tag, words, icon) { open = false; act() }
+    IconButton({ open = true }, Modifier.testTag("file-more")) {
+        Icon(Icons.Default.MoreVert, stringResource(R.string.files_more_chosen))
+        DropdownMenu(open, { open = false }) {
+            if (file.within) {
+                line("file-open", R.string.file_open, Icons.Default.OpenInNew, onOpen)
+            } else {
+                line("file-open", R.string.file_fetch, Icons.Default.CloudDownload, onOpen)
             }
-            IconButton(onShare, Modifier.testTag("file-share")) {
-                Icon(Icons.Default.Share, stringResource(R.string.file_share))
-            }
+            line("file-share", R.string.file_share, Icons.Default.Share, onShare)
+            line("file-details", R.string.photo_details, Icons.Default.Info, onDetails)
             if (file.here && file.always == null) {
-                IconButton(onFree, Modifier.testTag("file-free")) {
-                    Icon(Icons.Default.CloudUpload, stringResource(R.string.file_free))
-                }
+                line("file-free", R.string.file_free, Icons.Default.CloudUpload, onFree)
             }
-            IconButton(onDelete, Modifier.testTag("file-delete")) { Icon(Icons.Default.Delete, stringResource(R.string.file_delete)) }
+            line("file-rename", R.string.files_rename_chosen, Icons.Default.Edit, onRename)
+            line("file-delete", R.string.file_delete, Icons.Default.Delete, onDelete)
         }
     }
 }

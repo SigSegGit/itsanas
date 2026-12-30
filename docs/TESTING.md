@@ -4220,7 +4220,7 @@ simulator's enrolment change seals nothing away). Each scenario starts from a ph
 with nothing on it; a failure stops with its consequence, the screen's texts
 and a screenshot in `result.xcresult`.
 
-| UI test (`HandTest`, `FreeTest`, `FileEditsTest`, `RollTest`, `SelectTest`, `SearchTest`, `AlwaysTest`) | What it establishes |
+| UI test (`HandTest`, `FreeTest`, `FileEditsTest`, `RollTest`, `SelectTest`, `SearchTest`, `AlwaysTest`, `OrderTest`) | What it establishes |
 | --- | --- |
 | `test1_anExistingAccountOpensOnThePhone` | Step 1: Welcome, "I already have an account", the name, the passphrase in the native question, and the file list opens. |
 | `test2_aFileFromAComputerIsListedAndOpens` | Step 2: a file the computer holds is listed after Sync, and tapping it fetches it and opens the share sheet. |
@@ -4235,6 +4235,7 @@ and a screenshot in `result.xcresult`.
 | `SelectTest.testTwoFilesAreSharedTogether` | Select, two files chosen, Share: nothing can be shared before one is chosen, and the system's sheet is given both. |
 | `SearchTest.testAFileIsFoundByAWordOfItsName` | The Files screen's search: the words of a name in any order and case leave that file alone in the list, Rename on it asks over the search, and the folder comes back when the words go. |
 | `AlwaysTest.testAFileIsKeptAlwaysAndIsAmongTheRecentOnes` | A long press keeps a file always on the iPhone, which its row then says; the clock of the search field lists the files that came last, that one among them. |
+| `OrderTest.testAFolderIsPutInTheOrderAskedAndAFileSaysItsDetails` | A folder is listed by name, the other way round when Name is chosen again, and a long press on a file opens its details: its whole name and its size. |
 | **`red_team_a_file_shared_on_an_iphone_replaces_none_of_the_account`** | A file shared into the iPhone's app goes in beside the one of the same name, whatever its case, and two of one name shared together are two files. Sabotaged (`scripts/sabotage/audit-2b.json`): red. |
 | **`red_team_no_alert_of_the_iphone_is_lost_with_its_screen`** | Reads the Swift: one function presents every alert, on the screen in front, once nothing else is on it. iOS drops one presented by a screen that was left, without a word. Sabotaged (`scripts/sabotage/audit-3-apps.json`): red. |
 | **`red_team_a_file_picked_on_an_iphone_is_kept_until_it_is_in_the_account`** | Reads the Swift: a file picked with + is kept with the path it was picked for before it is written; `CoreTests.testRedTeamAPickedFileWaitsWithItsPathUntilItIsInTheAccount` runs the keeping on the simulator. Sabotaged (`scripts/sabotage/audit-3-apps.json`): red. |

@@ -72,6 +72,17 @@
     <string name="vault_refuses">Ce téléphone ne peut plus écrire ce qu\'il a promis de garder pour les autres.</string>
     <string name="low_disk">Plus que %1$s de libre sur ce téléphone. Libérez de la place : l\'enregistrement échoue quand il est plein.</string>
     <string name="not_safe_yet">Vos fichiers ne sont pas encore en sécurité : %1$d des %2$d copies nécessaires existent hors de ce téléphone. Si vous le perdez maintenant, ce qui manque est perdu.</string>
+    <string name="not_safe_part">Environ %1$s n\'est encore que sur ce téléphone : perdu maintenant, cette partie serait perdue. Le reste est sur au moins une autre machine.</string>
+    <string name="sort_name">Nom</string>
+    <string name="sort_date">Date</string>
+    <string name="sort_size">Taille</string>
+    <string name="sort_kind">Type</string>
+    <string name="sort_by">Tri : %1$s</string>
+    <string name="sort_rising">Le plus petit ou le premier en haut</string>
+    <string name="sort_falling">Le plus grand ou le dernier en haut</string>
+    <string name="details_size">Taille : %1$s</string>
+    <string name="details_changed">Modifié : %1$s</string>
+    <string name="details_original">Sur ce téléphone, à son emplacement d\'origine</string>
     <string name="left_to_send">Reste à envoyer sur une autre machine : %1$s</string>
     <string name="left_to_send_minutes">Reste à envoyer sur une autre machine : %1$s, environ %2$d min au rythme actuel</string>
     <string name="left_to_send_hours">Reste à envoyer sur une autre machine : %1$s, environ %2$d h au rythme actuel</string>

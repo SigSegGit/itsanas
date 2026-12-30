@@ -63,7 +63,7 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
             navigationItem.leftBarButtonItems?.last?.accessibilityLabel = NSLocalizedString("Trash", comment: "")
         }
         tableView.accessibilityIdentifier = "files"
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "entry")
+        tableView.register(EntryCell.self, forCellReuseIdentifier: "entry")
         for (label, identifier) in [(told, "files-told"), (standing, "files-standing")] {
             label.numberOfLines = 0
             label.font = .preferredFont(forTextStyle: .footnote)
@@ -292,12 +292,47 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
                     self.listed = words.isEmpty ? .folder : .found
                     self.folders = level["folders"] as? [[String: Any]] ?? []
                     self.files = level["files"] as? [[String: Any]] ?? []
-                    self.tableView.reloadData()
+                    self.putInOrder()
                 case .failure(let error):
                     if self.isInFront { self.say(error.localizedDescription) }
                 }
             }
         }
+    }
+
+    /// What was found and the recent files come in an order of their own.
+    private var isOrdered: Bool { listed == .folder && !isRecent }
+
+    private func putInOrder() {
+        if isOrdered {
+            folders = Order.kept.folders(folders)
+            files = Order.kept.files(files)
+        }
+        tableView.reloadData()
+    }
+
+    override func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        isOrdered && !(folders.isEmpty && files.isEmpty) ? 44 : 0
+    }
+
+    /// The order there is, and the others in its menu.
+    override func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        guard isOrdered, !(folders.isEmpty && files.isEmpty) else { return nil }
+        let order = Order.kept
+        let button = UIButton(type: .system)
+        button.setTitle(String(format: NSLocalizedString("Sort: %@", comment: ""), order.words), for: .normal)
+        button.accessibilityIdentifier = "files-sort"
+        button.contentHorizontalAlignment = .trailing
+        button.contentEdgeInsets = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
+        button.backgroundColor = .systemBackground
+        button.showsMenuAsPrimaryAction = true
+        button.menu = UIMenu(children: Order.By.allCases.map { by in
+            UIAction(title: by.words, state: by == order.by ? .on : .off) { [weak self] _ in
+                Order.kept = order.choosing(by)
+                self?.putInOrder()
+            }
+        })
+        return button
     }
 
     /// Off the main thread: a round dials machines and can take a while. What
@@ -519,6 +554,7 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
         if indexPath.row < folders.count {
             let name = folders[indexPath.row]["name"] as? String ?? ""
             cell.textLabel?.text = "📁 " + name + (folders[indexPath.row]["always"] is String ? " 📌" : "")
+            cell.detailTextLabel?.text = Told.size(folders[indexPath.row])
             cell.accessibilityIdentifier = "folder:" + name
         } else {
             let file = files[indexPath.row - folders.count]
@@ -527,7 +563,8 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
             // Found anywhere, it says where it is.
             let place = asked.isEmpty && !isRecent ? "" : ((file["path"] as? String ?? "") as NSString).deletingLastPathComponent
             let pin = file["always"] is String ? " 📌" : ""
-            cell.textLabel?.text = (here ? name : name + " ☁︎") + pin + (place.isEmpty ? "" : " · " + place)
+            cell.textLabel?.text = (here ? name : name + " ☁︎") + pin
+            cell.detailTextLabel?.text = Told.line(file, folder: place)
             cell.accessibilityIdentifier = "file:" + name
         }
         return cell
@@ -591,7 +628,7 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
         return UISwipeActionsConfiguration(actions: [delete, free, rename, versions])
     }
 
-    /// A long press on a file or a folder: always on this iPhone, or no longer;
+    /// A long press on a file or a folder: always on this iPhone, or no longer; a file says its details;
     /// a folder is renamed and deleted there too.
     /// In a folder that is, it is changed on that folder.
     override func tableView(
@@ -612,6 +649,11 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
             var lines: [UIAction] = []
             if by == nil || by == path {
                 lines.append(UIAction(title: words, image: icon) { _ in self.always(path, on: !isOn) })
+            }
+            if !isFolder {
+                lines.append(UIAction(title: NSLocalizedString("Details", comment: ""), image: UIImage(systemName: "info.circle")) { _ in
+                    self.presentWhenFree(Told.details(row))
+                })
             }
             if isFolder {
                 lines.append(UIAction(title: NSLocalizedString("Rename", comment: ""), image: UIImage(systemName: "pencil")) { _ in

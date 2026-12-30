@@ -8,6 +8,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.espresso.intent.Intents
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -35,7 +36,13 @@ class AlwaysTest {
             compose.onAllNodesWithText(Flows.string(R.string.always_here), substring = true)
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        Flows.waitNoTag(compose, "file-free", "a file kept always here is still offered to be freed")
+        Flows.click(compose, "file-more")
+        Flows.waitTag(compose, "file-details", "the menu of a file does not offer its details", 10)
+        assertTrue("a file kept always here is still offered to be freed", !Flows.has(compose, "file-free"))
+        Flows.click(compose, "file-details")
+        Flows.waitTag(compose, "file-details-body", "the details of a file never opened", 10)
+        Flows.click(compose, "file-details-close")
+        Flows.waitNoTag(compose, "file-details-body", "the details of a file never closed")
 
         Flows.click(compose, "files-recent")
         Flows.waitTag(compose, "recent-at", "the recent files never opened")
@@ -46,6 +53,7 @@ class AlwaysTest {
         Flows.waitNoTag(compose, "recent-at", "the recent files never closed")
 
         change()
+        Flows.click(compose, "file-more")
         Flows.waitTag(compose, "file-free", "a file no longer always here cannot be freed")
     }
 

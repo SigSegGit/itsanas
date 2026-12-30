@@ -197,7 +197,8 @@ c"), from the `new`, `changed` and `gone` of the round's answer.
 
 `AlwaysTest` keeps a file always on the iPhone from a long press, and finds it
 among the files that came last, behind the clock of the search field, as
-Android's does.
+Android's does. `OrderTest` puts a folder in another order from the line above
+it, and opens a file's details from the same long press.
 
 `FileEditsTest` adds two, as Android's `VersionsTest` and `RenameTest` do: a
 file the computer put twice shows its earlier version on the Versions screen

@@ -30,7 +30,7 @@ class FreeTest {
         Flows.createAccount(compose, Flows.freshName())
         val name = Flows.addFile(compose)
 
-        Flows.click(compose, "file-free")
+        Flows.fileMenu(compose, "file-free")
         E2e.waitFor("freeing said nothing, or let the file go") {
             compose.onAllNodesWithText("Kept here", substring = true).fetchSemanticsNodes().isNotEmpty()
         }

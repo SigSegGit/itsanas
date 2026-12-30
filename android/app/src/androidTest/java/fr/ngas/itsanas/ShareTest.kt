@@ -48,7 +48,7 @@ class ShareTest {
         intending(hasAction(Intent.ACTION_CHOOSER)).respondWith(
             Instrumentation.ActivityResult(Activity.RESULT_OK, null),
         )
-        Flows.click(compose, "file-share")
+        Flows.fileMenu(compose, "file-share")
         compose.waitUntil(30_000) { Intents.getIntents().any { it.action == Intent.ACTION_CHOOSER } }
         val chooser = Intents.getIntents().last { it.action == Intent.ACTION_CHOOSER }
 

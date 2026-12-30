@@ -69,6 +69,13 @@ object Flows {
         compose.onNodeWithTag(tag).performClick()
     }
 
+    /** A line of the menu of the one file listed. */
+    fun fileMenu(compose: ComposeTestRule, tag: String) {
+        click(compose, "file-more")
+        waitTag(compose, tag, "the menu of a file does not offer $tag", 10)
+        click(compose, tag)
+    }
+
     /** What a node shows, as one string. */
     /** What a field shows as typed (its label is Text too), else the node's text. */
     fun textOf(compose: ComposeTestRule, tag: String): String {
