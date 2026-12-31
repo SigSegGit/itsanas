@@ -1,0 +1,56 @@
+name: Android release build
+
+# The phone application of a release, unsigned: called by release.yml, so that
+# the PC holding the key only signs (scripts/sign-release.ps1). Its own file so
+# that a pull request changing how it is built tries it before a tag does.
+
+on:
+  workflow_call:
+  pull_request:
+    paths:
+      - .github/workflows/android-release.yml
+      - scripts/build-apk.sh
+      - android/app/build.gradle.kts
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  unsigned:
+    name: The application, unsigned
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # A release goes on without it: the signing PC then builds it itself.
+    continue-on-error: ${{ github.event_name == 'push' }}
+    # Actions by commit and no cache, as in release.yml.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - run: cargo install cargo-ndk --version 4.1.2 --locked
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with:
+          gradle-version: "8.10.2"
+          cache-disabled: true
+      - name: Build it
+        env:
+          GRADLE: gradle
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.3.13750724"
+          [ -d "$ANDROID_NDK_HOME" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.3.13750724" >/dev/null
+          bash scripts/build-apk.sh unsigned
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-unsigned
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 30
