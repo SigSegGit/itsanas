@@ -43,7 +43,7 @@
     "store: a withdrawn machine is a copy": {
       "file": "crates/itsanas-store/src/index/coverage.rs",
       "live": "                    Some(_) => {}\n",
-      "dead": "                    Some(_) => proofs.met(None),\n"
+      "dead": "                    Some(_) => proofs.met(super::owners::owner_in(&owners, &device)?),\n"
     },
     "store: a version not taken yet is destroyed": {
       "file": "crates/itsanas-store/src/catalogue/apart.rs",
