@@ -32,7 +32,7 @@ row was short by 19, and the coordinator row by 17. The counts live in one place
 now, and `scripts/check-counts.py` reads that place back against the source on
 every push.
 
-**3007 test functions, 29 of them `#[ignore]`d into the slow job, and 1615 of
+**3083 test functions, 29 of them `#[ignore]`d into the slow job, and 1683 of
 them red-team tests that pass when an attack fails.**
 
 **Nothing here should hold data you care about yet**, but the reason has
@@ -2011,7 +2011,7 @@ timeout, renewable for free. It was tolerable while every node sat behind a
 home router and became the first thing to fix once Nicolas asked to reach the
 network from outside. The listener now runs a thread per connection, capped at
 32 overall, 8 per IP address and 4 per proven device key
-(`itsanas_tls::limits`, IPv6 counted by its /64), and a caller has 15 seconds *in total* to finish TLS
+(`itsanas_tls::limits`, IPv6 counted by its /64, and a /48 at twice that; callers a node does not know hold three quarters of the slots at most), and a caller has 15 seconds *in total* to finish TLS
 and prove its key (`accept_within`); a per-read timeout alone let a caller
 trickle bytes for ever. The coordinator takes the same deadline and a cap of 16
 per address. Storing is serialised under one lock so concurrent offers cannot
@@ -2023,7 +2023,8 @@ overfill a pledge. Red-team tests: `red_team_connections_that_say_nothing_do_not
 
 Still open, and why: **an attacker with many addresses** fills the 32 slots with
 handshakes renewed every 15 seconds — per-address caps do nothing against a
-botnet, and nothing at this size will. (IPv6 is counted by its /64, so one
+botnet, and nothing at this size will, save that a quarter of the slots stays free for the
+machines the node knows. (IPv6 is counted by its /64 and its /48, so one
 household cannot pose as many addresses.) **A household behind hairpin NAT is
 one address**: machines at home dialling the house's public name may all arrive
 from the router's address, and then share the 8 (node) or 16 (coordinator)

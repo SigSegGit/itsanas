@@ -117,6 +117,7 @@ tray_files() {
 all_tray_files() {
     for file in "$AUTOSTART_DIR"/itsanas-tray.desktop "$AUTOSTART_DIR"/itsanas-tray-*.desktop \
                 "$ENTRY_DIR"/itsanas-settings.desktop "$ENTRY_DIR"/itsanas-settings-*.desktop \
+                "$ENTRY_DIR"/itsanas-link.desktop \
                 "$TRAY_SHARE"/app-entry "$TRAY_SHARE"/app-entry-* \
                 "$TRAY_SHARE/itsanas-tray.py" "$TRAY_SHARE/itsanas-menubar.js"; do
         if [ -f "$file" ]; then printf '%s\n' "$file"; fi

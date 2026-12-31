@@ -14,7 +14,9 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use itsanas_cli::shell::{CliError, Host, Result, Secret, SecretPrompt, ServiceControl};
+use itsanas_cli::shell::{
+    CliError, FolderPassword, Host, Result, Secret, SecretPrompt, ServiceControl,
+};
 use jni::objects::{GlobalRef, JClass, JString, JValue};
 use jni::{JNIEnv, JavaVM};
 use zeroize::Zeroizing;
@@ -193,6 +195,11 @@ impl SecretPrompt for PhonePrompt {
                 &[purpose],
             )?
             .ok_or_else(left)
+    }
+
+    /// The screen has its own words for each.
+    fn folder_password(&mut self, title: &str, which: FolderPassword) -> Result<Secret> {
+        self.passphrase(&which.asked(title))
     }
 
     /// The words are read, not proved: a phone shows them and waits for Done,

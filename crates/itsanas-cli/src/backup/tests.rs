@@ -453,3 +453,51 @@ fn red_team_a_list_of_what_waited_that_cannot_be_read_stays_on_the_drive() {
     assert_eq!(reads(&node, "new.txt").as_deref(), Some("by the laptop"));
     assert_eq!(reads(&node, "desk.txt").as_deref(), Some("by the desk"));
 }
+
+/// THE LOSS: a machine that let go of a file refreshes the drive that has it:
+/// not a word said it was missing, and `--prune` took the drive's copy, of a
+/// file the account still has. Sabotage: `write_chunks` without
+/// `chunks_not_held`; or without reading the drive's.
+#[test]
+fn red_team_a_backup_from_a_machine_that_freed_a_file_keeps_the_drives_copy() {
+    let base = tempfile::tempdir().expect("temp dir");
+    let (laptop, words) = laptop(base.path());
+    let copy = base.path().join("drawer");
+    export(&laptop, &copy).expect("first copy");
+    let chunks = laptop.store.stat("plan.txt").expect("read").expect("there");
+    let chunks = chunks.chunks;
+    for _ in 0..2 {
+        let other = DeviceKeys::generate().expect("keys").device_id();
+        laptop.store.admit_member(&other, false).expect("member");
+        laptop.store.record_holders(&chunks, &other).expect("holds");
+        laptop.store.note_audit(&other, true).expect("proved");
+        let now = itsanas_store::index::now_unix();
+        laptop.store.note_seen_at(&other, now).expect("seen");
+    }
+    let now = itsanas_store::index::now_unix();
+    let released = laptop.store.release("plan.txt", now).expect("release");
+    assert!(
+        matches!(released, itsanas_store::Release::Gone(_)),
+        "{released:?}"
+    );
+    laptop
+        .store
+        .collect_garbage(std::time::Duration::ZERO)
+        .expect("collect");
+    let moved = export_with(&laptop, &copy, true, &|_| false).expect("refresh");
+    assert_eq!((moved.pruned, moved.left_out), (0, 0), "{moved:?}");
+    let node = rebuilt(base.path(), "node", &words);
+    restore(&node, &copy).expect("restore");
+    assert_eq!(reads(&node, "plan.txt").as_deref(), Some("the plan"));
+
+    // A new drive has none of it, and says so.
+    let new = base.path().join("new");
+    let moved = export(&laptop, &new).expect("second copy");
+    assert_eq!(moved.left_out, chunks.len(), "{moved:?}");
+
+    // Nor is one spoilt on the drive said to be there.
+    let spoilt = copy.join("chunks").join(chunks[0].to_hex());
+    std::fs::write(&spoilt, b"").expect("spoilt");
+    let moved = export(&laptop, &copy).expect("refresh");
+    assert_eq!(moved.left_out, 1, "{moved:?}");
+}

@@ -123,6 +123,18 @@ object Native {
      */
     external fun find(asked: String, again: Boolean): String
 
+    /**
+     * What was typed in a search that opens hidden private folders:
+     * `{"private","found":[{"id","title"}],"wait"}`. It tries a password, which takes a moment.
+     */
+    external fun privateLook(typed: String): String
+
+    /** What the search is for, `{"private","keep"}`: files again when [files]. */
+    external fun privateSearch(files: Boolean): String
+
+    /** Files, and folders ending in `/`, for the page of the private folders to move in. */
+    external fun privateChoose(pathsJson: String): String
+
     /** The search is over: what it kept in memory goes. */
     external fun findOver()
 
@@ -184,6 +196,9 @@ object Native {
     /** Let this phone's copy go once other machines prove they hold it: `{"freed","said"}`. */
     external fun release(path: String): String
 
+    /** [release] for many files, the machines asked once: `{"freed"}`, how many went. */
+    external fun releaseMany(pathsJson: String): String
+
     /** Have a file or a folder always on this phone, whatever its limit; [on] false, no longer. */
     external fun always(path: String, on: Boolean): String
 
@@ -234,6 +249,9 @@ object Native {
 
     /** Every file below [folder], as [trashPutMany], and their `paths`. */
     external fun trashPutFolder(folder: String): String
+
+    /** Copy files and folders into a folder, each beside what is there: `{"copied"}`. */
+    external fun copyInto(pathsJson: String, folder: String): String
 
     /** All of these files into [folder], the top of the account when it is empty; or none, and why. */
     external fun moveInto(pathsJson: String, folder: String): String
@@ -344,6 +362,8 @@ data class Status(
     /** What no other machine holds yet, and how long sending it takes when a recent pace says so. */
     val leftBytes: Long,
     val leftSeconds: Long?,
+    /** About what has fewer copies elsewhere than wanted, that part included. */
+    val shortBytes: Long,
     val safe: Boolean,
     /** Not safe for a moment only: a file just added is on its way. */
     val settling: Boolean,
@@ -418,6 +438,7 @@ object Answers {
             copiesWanted = o.getInt("copiesWanted"),
             leftBytes = o.optLong("leftBytes"),
             leftSeconds = if (o.isNull("leftSeconds")) null else o.getLong("leftSeconds"),
+            shortBytes = o.optLong("shortBytes"),
             safe = o.getBoolean("safe"),
             settling = o.optBoolean("settling"),
             failing = o.getInt("failing"),

@@ -17,6 +17,7 @@ mod albums;
 mod alerts;
 mod alike;
 mod deletes;
+mod hidden;
 mod offload;
 mod photos;
 mod reading;
@@ -31,8 +32,9 @@ mod withdrawn;
 #[cfg(test)]
 pub(crate) use account_files::shown;
 pub use account_files::{
-    PLEDGES_FRESH_FOR, bring_back, file_at, free_path, get_file, list_all, list_at, move_into,
-    new_folder, put_beside, put_file, refresh_old_pledges, rename, versions_of, write_file,
+    PLEDGES_FRESH_FOR, bring_back, copy_into, file_at, free_path, get_file, list_all, list_at,
+    move_into, new_folder, put_beside, put_file, refresh_old_pledges, rename, versions_of,
+    write_file,
 };
 pub use albums::album;
 pub use alerts::alert_due;
@@ -42,6 +44,7 @@ pub use deletes::{
     trash_list, trash_put, trash_put_folder, trash_put_from_outside, trash_put_many, trash_record,
     trash_restore_in, trash_rows, unix_now,
 };
+pub use hidden::{let_go, private_choose, private_look, private_search};
 #[cfg(test)]
 pub(crate) use offload::provers;
 pub use offload::{PROOFS, offload_candidates, offload_done, offload_prove, offload_read};
@@ -190,7 +193,7 @@ pub fn open_into(
         return Ok(describe(node));
     }
     // Another account's node, if any, is closed before this one opens.
-    *guard = None;
+    let_go(&mut guard);
     let node = network.pin(Node::open(home, passphrase)?)?;
     crate::shell::after_open(&node, now);
     let answer = describe(&node);
@@ -211,6 +214,12 @@ pub fn status_of(node: &Node) -> Answer {
         stats.bytes_on_disk,
         itsanas_discover::now_unix(),
     );
+    let short = crate::left_to_send::short_bytes(
+        node,
+        &coverage,
+        stats.bytes_on_disk,
+        itsanas_discover::now_unix(),
+    )?;
     // The wait starts here too: a phone whose scheduled sync never runs would
     // otherwise have no date to age from, and read as fine for ever.
     crate::note_phone_contact(&node.home, false, itsanas_discover::now_unix());
@@ -236,6 +245,7 @@ pub fn status_of(node: &Node) -> Answer {
         "liveChunks": coverage.live_chunks,
         "copiesWanted": crate::SAFE_COPIES,
         "leftBytes": left.bytes,
+        "shortBytes": short,
         "leftSeconds": left.seconds,
         "safe": crate::account_is_safe(&coverage),
         "settling": crate::left_to_send::settling(&node.home, &coverage, itsanas_discover::now_unix()),

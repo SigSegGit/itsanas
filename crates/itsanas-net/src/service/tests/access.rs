@@ -93,7 +93,7 @@ fn red_team_an_away_node_serves_its_own_account_and_refuses_hosting_as_away() {
         Request::StoreChunk {
             owner: stranger,
             address,
-            sealed: vec![0; 8],
+            sealed: vec![0; 18],
         },
     ] {
         assert_eq!(

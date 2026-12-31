@@ -1,0 +1,32 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-tls",
+    "--lib",
+    "limits"
+  ],
+  "defences": {
+    "tls: a /48 has as many slots as it has /64": {
+      "file": "crates/itsanas-tls/src/limits.rs",
+      "live": "            || of_block >= 2 * self.per_address\n",
+      "dead": "            || of_block == usize::MAX\n"
+    },
+    "tls: a /48 never gives a slot back": {
+      "file": "crates/itsanas-tls/src/limits.rs",
+      "live": "            release(&mut tally.by_block, &block);",
+      "dead": "            let _ = block;"
+    },
+    "tls: strangers may hold every slot": {
+      "file": "crates/itsanas-tls/src/limits.rs",
+      "live": "if tally.strangers >= self.limits.total - self.limits.total / 4 {",
+      "dead": "if tally.strangers >= self.limits.total {"
+    },
+    "tls: a stranger gone still counts": {
+      "file": "crates/itsanas-tls/src/limits.rs",
+      "live": "            tally.strangers = tally.strangers.saturating_sub(1);\n",
+      "dead": ""
+    }
+  }
+}

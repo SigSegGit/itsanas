@@ -1,0 +1,11 @@
+# What a build of the images never needs, and what must not end in their layers:
+# the accounts beside the compose files, their passphrases, any signing key.
+.git
+target
+**/target
+**/*.env
+**/*.jks
+**/keystore.properties
+install/docker/data*
+install/docker/ITSaNAS*
+install/docker/pledges

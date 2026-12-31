@@ -4,10 +4,12 @@ import android.content.Context
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.ParcelFileDescriptor
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -56,7 +58,7 @@ internal object Saving {
     private val closing by lazy { Handler(HandlerThread("saving").apply { start() }.looper) }
 
     /** In the account's own folder, so that it goes with it. */
-    private fun dir(context: Context) = File(Vault.home(context), "saving")
+    fun dir(context: Context) = File(Vault.home(context), "saving")
 
     /**
      * One save: its [note], what it is for, the date the account's file had when it was begun, and
@@ -161,6 +163,39 @@ internal object Saving {
             if (error is IOException) throw IllegalStateException(error.message)
             throw error
         }
+    }
+
+    /**
+     * [files] of ours, with no other copy, into [folder]: how many the account has now. One that
+     * could not go in waits here as any other save, and is said.
+     */
+    suspend fun take(context: Context, files: List<File>, folder: String): Int = withContext(Dispatchers.IO) {
+        val given = files.mapNotNull { file ->
+            val path = free(context, folder, file.name)
+            try {
+                path.takeIf { hold(context, file, path) }
+            } finally {
+                promised.remove(path)
+            }
+        }
+        Passes.outlast { carryNow(context) }
+        given.count { waiting(context, it) == null }
+    }
+
+    /** [file] waits here to be [path]; false when another took it meanwhile. */
+    private fun hold(context: Context, file: File, path: String): Boolean = synchronized(notes) {
+        if (!file.exists()) return false
+        FileInputStream(file).use { it.fd.sync() }
+        val id = fresh(context)
+        val note = File(id + CLOSED)
+        // The note first: a full disk refuses it while the photo is still where it was, and
+        // content with no note is what a crash left, which goes.
+        write(note, path, 0)
+        if (!file.renameTo(File(id + CONTENT))) {
+            note.delete()
+            throw IOException(file.name)
+        }
+        true
     }
 
     private fun stamp(content: File) = content.lastModified() to content.length()
@@ -291,8 +326,15 @@ internal object Saving {
     fun resume(context: Context) {
         Passes.outliving.launch {
             takeUp(context)
+            runCatching { leftByCamera(context) }
             carry(context)
         }
+    }
+
+    /** Photos taken that no screen came back for. One just written is the camera's still. */
+    internal suspend fun leftByCamera(context: Context) {
+        val left = Camera.taken(context).filter { System.currentTimeMillis() - it.lastModified() > OLD_MS }
+        if (left.isNotEmpty() && Passes.opened(context) == null) take(context, left, Camera.into(context))
     }
 
     internal suspend fun takeUp(context: Context) {
@@ -301,6 +343,7 @@ internal object Saving {
         for (file in left) {
             when {
                 file.name.endsWith(".new") -> file.delete()
+                file.name.endsWith(CLOSED) && !File(file.path.removeSuffix(CLOSED) + CONTENT).exists() -> file.delete()
                 file.name.endsWith(CONTENT) && file.name.removeSuffix(CONTENT) !in noted -> file.delete()
                 file.name.endsWith(OPEN) || file.name.endsWith(LOOSE) -> {
                     val content = File(file.path.substringBeforeLast('.') + CONTENT)

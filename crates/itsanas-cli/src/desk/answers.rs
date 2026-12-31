@@ -72,6 +72,9 @@ impl Ask {
         if let Some(answer) = self.photos(node) {
             return answer;
         }
+        if let Some(answer) = self.private(node) {
+            return answer;
+        }
         let now = itsanas_discover::now_unix();
         match self.what.as_str() {
             "places" => {}

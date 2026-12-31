@@ -91,6 +91,39 @@ impl Node {
             .collect())
     }
 
+    /// When `device` last gave word of itself, as its own signed rows say, by
+    /// whichever machine they came. A phone that takes no port and holds
+    /// nothing for others tells the coordinator nothing and is dialled by
+    /// nobody: it goes to the others, and its rows are all that shows it
+    /// (field report 2026-12-30: a phone used that day was said silent for 31
+    /// hours). A date past `now` is of a clock ahead, and shows nothing.
+    #[must_use]
+    pub fn gave_word(&self, device: &DeviceId, now: u64) -> Option<u64> {
+        let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
+        let counted = self.known_totals().ok();
+        let counted = counted.and_then(|known| known.get(device).map(|(row, _)| row.at_unix));
+        let runs = self.known_versions().ok();
+        let runs = runs.and_then(|known| known.get(device).map(|(row, _)| row.since_unix));
+        [counted, runs]
+            .into_iter()
+            .flatten()
+            .filter(|at| *at <= now)
+            .max()
+    }
+
+    /// When this machine last knew `device` to be there: it met it, or has
+    /// its word ([`Self::gave_word`]).
+    ///
+    /// # Errors
+    ///
+    /// If the index cannot be read.
+    pub fn heard(&self, device: &DeviceId, now: u64) -> Result<Option<u64>> {
+        Ok(self
+            .store
+            .last_seen(device)?
+            .max(self.gave_word(device, now)))
+    }
+
     /// Say what this machine gives and keeps at `now`, if it is time to. What
     /// it gives is a person's choice, and is said at once. Returns whether
     /// anything was said.

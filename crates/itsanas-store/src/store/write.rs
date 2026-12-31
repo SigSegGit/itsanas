@@ -98,7 +98,7 @@ impl Store {
         self.write_in_turn(path, reader, made).map(Some)
     }
 
-    fn write_in_turn<R: std::io::Read>(
+    pub(super) fn write_in_turn<R: std::io::Read>(
         &self,
         path: &str,
         reader: R,

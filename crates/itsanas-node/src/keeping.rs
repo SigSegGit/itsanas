@@ -154,6 +154,18 @@ fn choose_here(store: &Store, vault: &Vault, keeping: &Keeping) -> Result<Chosen
         .filter(|known| known.presence == Presence::Local)
         .map(|known| known.path)
         .collect();
+    // Under a limit a private file is fetched when somebody opens it: none counts
+    // it, and one that is here goes as soon as others have it. Without one it is
+    // here as every other file is.
+    let (mut private, mut elsewhere) = itsanas_store::private::here_and_elsewhere(store, vault)?;
+    let mut whole = BTreeSet::new();
+    if keeping.is_everything() {
+        whole.extend(private.drain(..).chain(elsewhere.iter().cloned()));
+    } else {
+        left.extend(elsewhere.drain(..));
+        left.extend(private.iter().cloned());
+    }
+    let still_here = still_here.into_iter().chain(private).collect();
     let still_here = turn_of(still_here, itsanas_discover::now_unix());
     itsanas_store::follow_always(store, vault, &listing.files)?;
     let always = itsanas_store::always::list(store.root());
@@ -171,10 +183,11 @@ fn choose_here(store: &Store, vault: &Vault, keeping: &Keeping) -> Result<Chosen
     let choice = itsanas_policy::keeping::choose(&candidates, keeping);
     let path = |index: usize| candidates[index].path.to_owned();
     left.extend(choice.leave.iter().map(|(index, _)| path(*index)));
-    let kept: BTreeSet<String> = choice.keep.iter().copied().map(path).collect();
+    whole.extend(choice.keep.iter().copied().map(path));
+    let fetched = choice.to_fetch(&candidates).into_iter().map(path);
     Ok(Chosen {
-        kept,
-        to_fetch: choice.to_fetch(&candidates).into_iter().map(path).collect(),
+        kept: whole,
+        to_fetch: fetched.chain(elsewhere).collect(),
         left,
         to_release: choice
             .to_release(&candidates)

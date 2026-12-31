@@ -84,6 +84,18 @@ const fn all_listed(rows: usize) -> bool {
     rows < itsanas_coord::protocol::MAX_PEERS_RETURNED
 }
 
+/// How long the machine of `row` has been silent: a phone that only goes to
+/// the others tells the coordinator nothing ([`Node::gave_word`]).
+pub(crate) fn silent_for(
+    node: &Node,
+    row: &itsanas_coord::protocol::EnrolledDevice,
+    now: u64,
+) -> Option<u64> {
+    let heard = node.heard(&row.device, now).ok().flatten();
+    let heard = heard.map(|at| now.saturating_sub(at));
+    [row.silent_for, heard].into_iter().flatten().min()
+}
+
 /// The account's devices, this phone marked, as JSON for the devices screen.
 ///
 /// `complete` is false when the coordinator would not list every enrolled
@@ -93,6 +105,7 @@ const fn all_listed(rows: usize) -> bool {
 pub fn list(node: &Node) -> Result<Value, Failure> {
     no_coordinator(node)?;
     let mine = node.store.device_id();
+    let now = itsanas_discover::now_unix();
     let names = node.machine_names()?;
     let entry = |device: DeviceId, address: Option<String>| {
         json!({
@@ -111,7 +124,7 @@ pub fn list(node: &Node) -> Result<Value, Failure> {
                 .map(|row| {
                     let mut value = entry(row.device, row.address.clone());
                     value["pledgedBytes"] = json!(row.pledged_bytes);
-                    value["silentForSeconds"] = json!(row.silent_for);
+                    value["silentForSeconds"] = json!(silent_for(node, row, now));
                     value
                 })
                 .collect::<Vec<_>>(),

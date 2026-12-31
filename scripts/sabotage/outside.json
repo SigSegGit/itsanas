@@ -32,8 +32,8 @@
     },
     "a new name is not a folder's either": {
       "file": "crates/itsanas-cli/src/phone/account_files.rs",
-      "live": "        .chain(&made)\n",
-      "dead": "        .chain(made.iter().take(0))\n"
+      "live": "known.iter().map(|known| &known.path).chain(&made)",
+      "dead": "known.iter().map(|known| &known.path).chain(made.iter().take(0))"
     },
     "a new name is looked for in its folder": {
       "file": "crates/itsanas-cli/src/phone/account_files.rs",

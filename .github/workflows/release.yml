@@ -12,8 +12,8 @@ name: Release
 # binary and refuses (itsanas-release check) unless each matches the manifest
 # and the manifest's version is the tag's, then that every file of the draft
 # is, byte for byte, one this run kept (`itsanas-release same-as-built`), which
-# a manifest rewritten together with the binaries does not pass. Actions are pinned by tag, not by
-# SHA: no SHA is pinned anywhere in this repository yet to copy (to do). Why not build on each machine from a signed tag: Rust on every
+# a manifest rewritten together with the binaries does not pass. Actions are pinned by commit
+# here, and nothing is taken from a cache another workflow could have written. Why not build on each machine from a signed tag: Rust on every
 # tester's machine, forty minutes on a Mac, impossible on Android.
 
 on:
@@ -42,7 +42,7 @@ jobs:
     # "0.1.0", and install it again at its next check, forever. Refused here,
     # before half an hour of builds.
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Compare
         run: |
           workspace=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
@@ -87,13 +87,10 @@ jobs:
           - target: x86_64-apple-darwin
             os: macos-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: release-${{ matrix.target }}
       # --locked: a release is built from exactly the dependencies cargo deny
       # checked on main, never from a resolution made on the runner.
       - name: Build
@@ -110,7 +107,7 @@ jobs:
             cp "target/${{ matrix.target }}/release/itsanas" "dist/itsanas-${{ matrix.target }}"
           fi
           ls -l dist
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: itsanas-${{ matrix.target }}
           path: dist/
@@ -125,8 +122,8 @@ jobs:
     needs: build
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: itsanas-x86_64-pc-windows-msvc
           path: install/windows
@@ -139,7 +136,7 @@ jobs:
           & $iscc "/DAppVersion=$version" "/DBinary=itsanas-x86_64-pc-windows-msvc.exe" "/O$PWD\dist" install\windows\itsanas.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Get-ChildItem dist
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: setup-exe
           path: dist/
@@ -153,10 +150,9 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: itsanas-*
           path: dist
@@ -175,7 +171,7 @@ jobs:
       # Nicolas has signed it.
       # After the manifest, in its own directory: the installer is not one of
       # the five binaries the manifest signs; it wraps one of them.
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: setup-exe
           path: extra

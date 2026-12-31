@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 
-use crate::deleting;
+use crate::{deleting, private};
 
 /// How many machines should hold each chunk, this one included.
 ///
@@ -238,6 +238,15 @@ pub(crate) enum Command {
         #[arg(long, value_parser = ["key", "news"])]
         section: Option<String>,
     },
+    /// Open an invitation's link: what the system runs when one is clicked.
+    #[command(hide = true)]
+    OpenLink {
+        /// In this process: on Windows another one, without a window, does it.
+        #[arg(long)]
+        here: bool,
+        /// The link, `itsanas://join#...`.
+        link: String,
+    },
     /// Open the account's photos and films in the browser: by month, by album,
     /// the favourites, those that look alike.
     Photos,
@@ -364,6 +373,11 @@ pub(crate) enum Command {
     Trash {
         #[command(subcommand)]
         action: Option<deleting::TrashAction>,
+    },
+    /// Private folders: each opens with a password of its own.
+    Private {
+        #[command(subcommand)]
+        action: Option<private::command::PrivateAction>,
     },
     /// Set, or show, where this node keeps what it holds for others.
     ///

@@ -111,6 +111,8 @@ fn words(store: &Store, vault: &Vault) -> Result<Vec<Word>> {
         Ok(())
     })?;
     read(mine, store.unsealed_entries()?, &mut said);
+    let gone = super::private::Gone::of(store, vault)?;
+    said.retain(|word| !gone.hides(&word.path, word.at));
     said.sort_by_key(|word| (word.at, word.by, word.sequence));
     Ok(said)
 }

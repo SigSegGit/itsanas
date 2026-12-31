@@ -4,8 +4,10 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -27,6 +29,8 @@ import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -40,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -56,6 +61,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -78,7 +85,7 @@ import kotlinx.coroutines.withContext
 internal fun Files(
     shared: List<Uri>,
     onTaken: () -> Unit,
-    onSettings: () -> Unit,
+    onSettings: (section: String) -> Unit,
     bottomBar: @Composable () -> Unit,
     complain: (String) -> Unit,
 ) {
@@ -97,7 +104,9 @@ internal fun Files(
     var renaming by remember { mutableStateOf<Known?>(null) }
     var versionsOf by remember { mutableStateOf<Known?>(null) }
     var deletingFolder by remember { mutableStateOf<KnownFolder?>(null) }
-    var moving by remember { mutableStateOf(emptyList<String>()) }
+    var placing by remember { mutableStateOf<Placing?>(null) }
+    // The photo on the whole screen, by its path.
+    var looking by remember { mutableStateOf<String?>(null) }
     var newFolder by remember { mutableStateOf(false) }
     // How far adding or writing out several is.
     var done by remember { mutableStateOf<Pair<Int, Int>?>(null) }
@@ -108,6 +117,8 @@ internal fun Files(
     var looked by remember { mutableStateOf(0) }
     // The words searched, and what they found: shown in the place of the folder.
     var asked by remember { mutableStateOf("") }
+    // Settings can have the search open hidden private folders in the place of finding files.
+    var privately by remember { mutableStateOf(false) }
     var found by remember { mutableStateOf<Found?>(null) }
     val searching = asked.isNotBlank()
     // The files that came or changed last, in the place of the folder too.
@@ -131,6 +142,8 @@ internal fun Files(
         val listed = if (asked.isNotBlank()) found?.files.orEmpty() else recent ?: level.files
         chosen = chosen.filter { path -> listed.any { it.path == path } }.toSet()
         status = Account.status()
+        privately = PrivateFolders.searchedFor()
+        if (privately) asked = ""
         looked++
         // What a delete does here, before the person deletes anything.
         runCatching { Trash.readRules() }
@@ -186,6 +199,27 @@ internal fun Files(
         refresh()
         scope.launch { snackbar.showSnackbar(context.getString(if (on) R.string.always_said else R.string.always_over)) }
         if (on) syncOnce()
+    }
+
+    // Into a private folder, chosen and opened on its page.
+    fun hide(paths: List<String>) = act("could not move them") {
+        withContext(Dispatchers.IO) {
+            Native.privateChoose(org.json.JSONArray(paths).toString())
+            // Those opened before are here in clear, one of them maybe.
+            Account.clearOpened(context, olderThanMillis = 0L)
+        }
+        chosen = emptySet()
+        onSettings(PrivateFolders.SECTION)
+    }
+
+    // As the row's button: each kept while no other machine holds it.
+    suspend fun free(picked: List<Known>) {
+        val freed = withContext(Dispatchers.IO) {
+            org.json.JSONObject(Native.releaseMany(org.json.JSONArray(picked.map { it.path }).toString())).getInt("freed")
+        }
+        chosen = emptySet()
+        refresh()
+        snackbar.showSnackbar(context.getString(R.string.files_freed, freed, picked.size - freed))
     }
 
     // As the person types: the last letters only, once they pause.
@@ -252,12 +286,26 @@ internal fun Files(
         }
     }
 
+    // Asked for from the icon of the application.
+    LaunchedEffect(Shortcuts.asked) {
+        if (Shortcuts.asked == Shortcuts.Ask.ADD) {
+            Shortcuts.done()
+            picker.launch(arrayOf("*/*"))
+        }
+    }
+
+    val camera = rememberCamera(level.at, complain) { went ->
+        refresh()
+        snackbar.showSnackbar(context.getString(R.string.files_added, went))
+        syncOnce()
+    }
+
     // Written out for the other applications: one under a name the person sees, several into a folder.
-    fun saved(what: suspend (List<Known>) -> List<String>) {
+    fun saved(what: suspend (List<Known>, String?) -> List<String>) {
         act("could not save it", bar = true) {
-            val files = SaveOut.take(context)
+            val (files, from) = SaveOut.take(context)
             val refused = try {
-                what(files)
+                what(files, from)
             } finally {
                 done = null
             }
@@ -268,14 +316,15 @@ internal fun Files(
         }
     }
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { target ->
-        if (target == null) SaveOut.forget(context) else saved { SaveOut.one(context, it.singleOrNull(), target); emptyList() }
+        if (target == null) SaveOut.forget(context) else saved { files, _ -> SaveOut.one(context, files.singleOrNull(), target); emptyList() }
     }
     val saveFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
-        if (tree == null) SaveOut.forget(context) else saved { files -> SaveOut.many(context, files, tree) { done = it to files.size } }
+        if (tree == null) SaveOut.forget(context) else saved { files, from -> SaveOut.many(context, files, tree, from) { done = it to files.size } }
     }
-    fun save(files: List<Known>) {
-        SaveOut.choose(context, files.map { it.path })
-        if (files.size == 1) saver.launch(files[0].name) else saveFolder.launch(null)
+    /** [from]: the folder they are kept in as they are there, when it is saved whole. */
+    fun save(files: List<Known>, from: String? = null) {
+        SaveOut.choose(context, files.map { it.path }, from)
+        if (files.size == 1 && from == null) saver.launch(files[0].name) else saveFolder.launch(null)
     }
 
     // Said with the way back, and not waited for by what follows.
@@ -356,26 +405,35 @@ internal fun Files(
                         Icon(Icons.Default.Folder, stringResource(R.string.phone_folder_choose))
                     }
                     IconButton({ act("the round failed", bar = true) { syncOnce(asked = true) } }) { Icon(Icons.Default.Refresh, stringResource(R.string.files_sync)) }
-                    IconButton(onSettings, Modifier.testTag("files-settings")) {
+                    IconButton({ onSettings("") }, Modifier.testTag("files-settings")) {
                         Icon(Icons.Default.Settings, stringResource(R.string.files_settings))
                     }
                 },
             )
         },
         floatingActionButton = {
-            FloatingActionButton({ picker.launch(arrayOf("*/*")) }, Modifier.testTag("files-add")) {
-                Icon(Icons.Default.Add, stringResource(R.string.files_add))
+            // Side by side: one above the other, they lay over the menu of a file on a
+            // small phone, and the camera opened for a finger that wanted the menu.
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                SmallFloatingActionButton(camera, Modifier.testTag("files-photo")) {
+                    Icon(Icons.Default.PhotoCamera, stringResource(R.string.files_photo))
+                }
+                FloatingActionButton({ picker.launch(arrayOf("*/*")) }, Modifier.testTag("files-add")) {
+                    Icon(Icons.Default.Add, stringResource(R.string.files_add))
+                }
             }
         },
     ) { padding ->
         Column(Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize()) {
-            if (searching || level.folders.isNotEmpty() || level.files.isNotEmpty()) {
-                SearchField(asked, { act("could not read the account") { recent = Account.recent() } }) { asked = it }
+            if (privately) {
+                HiddenSearch(complain, { privately = false }) { onSettings(PrivateFolders.section(it)) }
+            } else if (searching || level.folders.isNotEmpty() || level.files.isNotEmpty()) {
+                SearchField(asked, Shortcuts.asked == Shortcuts.Ask.SEARCH, { act("could not read the account") { recent = Account.recent() } }) { asked = it }
             }
             // The keyboard is open: what was found has the room.
             if (!searching) {
                 Offers(looked, { scope.launch { snackbar.showSnackbar(it) } }, complain) { syncOnce() }
-                status?.let { Notices(it, folderLine, importing) }
+                status?.let { Notices(it, folderLine, importing) { onSettings("machines") } }
             }
             // Over what follows, and with no room of its own: a row that moves as a
             // finger comes down is another, and a small screen shows one less.
@@ -434,6 +492,9 @@ internal fun Files(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    IconButton({ onSettings(PrivateFolders.SECTION) }, Modifier.testTag("files-private")) {
+                        Icon(Icons.Default.Lock, stringResource(R.string.private_title))
+                    }
                     IconButton({ newFolder = true }, Modifier.testTag("files-new-folder")) {
                         Icon(Icons.Default.CreateNewFolder, stringResource(R.string.folder_new))
                     }
@@ -460,15 +521,7 @@ internal fun Files(
                     onNone = { chosen = emptySet() },
                     onFree = {
                         val picked = files.filter { it.path in chosen && it.here }
-                        act("could not free them") {
-                            // One at a time, as the row's button: each kept while no other machine holds it.
-                            val freed = withContext(Dispatchers.IO) {
-                                picked.count { org.json.JSONObject(Native.release(it.path)).optBoolean("freed") }
-                            }
-                            chosen = emptySet()
-                            refresh()
-                            snackbar.showSnackbar(context.getString(R.string.files_freed, freed, picked.size - freed))
-                        }
+                        act("could not free them") { free(picked) }
                     },
                     onDelete = { confirmDelete = files.filter { it.path in chosen } },
                     onRename = files.singleOrNull { it.path in chosen }?.let { one -> { renaming = one } },
@@ -476,7 +529,9 @@ internal fun Files(
                     onAll = { chosen = files.map { it.path }.toSet() },
                     onSave = { save(files.filter { it.path in chosen }) },
                     onSend = { giving = files.map { it.path }.filter { it in chosen } },
-                    onMove = { moving = files.map { it.path }.filter { it in chosen } },
+                    onMove = { placing = Placing(files.map { it.path }.filter { it in chosen }) },
+                    onCopy = { placing = Placing(files.map { it.path }.filter { it in chosen }, copy = true) },
+                    onPrivate = { hide(files.map { it.path }.filter { it in chosen }) },
                     always = files.any { it.path in chosen && it.always == null },
                     onAlways = {
                         val picked = files.filter { it.path in chosen }
@@ -493,13 +548,23 @@ internal fun Files(
                 }
             }
 
-            LazyColumn(Modifier.fillMaxSize()) {
+            // The last file goes up past the buttons.
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
                 items(if (searching || recent != null) emptyList() else shown.folders, key = { "folder:${it.path}" }) { folder ->
                     FolderRow(
                         folder,
                         onAlways = { always(listOf(folder.path), folder.always == null) },
                         onRename = { renaming = Known(folder.path, folder.size, 0, here = false) },
                         onDelete = { deletingFolder = folder },
+                        onMove = { placing = Placing(listOf(folder.path), folder = folder.name) },
+                        onCopy = { placing = Placing(listOf(folder.path), folder = folder.name, copy = true) },
+                        onPrivate = { hide(listOf("${folder.path}/")) },
+                        onSave = { act("could not save it") { save(Account.below(folder.path), folder.path) } },
+                        onFree = {
+                            act("could not free them", bar = true) {
+                                free(Account.below(folder.path).filter { it.here && it.always == null })
+                            }
+                        },
                     ) { open(folder.path) }
                 }
                 items(files, key = { "file:${it.path}" }) { file ->
@@ -514,6 +579,8 @@ internal fun Files(
                                 refresh()
                             }
                         },
+                        // A photo here, with the others of the list a swipe away; a film in the phone's player.
+                        onLook = file.photo()?.takeIf { !it.film }?.let { { looking = file.path } },
                         onShare = {
                             act("could not share it", bar = true) {
                                 send(context, Account.openable(context, file))
@@ -523,6 +590,7 @@ internal fun Files(
                         onSave = { save(listOf(file)) },
                         onDetails = { detailed = file },
                         onRename = { renaming = file },
+                        onPrivate = { hide(listOf(file.path)) },
                         onDelete = { confirmDelete = listOf(file) },
                         onFree = {
                             act("could not free it") {
@@ -536,6 +604,10 @@ internal fun Files(
                 }
             }
         }
+    }
+
+    looking?.let { path ->
+        FilesViewer(files, path, { refresh() }, complain) { looking = null }
     }
 
     if (newFolder) {
@@ -570,14 +642,14 @@ internal fun Files(
         )
     }
 
-    if (moving.isNotEmpty()) {
-        MoveDialog(moving.size, if (searching || recent != null) "" else level.at, { moving = emptyList() }) { folder ->
-            val paths = moving
-            moving = emptyList()
-            act("could not move them", bar = true) {
-                withContext(Dispatchers.IO) { Native.moveInto(org.json.JSONArray(paths).toString(), folder) }
+    placing?.let { what ->
+        MoveDialog(what, if (searching || recent != null) "" else level.at, { placing = null }) { folder ->
+            placing = null
+            act(if (what.copy) "could not copy them" else "could not move them", bar = true) {
+                val copied = what.into(folder)
                 chosen = emptySet()
                 refresh()
+                if (what.copy) snackbar.showSnackbar(context.getString(R.string.copied, copied))
             }
         }
     }
@@ -708,45 +780,43 @@ private const val TYPING_MS = 150L
 
 /** One field for the whole account: names, and the folders they are in. */
 @Composable
-private fun SearchField(asked: String, onRecent: () -> Unit, onAsked: (String) -> Unit) {
+private fun SearchField(asked: String, first: Boolean, onRecent: () -> Unit, onAsked: (String) -> Unit) {
     val keyboard = LocalSoftwareKeyboardController.current
-    OutlinedTextField(
-        asked,
-        onAsked,
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).testTag("files-search"),
-        placeholder = { Text(stringResource(R.string.search_hint)) },
-        leadingIcon = { Icon(Icons.Default.Search, null) },
-        trailingIcon = {
-            if (asked.isNotEmpty()) {
-                IconButton({ onAsked("") }, Modifier.testTag("search-clear")) {
-                    Icon(Icons.Default.Close, stringResource(R.string.search_clear))
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(first) {
+        if (first) {
+            Shortcuts.done()
+            focus.requestFocus()
+        }
+    }
+    Unlearnt {
+        OutlinedTextField(
+            asked,
+            onAsked,
+            Modifier.focusRequester(focus).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).testTag("files-search"),
+            placeholder = { Text(stringResource(R.string.search_hint)) },
+            leadingIcon = { Icon(Icons.Default.Search, null) },
+            trailingIcon = {
+                if (asked.isNotEmpty()) {
+                    IconButton({ onAsked("") }, Modifier.testTag("search-clear")) {
+                        Icon(Icons.Default.Close, stringResource(R.string.search_clear))
+                    }
+                } else {
+                    IconButton(onRecent, Modifier.testTag("files-recent")) {
+                        Icon(Icons.Default.History, stringResource(R.string.recent_title))
+                    }
                 }
-            } else {
-                IconButton(onRecent, Modifier.testTag("files-recent")) {
-                    Icon(Icons.Default.History, stringResource(R.string.recent_title))
-                }
-            }
-        },
-        singleLine = true,
-        shape = MaterialTheme.shapes.extraLarge,
-        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-    )
+            },
+            singleLine = true,
+            shape = MaterialTheme.shapes.extraLarge,
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+        )
+    }
 }
 
 /** A look at what is left reads the whole ledger: not each second. */
 private const val LEFT_LOOK_MS = 30_000L
-
-/** "Still to send: 12 GiB, about 3 h", without a time when no recent pace says one. */
-fun leftLine(context: android.content.Context, bytes: Long, seconds: Long?): String {
-    val size = humanSize(bytes)
-    return when {
-        seconds == null -> context.getString(R.string.left_to_send, size)
-        seconds < 90 * 60 -> context.getString(R.string.left_to_send_minutes, size, (seconds + 59) / 60)
-        seconds < 48 * 3600 -> context.getString(R.string.left_to_send_hours, size, (seconds + 1800) / 3600)
-        else -> context.getString(R.string.left_to_send_days, size, (seconds + 43_200) / 86_400)
-    }
-}
 
 /** What a round brought, named: "2 new: a, b · 1 changed: c", or null when nothing. */
 private fun changesLine(context: android.content.Context, answer: org.json.JSONObject): String? {
@@ -763,126 +833,4 @@ private fun changesLine(context: android.content.Context, answer: org.json.JSONO
         context.getString(label, count) + ": " + listed + if (count > names.length()) ", …" else ""
     }
     return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
-}
-
-/** What the person should know of the account before its files: only what is so now. */
-@Composable
-private fun Notices(status: Status, folderLine: String?, importing: PhoneFolder.Importing) {
-    val context = LocalContext.current
-    status.takeIf { !it.safe && !it.settling }?.let {
-        Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
-            Text(
-                notSafeLine(context, it),
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).testTag("not-safe"),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-    }
-    status.takeIf { it.leftBytes > 0 }?.let {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                leftLine(context, it.leftBytes, it.leftSeconds),
-                Modifier.weight(1f).padding(vertical = 4.dp).testTag("left-to-send"),
-                style = MaterialTheme.typography.labelSmall,
-            )
-            // All of it, and on once the app is left, without waiting for the passes.
-            TextButton({ Passes.outliving.launch { runCatching { SendNow.start(context) } } }, Modifier.testTag("send-now")) {
-                Text(stringResource(R.string.send_now))
-            }
-        }
-    }
-    folderLine?.let {
-        Text(
-            stringResource(R.string.phone_folder_line, it),
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("phone-folder-line"),
-            style = MaterialTheme.typography.labelSmall,
-        )
-    }
-    if (importing.running) {
-        Text(
-            if (importing.total > 0) {
-                stringResource(R.string.phone_folder_adding, importing.done, importing.total)
-            } else {
-                stringResource(R.string.phone_folder_reading)
-            },
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("phone-folder-adding"),
-            style = MaterialTheme.typography.labelSmall,
-        )
-        if (importing.total > 0) {
-            LinearProgressIndicator(
-                progress = { importing.done.toFloat() / importing.total },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            )
-        }
-    }
-    status.silentFor?.let {
-        Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
-            Text(
-                if (it < 48 * 3600) {
-                    stringResource(R.string.not_synced_hours, it / 3600)
-                } else {
-                    stringResource(R.string.not_synced_days, it / 86400)
-                },
-                Modifier.fillMaxWidth().padding(16.dp).testTag("not-synced"),
-            )
-        }
-    }
-    status.unseen.forEach { (machine, seconds) ->
-        Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
-            Text(
-                if (seconds < 48 * 3600) {
-                    stringResource(R.string.unseen_hours, machine, seconds / 3600)
-                } else {
-                    stringResource(R.string.unseen_days, machine, seconds / 86400)
-                },
-                Modifier.fillMaxWidth().padding(16.dp).testTag("unseen"),
-            )
-        }
-    }
-    status.takeIf { it.unread > 0 }?.let {
-        Text(
-            stringResource(R.string.unread_parts, it.unread),
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("unread"),
-            style = MaterialTheme.typography.labelSmall,
-        )
-    }
-    status.takeIf { it.resting.isNotEmpty() }?.let {
-        Text(
-            stringResource(R.string.resting, it.resting.joinToString(", ")),
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("resting"),
-            style = MaterialTheme.typography.labelSmall,
-        )
-    }
-    status.takeIf { it.failing > 0 }?.let {
-        Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
-            Text(
-                stringResource(R.string.machines_failing, it.failing),
-                Modifier.fillMaxWidth().padding(16.dp).testTag("machines-failing"),
-            )
-        }
-    }
-    status.takeIf { it.pledgeShort && !it.vaultRefuses }?.let {
-        Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
-            Text(
-                stringResource(R.string.pledge_short),
-                Modifier.fillMaxWidth().padding(16.dp).testTag("pledge-short"),
-            )
-        }
-    }
-    status.takeIf { it.vaultRefuses }?.let {
-        Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
-            Text(
-                stringResource(R.string.vault_refuses),
-                Modifier.fillMaxWidth().padding(16.dp).testTag("vault-refuses"),
-            )
-        }
-    }
-    status.lowDisk?.let {
-        Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
-            Text(
-                stringResource(R.string.low_disk, humanSize(it)),
-                Modifier.fillMaxWidth().padding(16.dp).testTag("low-disk"),
-            )
-        }
-    }
 }

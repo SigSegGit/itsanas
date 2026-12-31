@@ -489,6 +489,23 @@ fn write_chunks(
     moved: &mut Moved,
 ) -> Result<BTreeSet<String>> {
     let mut live = BTreeSet::new();
+    // What the account's files need and this machine let go of: the earlier
+    // copy's may be the last.
+    for address in itsanas_store::catalogue::chunks_not_held(&node.store, &node.vault)? {
+        let is_it = |sealed: &Vec<u8>| node.store.is_the_chunk(&address, sealed);
+        let name = address.to_hex();
+        let there = std::fs::read(chunks.join(&name)).is_ok_and(|sealed| is_it(&sealed));
+        if there {
+            moved.kept += 1;
+        } else if let Some(sealed) = local_copy(node, &address)? {
+            moved.chunks += 1;
+            moved.bytes += sealed.len() as u64;
+            whole::replace_many(chunks, &[(name.clone(), sealed)]).map_err(io_at(chunks))?;
+        } else {
+            moved.left_out += 1;
+        }
+        live.insert(name);
+    }
     let mut after = None;
     let mut batch: Vec<(String, Vec<u8>)> = Vec::new();
     let mut waiting = 0;
@@ -521,13 +538,7 @@ fn write_chunks(
                 live.insert(name);
                 continue;
             }
-            let sealed = match node.store.sound_chunk(address)?.filter(is_it) {
-                Some(sealed) => Some(sealed),
-                None => node
-                    .vault
-                    .get_chunk(node.store.owner(), address)?
-                    .filter(is_it),
-            };
+            let sealed = local_copy(node, address)?;
             live.insert(name.clone());
             // A chunk this device released and holds nowhere: counted and
             // said, and a restore fetches it from a peer later.
@@ -553,6 +564,17 @@ fn write_chunks(
     }
     whole::replace_many(chunks, &batch).map_err(io_at(chunks))?;
     Ok(live)
+}
+
+/// The chunk `address` as this machine has it, among its own files or for others.
+fn local_copy(node: &Node, address: &itsanas_crypto::ChunkId) -> Result<Option<Vec<u8>>> {
+    let is_it = |sealed: &Vec<u8>| node.store.is_the_chunk(address, sealed);
+    Ok(match node.store.sound_chunk(address)?.filter(is_it) {
+        Some(sealed) => Some(sealed),
+        None => (node.vault)
+            .get_chunk(node.store.owner(), address)?
+            .filter(is_it),
+    })
 }
 
 /// Count the chunks of an earlier copy that are not `live` any more, and

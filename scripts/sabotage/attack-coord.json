@@ -1,0 +1,22 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-coord",
+    "--lib",
+    "red_team_one"
+  ],
+  "defences": {
+    "coordinator: each address with a plus is another": {
+      "file": "crates/itsanas-coord/src/mail.rs",
+      "live": "            let local = local.split('+').next().unwrap_or_default();\n",
+      "dead": ""
+    },
+    "coordinator: a line spends the tries of a name with its many /64": {
+      "file": "crates/itsanas-coord/src/service.rs",
+      "live": "                asked.push((by(&block)?, 2 * ESCROW_ATTEMPTS));",
+      "dead": "                let _ = block;"
+    }
+  }
+}

@@ -133,6 +133,24 @@ struct Names<'a> {
     known: BTreeMap<&'a str, &'a LocalState>,
 }
 
+/// `path` as a disk that folds names compares it. A Mac also takes an accent
+/// written as one letter or as two for the same name: two files of the account
+/// were one there, each written over the other in turn, for every machine.
+fn folded(path: &str) -> String {
+    if cfg!(target_os = "macos") {
+        composed(path)
+    } else {
+        path.to_lowercase()
+    }
+}
+
+/// `path` in lower case, whichever way its accents are written.
+fn composed(path: &str) -> String {
+    use unicode_normalization::UnicodeNormalization as _;
+    let lower: String = path.nfc().flat_map(char::to_lowercase).collect();
+    lower.nfc().collect()
+}
+
 impl Folder {
     /// Whether this disk takes two names that differ by case alone for one:
     /// asked of the disk, since a Mac may keep them apart and a USB disk on
@@ -265,12 +283,12 @@ impl Folder {
         let mut by_case: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
         for path in names.held.keys().chain(names.known.keys()) {
             if !on_disk.contains_key(*path) {
-                by_case.entry(path.to_lowercase()).or_default().insert(path);
+                by_case.entry(folded(path)).or_default().insert(path);
             }
         }
         let mut met = Vec::new();
         for disk in strange {
-            let Some(others) = by_case.get(&disk.to_lowercase()) else {
+            let Some(others) = by_case.get(&folded(disk)) else {
                 continue;
             };
             let same: Vec<&str> = others
@@ -383,7 +401,7 @@ impl Folder {
             .components()
             .map(|name| name.as_os_str().to_str().map(str::to_owned))
             .collect();
-        names.filter(|names| names.join("/").to_lowercase() == path.to_lowercase())
+        names.filter(|names| folded(&names.join("/")) == folded(path))
     }
 
     /// On a disk that folds case, `IMG.JPG` and `img.jpg` from a machine that
@@ -401,7 +419,7 @@ impl Folder {
     ) -> Result<()> {
         let mut groups: BTreeMap<String, Vec<&String>> = BTreeMap::new();
         for path in &views.paths {
-            groups.entry(path.to_lowercase()).or_default().push(path);
+            groups.entry(folded(path)).or_default().push(path);
         }
         groups.retain(|_, group| group.len() > 1);
         if groups.is_empty() {
@@ -535,5 +553,15 @@ mod tests {
             assert_eq!(store.list().expect("list"), ["Photos/a.jpg"]);
             assert!(folder.root().join("photos/a.jpg").exists());
         }
+    }
+
+    /// Sabotage: compare without `nfc`.
+    #[test]
+    fn an_accent_is_one_letter_however_it_is_written() {
+        assert_eq!(
+            composed("Caf\u{e9}/\u{c5}"),
+            composed("cafe\u{301}/A\u{30a}")
+        );
+        assert_ne!(composed("cafe"), composed("caf\u{e9}"));
     }
 }

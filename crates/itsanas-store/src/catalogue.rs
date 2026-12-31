@@ -49,12 +49,14 @@ use crate::vault::Vault;
 use crate::version::{CausalOrder, VersionVector};
 
 pub mod activity;
+pub mod apart;
 pub mod compared;
 pub(crate) mod dating;
 mod following;
 mod leftovers;
 mod moving;
 pub(crate) mod past;
+pub mod private;
 pub mod rewind;
 pub mod sample;
 pub mod taking_over;
@@ -166,6 +168,30 @@ pub(crate) fn reserved_under(store: &Store, vault: &Vault, prefix: &str) -> Resu
         }
     }
     Ok(found.into_iter().collect())
+}
+
+/// [`reserved_under`], with the date and size of each and whether it is here.
+fn known_under(store: &Store, vault: &Vault, prefix: &str) -> Result<Vec<Known>> {
+    let walk = walk_vault(store, vault)?;
+    let mut found = Vec::new();
+    for path in reserved_under(store, vault, prefix)? {
+        let here = store.stat(&path)?;
+        let presence = here.as_ref().map_or(Presence::Absent, |_| Presence::Local);
+        let elsewhere = walk
+            .latest
+            .get(&path)
+            .and_then(|latest| latest.file.as_ref());
+        if let Some(entry) = here.as_ref().or(elsewhere) {
+            found.push(Known {
+                size: entry.size,
+                modified_unix: entry.modified_unix,
+                presence,
+                content_hash: entry.content_hash,
+                path,
+            });
+        }
+    }
+    Ok(found)
 }
 
 /// Make `word` the account's only choice under `prefix`: an empty file whose
@@ -439,6 +465,8 @@ pub fn versions(store: &Store, vault: &Vault, path: &str) -> Result<Vec<Version>
         },
         &mut found,
     )?;
+    let gone = private::Gone::of(store, vault)?;
+    found.retain(|version| !gone.hides(path, version.recorded_unix));
     found.sort_by_key(|version| std::cmp::Reverse(version.recorded_unix));
     // Two machines that named the same copy wrote one version of it.
     let mut seen = std::collections::BTreeSet::new();
@@ -655,7 +683,8 @@ pub fn keep_beside_many(
         }
         let seen = taken.map(|taken| &taken.version);
         if let Some(entry) = store.stat(path)? {
-            store.place(copy, &entry, true, seen)?;
+            let (newest, is_here) = newest_of(store, latest.get(*path), &entry);
+            store.place(copy, newest, is_here, seen)?;
         } else if let Some(latest) = latest.get(*path)
             && let Some(entry) = still_a_file(store, path, latest)?
         {
@@ -668,6 +697,23 @@ pub fn keep_beside_many(
     Ok(named)
 }
 
+/// What the logs say of a file held `here`, when that is newer: its log can come
+/// long before its content. And whether the content is here.
+fn newest_of<'e>(
+    store: &Store,
+    latest: Option<&'e Latest>,
+    here: &'e FileEntry,
+) -> (&'e FileEntry, bool) {
+    let file = latest.and_then(|latest| latest.file.as_ref());
+    let newest = file
+        .filter(|file| file.version.compare(&here.version) == CausalOrder::After)
+        .unwrap_or(here);
+    (
+        newest,
+        newest.chunks.iter().all(|chunk| store.has_chunk(chunk)),
+    )
+}
+
 /// Write each of `paths` again as it is, as this device's newest version, the
 /// content here or not. A path the account has no file at is passed over.
 pub(crate) fn write_again(store: &Store, vault: &Vault, paths: &BTreeSet<&str>) -> Result<()> {
@@ -678,15 +724,8 @@ pub(crate) fn write_again(store: &Store, vault: &Vault, paths: &BTreeSet<&str>) 
     for path in paths {
         let latest = from_log.get(*path);
         let seen = latest.map(|latest| &latest.version);
-        // The version here may be older than the one in the trash, whose log
-        // came without its content.
-        let newer = |here: &FileEntry| {
-            let file = latest.and_then(|latest| latest.file.as_ref());
-            file.filter(|file| file.version.compare(&here.version) == CausalOrder::After)
-        };
         if let Some(entry) = store.stat(path)? {
-            let newest = newer(&entry).unwrap_or(&entry);
-            let is_here = newest.chunks.iter().all(|chunk| store.has_chunk(chunk));
+            let (newest, is_here) = newest_of(store, latest, &entry);
             store.place(path, newest, is_here, seen)?;
         } else if let Some(latest) = latest
             && let Some(entry) = still_a_file(store, path, latest)?

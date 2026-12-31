@@ -1,0 +1,69 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-store",
+    "--lib",
+    "--",
+    "catalogue::private",
+    "catalogue::apart"
+  ],
+  "defences": {
+    "a folder without its lock is not told": {
+      "file": "crates/itsanas-store/src/catalogue/private.rs",
+      "live": "            let folder = found.entry(id).or_insert_with(|| Folder {\n                id,\n                locks: Vec::new(),\n                files: 0,\n                bytes: 0,\n            });\n            folder.files += 1;",
+      "dead": "            let Some(folder) = found.get_mut(&id) else {\n                continue;\n            };\n            folder.files += 1;"
+    },
+    "any file is a private one": {
+      "file": "crates/itsanas-store/src/catalogue/private.rs",
+      "live": "    if let Some(stray) = paths.iter().find(|path| object_at(path).is_none()) {\n        return Err(refused(stray, \"not a file of a private folder\"));\n    }\n",
+      "dead": ""
+    },
+    "a private file written over": {
+      "file": "crates/itsanas-store/src/catalogue/private.rs",
+      "live": "entry.ok_or_else(|| refused(path, \"a private file is never written over\"))",
+      "dead": "entry.map_or_else(|| store.stat(path).map(|now| now.expect(\"there\")), Ok)"
+    },
+    "its history can be read": {
+      "file": "crates/itsanas-store/src/catalogue.rs",
+      "live": "found.retain(|version| !gone.hides(path, version.recorded_unix));",
+      "dead": "let _ = gone;"
+    },
+    "what changed names it": {
+      "file": "crates/itsanas-store/src/catalogue/activity.rs",
+      "live": "said.retain(|word| !gone.hides(&word.path, word.at));",
+      "dead": "let _ = gone;"
+    },
+    "a folder as it was brings it back": {
+      "file": "crates/itsanas-store/src/catalogue/rewind.rs",
+      "live": "then.retain(|path, _| !gone.hides(path, at));",
+      "dead": "let _ = gone;"
+    },
+    "an edit deleted unread": {
+      "file": "crates/itsanas-store/src/store/apart.rs",
+      "live": "if now.is_none_or(|now| now.version != *version) {",
+      "dead": "let _ = version;\n        if now.is_none() {"
+    },
+    "a file that stays loses its history": {
+      "file": "crates/itsanas-store/src/store/apart.rs",
+      "live": "            return Ok(false);\n        }\n        self.write_in_turn(marker, std::io::empty(), None)?;",
+      "dead": "            self.write_in_turn(marker, std::io::empty(), None)?;\n            return Ok(false);\n        }\n        self.write_in_turn(marker, std::io::empty(), None)?;"
+    },
+    "what another file has is set apart too": {
+      "file": "crates/itsanas-store/src/catalogue/apart.rs",
+      "live": "chunks.difference(&needed).copied().collect()",
+      "dead": "chunks.iter().copied().collect()"
+    },
+    "a file made since is set apart": {
+      "file": "crates/itsanas-store/src/catalogue/apart.rs",
+      "live": "if went.iter().any(|move_| move_.dominates(&version)) {",
+      "dead": "if true {"
+    },
+    "what went in is set apart by nobody": {
+      "file": "crates/itsanas-store/src/catalogue/apart.rs",
+      "live": "            store.set_apart(&chunks, now)?;\n",
+      "dead": "            let _ = chunks;\n"
+    }
+  }
+}

@@ -332,9 +332,17 @@ pub(crate) fn convert_stores(home: &Path) -> Result<String> {
 /// this machine only lists and may be the last to have the content of.
 pub(crate) fn collect(node: &Node, grace: u64) -> Result<itsanas_store::GcReport> {
     let needed = itsanas_store::catalogue::chunks_not_held(&node.store, &node.vault)?;
-    Ok(node
-        .store
-        .collect_garbage_but(std::time::Duration::from_secs(grace), &needed)?)
+    let mut report =
+        (node.store).collect_garbage_but(std::time::Duration::from_secs(grace), &needed)?;
+    let now = itsanas_store::now_unix();
+    let until = now.saturating_sub(grace);
+    match itsanas_store::apart::destroy(&node.store, &node.vault, until, now) {
+        Ok(freed) => report.bytes_reclaimed += freed,
+        // The rest was collected; these wait for a log to be whole.
+        Err(itsanas_store::StoreError::LogsNotWhole) => {}
+        Err(error) => return Err(error.into()),
+    }
+    Ok(report)
 }
 
 pub(crate) fn gc(home: &Path, grace: u64) -> Result<()> {

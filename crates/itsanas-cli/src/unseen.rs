@@ -61,10 +61,10 @@ fn unseen(listed: &[Listed], at: u64, me: DeviceId, now: u64) -> Silences {
     silences((listed, at), me, |_| None, now).0
 }
 
-/// [`silences`], from what the last round kept for `node`, and whom it met
-/// itself: the list is as old as the last word of the coordinator.
+/// [`silences`], from what the last round kept for `node`, and whom it met or
+/// has the word of itself: the list is as old as the last word of the coordinator.
 fn silences_of_node(node: &Node, now: u64) -> (Silences, Silences) {
-    let met = |device: &DeviceId| node.store.last_seen(device).ok().flatten();
+    let met = |device: &DeviceId| node.heard(device, now).ok().flatten();
     Node::listed_machines(&node.home).map_or_else(Default::default, |(listed, at)| {
         silences((&listed, at), node.store.device_id(), met, now)
     })
@@ -334,6 +334,56 @@ mod tests {
         node.store.note_seen_at(&id(1), now - 60).expect("met");
         assert_eq!(lines(&node, now), "", "met a minute ago");
         assert_eq!(of_node(&node, now), []);
+    }
+
+    /// A phone that takes no port and holds nothing for others is dialled by
+    /// nobody and tells the coordinator nothing: used every day, it was said
+    /// silent for 31 hours, its files copied nowhere (field report
+    /// 2026-12-30). What it signed, brought by any machine, shows it; a clock
+    /// ahead shows nothing. Sabotage: go by the meetings alone.
+    #[test]
+    fn red_team_a_phone_that_only_goes_to_the_others_is_not_said_silent() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let phone_dir = tempfile::tempdir().expect("tempdir");
+        let (node, words) = Node::create(dir.path(), "a passphrase", "camille").expect("node");
+        let phone = Node::restore(
+            phone_dir.path(),
+            "another passphrase",
+            "camille",
+            words.as_str(),
+        )
+        .expect("phone");
+        let now = itsanas_discover::now_unix();
+        let it = phone.store.device_id();
+        let row = itsanas_coord::protocol::EnrolledDevice {
+            device: it,
+            pledged_bytes: 0,
+            silent_for: Some(UNSEEN_AFTER + 3600),
+            address: None,
+        };
+        node.store.admit_member(&it, false).expect("admitted");
+        node.remember_listed(&[row], now).expect("listed");
+        assert_eq!(of_node(&node, now).len(), 1, "nothing shows it yet");
+        phone
+            .say_totals(itsanas_node::places::totals::Totals::default(), now - 60)
+            .expect("said");
+        node.take_places(&phone.place_rows().expect("rows"))
+            .expect("taken");
+        assert_eq!(of_node(&node, now), []);
+        assert_eq!(silences_due(&node, now).len(), 0);
+        let later = of_node(&node, now + UNSEEN_AFTER + 60);
+        assert_eq!(later.len(), 1, "silent since, and not said");
+        let one = itsanas_node::places::totals::Totals {
+            given: 1,
+            ..Default::default()
+        };
+        phone.say_totals(one, now + 86_400).expect("said");
+        node.take_places(&phone.place_rows().expect("rows"))
+            .expect("taken");
+        assert!(
+            node.gave_word(&it, now).is_none_or(|at| at <= now),
+            "a clock ahead was believed"
+        );
     }
 
     /// THE ATTACK: old installs of the account, silent for weeks, keep every

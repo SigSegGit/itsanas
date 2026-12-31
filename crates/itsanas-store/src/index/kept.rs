@@ -83,6 +83,8 @@ struct Quiet {
     all_here: Option<u64>,
     /// When it last refused a chunk for a reason that does not change soon.
     refused: Option<u64>,
+    /// [`Index::first_look`] was asked.
+    looked: bool,
 }
 
 impl Default for Quiet {
@@ -91,6 +93,7 @@ impl Default for Quiet {
             in_order: vec![None; BUCKETS],
             all_here: None,
             refused: None,
+            looked: false,
         }
     }
 }
@@ -305,6 +308,17 @@ impl Index {
                 recorded_only,
             });
         });
+    }
+
+    /// Whether this is the first time it is asked of `device` since the
+    /// program started.
+    #[must_use]
+    pub fn first_look(&self, device: &DeviceId) -> bool {
+        let mut first = false;
+        self.quiet(device, |quiet| {
+            first = !std::mem::replace(&mut quiet.looked, true);
+        });
+        first
     }
 
     /// Where the writes that may leave a recorded chunk off this disk stand.

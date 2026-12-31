@@ -78,7 +78,12 @@ pub(crate) fn list(node: &Node) -> Result<()> {
         return Ok(());
     };
     let names = node.machine_names()?;
-    for entry in by_silence(list) {
+    let now = itsanas_store::now_unix();
+    let mut list = list.clone();
+    for entry in &mut list {
+        entry.silent_for = crate::devices::silent_for(node, entry, now);
+    }
+    for entry in by_silence(&list) {
         let name = names
             .get(&entry.device)
             .map_or_else(String::new, |name| format!("{name}  "));
@@ -194,8 +199,8 @@ pub(crate) const fn dormant(silent_for: Option<u64>) -> bool {
 
 /// One line of `itsanas device list`.
 ///
-/// The silence is the coordinator's own measurement, so it is what decides
-/// whether a device is "lost"; this machine's clock never enters it.
+/// The silence is the shortest known: the coordinator's, or this machine's own
+/// ([`crate::devices::silent_for`]).
 pub(crate) fn describe_enrolled(
     entry: &itsanas_coord::protocol::EnrolledDevice,
     here: bool,

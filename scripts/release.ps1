@@ -37,6 +37,8 @@ param(
     # (sign-release.ps1 -Unattended).
     [switch] $Unattended,
     [securestring] $Passphrase,
+    # The commit of main somebody read: unattended, no other is released.
+    [string] $Commit = '',
     [string] $Repo = $(if ($env:ITSANAS_REPO) { $env:ITSANAS_REPO } else { 'SigSegGit/itsanas' })
 )
 
@@ -143,6 +145,24 @@ $tag = "v$version"
 $head = (git rev-parse HEAD).Trim()
 Write-Host "main is $(git log -1 --format='%h %s'); version $version, tag $tag"
 
+# What this signature vouches for: every change since the last version, and
+# those that decide what is built or how it is installed. Nobody reviews a
+# merge here, so whoever holds a token can put one in.
+$last = "$(gh release view -R $Repo --json tagName -q .tagName 2>$null)".Trim()
+if ($last) {
+    Say "What changed since $last"
+    git --no-pager log --format='%h  %an / %cn  %s' "$last..HEAD" | Out-Host
+    $watched = @(git diff --name-only "$last..HEAD" -- .github scripts install android/gradle android/build.gradle.kts android/app/build.gradle.kts Cargo.lock '*/build.rs')
+    if ($watched) {
+        Write-Host ''
+        Write-Host 'Of these, what builds, signs or installs:' -ForegroundColor Yellow
+        $watched | ForEach-Object { Write-Host "  $_" }
+    }
+}
+if ($Unattended -and $Commit -ne $head) {
+    Stop-Plain "unattended, main is at ${head}: read what changed above, then pass -Commit $head"
+}
+
 # What people read after the update: a version with nothing to say is not
 # tagged (the Release workflow refuses it too, twenty minutes later).
 if (Get-Command python -ErrorAction SilentlyContinue) {
@@ -189,4 +209,4 @@ if (-not (Wait-ReleaseRun -Run $run -Repo $Repo)) {
 
 Say "Signing and publishing $tag"
 [console]::Beep(880, 300); [console]::Beep(1320, 300)
-& (Join-Path $PSScriptRoot 'sign-release.ps1') -Tag $tag -Repo $Repo -Unattended:$Unattended -Passphrase $Passphrase
+& (Join-Path $PSScriptRoot 'sign-release.ps1') -Tag $tag -Commit $head -Repo $Repo -Unattended:$Unattended -Passphrase $Passphrase

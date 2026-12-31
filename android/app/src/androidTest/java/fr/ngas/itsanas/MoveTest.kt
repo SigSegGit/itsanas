@@ -31,8 +31,7 @@ class MoveTest {
         Flows.addFile(compose, "ticket.txt")
         compose.onAllNodesWithTag("file-row")[0].performSemanticsAction(SemanticsActions.OnLongClick)
         Flows.waitTag(compose, "files-more-chosen", "one file chosen offers no menu", 10)
-        Flows.click(compose, "files-more-chosen")
-        Flows.waitTag(compose, "files-move-chosen", "the files chosen cannot be moved", 10)
+        Flows.menu(compose, "files-more-chosen", "files-move-chosen", "the files chosen cannot be moved")
         Flows.click(compose, "files-move-chosen")
         Flows.waitTag(compose, "move-new", "Move asked for no folder", 10)
         Flows.type(compose, "move-new", "Trip")
@@ -40,8 +39,7 @@ class MoveTest {
         E2e.waitFor("the file never went into the folder") { Native.list().contains("Trip/ticket.txt") }
 
         Flows.waitTag(compose, "folder-more", "the new folder is not listed, or has no menu")
-        Flows.click(compose, "folder-more")
-        Flows.waitTag(compose, "folder-delete", "a folder cannot be deleted", 10)
+        Flows.menu(compose, "folder-more", "folder-delete", "a folder cannot be deleted")
         Flows.click(compose, "folder-delete")
         Flows.waitTag(compose, "delete-confirm", "a folder is deleted without a question", 10)
         Flows.click(compose, "delete-confirm")

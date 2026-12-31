@@ -161,10 +161,7 @@ impl Folder {
         wanted: [u8; 32],
         seen: Option<Seen>,
     ) -> Result<bool> {
-        if let Some(parent) = real.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|error| FolderError::io(parent.to_owned(), error))?;
-        }
+        let named_in = make_parents(real)?;
 
         let temporary = self.staging_path()?;
         let file = std::fs::File::create(&temporary)
@@ -207,6 +204,10 @@ impl Folder {
             let _ = std::fs::remove_file(&temporary);
             FolderError::io(real.to_owned(), error)
         })?;
+        // And its name before the ledger says it is here: a power cut that kept
+        // the one and not the other read as a delete made by the person, which
+        // every machine then followed.
+        settle_names(&named_in)?;
 
         Self::record(store, path, Seen::of(&written), wanted)?;
         Ok(true)
@@ -250,23 +251,25 @@ impl Folder {
 
     /// Copy a file within the folder without materialising it.
     fn copy_aside(&self, from: &Path, to: &Path) -> Result<()> {
-        if let Some(parent) = to.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|error| FolderError::io(parent.to_owned(), error))?;
-        }
+        let named_in = make_parents(to)?;
 
         let temporary = self.staging_path()?;
         std::fs::copy(from, &temporary).map_err(|error| {
             let _ = std::fs::remove_file(&temporary);
             FolderError::io(from.to_owned(), error)
         })?;
+        // The original is overwritten next: this is the only copy of it. One
+        // copied read-only cannot be opened to be synced, on Windows.
+        if let Ok(copy) = std::fs::OpenOptions::new().write(true).open(&temporary) {
+            copy.sync_all()
+                .map_err(|error| FolderError::io(temporary.clone(), error))?;
+        }
 
         std::fs::rename(&temporary, to).map_err(|error| {
             let _ = std::fs::remove_file(&temporary);
             FolderError::io(to.to_owned(), error)
         })?;
-
-        Ok(())
+        settle_names(&named_in)
     }
 
     /// Delete the plain copy that was decided on when it was `seen`. False,
@@ -372,6 +375,32 @@ impl Folder {
 /// Sibling naming, borrowed from the sync engine so the rules cannot drift.
 mod itsanas_sync_naming {
     pub use itsanas_sync::conflict::with_marker;
+}
+
+/// Make the folders `real` is in: those a new name was written to, the nearest
+/// first.
+fn make_parents(real: &Path) -> Result<Vec<PathBuf>> {
+    let Some(parent) = real.parent() else {
+        return Ok(Vec::new());
+    };
+    let mut named_in = Vec::new();
+    for folder in parent.ancestors() {
+        named_in.push(folder.to_owned());
+        if folder.is_dir() {
+            break;
+        }
+    }
+    std::fs::create_dir_all(parent).map_err(|error| FolderError::io(parent.to_owned(), error))?;
+    Ok(named_in)
+}
+
+/// Have the disk hold the names in each of `folders`.
+fn settle_names(folders: &[PathBuf]) -> Result<()> {
+    for folder in folders {
+        itsanas_store::whole::settle_names(folder)
+            .map_err(|error| FolderError::io(folder.clone(), error))?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

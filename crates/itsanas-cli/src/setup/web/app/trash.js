@@ -281,7 +281,7 @@
 
   async function files(action, path, more) {
     const mine = ++filesAsked;
-    const find = $('st-files-filter').value.trim();
+    const find = searched($('st-files-filter')).trim();
     const line = $('st-files-said');
     const list = $('st-files');
     const done = busy(line);

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>ITSaNAS</title>
+<link rel="icon" type="image/png" href="/icon.png">
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/photos.css">
+<link rel="stylesheet" href="/private.css">
+<script src="/i18n.js" defer></script>
+<script src="/private.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the folders</a>
+<header class="bar">
+  <div class="bar-row">
+    <a class="brand" href="/" id="to-settings" aria-label="Back to Settings"><img src="/icon.png" alt="" width="28" height="28"></a>
+    <h1>Private folders</h1>
+    <input id="find" type="search" placeholder="Search" aria-label="Search" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+    <select id="lang" aria-label="Language"><option value="en">English</option><option value="fr">Français</option><option value="zh">中文</option></select>
+  </div>
+  <div id="hidden-found" class="controls" role="status" aria-live="polite" hidden></div>
+  <div class="chosen" id="chosen" role="toolbar" aria-label="The files chosen" hidden>
+    <span id="chosen-count" aria-live="polite"></span>
+    <button type="button" id="do-out">Move out</button>
+    <button type="button" id="do-move">Move to a folder</button>
+    <button type="button" id="do-rename">Rename</button>
+    <button type="button" id="do-trash" class="danger">Put in the trash</button>
+    <button type="button" id="do-restore">Restore</button>
+    <button type="button" id="do-delete" class="danger">Delete for good</button>
+    <button type="button" id="do-none">Cancel</button>
+  </div>
+</header>
+
+<main id="main" class="gallery" tabindex="-1">
+  <noscript><p class="problem">This page needs JavaScript.</p></noscript>
+  <p id="problem" class="problem" role="alert" hidden></p>
+  <p id="told" class="help told" role="status" aria-live="polite" hidden></p>
+
+  <section id="all" aria-labelledby="all-title">
+    <h2 id="all-title">Your private folders</h2>
+    <p class="help">Each opens with a password of its own. What you move into one is sealed under it: your other machines keep it, and none shows it without the password.</p>
+    <ul id="folders" class="list"></ul>
+    <p id="none" class="help" hidden>No folder is shown here. A hidden one opens by its password, typed in a search once Settings has the search on Private.</p>
+    <div class="controls">
+      <button type="button" class="primary" id="new">New private folder</button>
+      <label class="choice"><input type="checkbox" id="hides-new"> <span>Hide the folders I make from now on</span></label>
+      <button type="button" id="destroy">Destroy old copies here</button>
+    </div>
+  </section>
+
+  <section id="one" aria-labelledby="one-title" hidden>
+    <div class="album-head">
+      <button type="button" id="back">Back</button>
+      <h2 id="one-title"></h2>
+      <button type="button" id="add">Move files in</button>
+      <button type="button" id="send">Add from this device</button>
+      <input type="file" id="send-files" multiple hidden>
+      <button type="button" id="see-trash" aria-pressed="false">Trash</button>
+      <button type="button" id="edit">Change</button>
+      <button type="button" id="shut">Close the folder</button>
+    </div>
+    <p id="trash-help" class="help" hidden>Files stay here 30 days, then are deleted for good.</p>
+    <ul id="files" class="list"></ul>
+    <p id="empty" class="help" hidden>Nothing is here yet.</p>
+  </section>
+</main>
+
+<dialog id="viewer" class="viewer" aria-label="The file">
+  <div class="stage" id="stage"></div>
+  <p id="viewer-said" class="viewer-said" role="status" aria-live="polite" hidden></p>
+  <div class="viewer-top">
+    <button type="button" id="viewer-close" aria-label="Close">×</button>
+    <span id="viewer-what"></span>
+    <button type="button" id="viewer-save">Download</button>
+  </div>
+</dialog>
+
+<dialog id="making" class="ask" aria-labelledby="making-title">
+  <form method="dialog" id="making-form">
+    <h2 id="making-title"></h2>
+    <label for="making-name">Title</label>
+    <input id="making-name" autocomplete="off" maxlength="60" required>
+    <label class="choice"><input type="checkbox" id="making-hidden"> <span>Hide this folder</span></label>
+    <p class="help">A hidden folder is in no list. To open it, put the search on Private in Settings and type its password there. Hidden folders that have the same password appear together.</p>
+    <p class="help" id="making-help">Its password is asked next. Nobody can give it back to you, and what is in the folder is lost without it.</p>
+    <div class="actions"><button type="button" id="making-password">Change the password</button><button type="button" id="making-no">Cancel</button><button type="submit" class="primary" id="making-yes"></button></div>
+  </form>
+</dialog>
+
+<dialog id="ask" class="ask" aria-labelledby="ask-title">
+  <form method="dialog" id="ask-form">
+    <h2 id="ask-title"></h2>
+    <p id="ask-help" class="help"></p>
+    <label for="ask-name" id="ask-label"></label>
+    <input id="ask-name" autocomplete="off" autocapitalize="none" spellcheck="false">
+    <div class="actions"><button type="button" id="ask-no">Cancel</button><button type="submit" class="primary" id="ask-yes"></button></div>
+  </form>
+</dialog>
+
+<dialog id="adding" class="ask wide" aria-labelledby="adding-title">
+  <h2 id="adding-title">Move files in</h2>
+  <p class="help">They leave your files, their history and the trash, on every machine. Your machines give the old copies to nobody any more, and ask the hosts to delete theirs, which they do when they need the room; until then, and until you destroy yours, the account still opens them without this password. A file you add from this device was never readable by the account alone. An original in your phone’s own gallery, and a copy you made elsewhere, stay where they are: delete them there.</p>
+  <p id="adding-at" class="help"></p>
+  <ul id="adding-list" class="list choose"></ul>
+  <div class="actions"><button type="button" id="adding-no">Cancel</button><button type="button" class="primary" id="adding-yes" disabled>Move in</button></div>
+</dialog>
+</body>
+</html>

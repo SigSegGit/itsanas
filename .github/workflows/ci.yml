@@ -15,6 +15,10 @@ on:
     # people trust with their data cannot learn about CVEs by accident.
     - cron: "17 4 * * *"
 
+# A job that needs more says so itself.
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
   # Nobody to ask on a runner: Windows tests listen on every interface there

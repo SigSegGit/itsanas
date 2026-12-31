@@ -61,6 +61,13 @@ pub use watch::{Change, Watcher};
 use renames::{Contents, pair_renames};
 use spelling::Recased;
 
+/// Whether `path` is one of the account's own files: its rules, its shares, its
+/// trash, its private folders. None is written here, and none is read from
+/// here: what lies there under such a name was put there by somebody else.
+fn is_own(path: &str) -> bool {
+    deletion::looks_reserved(path)
+}
+
 /// Whether a pass may write the deletions it found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Deletions {
@@ -217,7 +224,6 @@ impl Folder {
             account,
         };
         let mut contents = Contents::default();
-        let taken_out = absent::taken_out(&on_disk, &ledger);
         for path in paths {
             if hold.as_ref().is_some_and(|held| held.holds(&path)) {
                 continue;
@@ -226,7 +232,7 @@ impl Folder {
             // copy anywhere until it is restored, and no delete read from its
             // absence. A copy edited by hand meanwhile takes it out instead.
             if shared.contains_key(&path) {
-                match self.trashed_in_account(store, &path, deep, &taken_out) {
+                match self.trashed_in_account(store, &path, deep) {
                     Ok(true) => continue,
                     Ok(false) => {}
                     Err(error) => {
@@ -303,6 +309,10 @@ impl Folder {
         let mut on_disk = std::mem::take(&mut scanned.found);
         let mut in_store = store.entries()?;
         let mut ledger = store.local_states()?;
+        self.let_go_of_own(store, &ledger)?;
+        on_disk.retain(|path, _| !is_own(path));
+        in_store.retain(|(path, _)| !is_own(path));
+        ledger.retain(|(path, _)| !is_own(path));
         let mut unseen = scanned.unseen(folds);
         on_disk.retain(|path, _| !unseen.hides(path));
         in_store.retain(|(path, _)| !unseen.hides(path));
@@ -316,7 +326,7 @@ impl Folder {
             if recased.any() {
                 in_store = store.entries()?;
                 ledger = store.local_states()?;
-                in_store.retain(|(path, _)| !unseen.hides(path));
+                in_store.retain(|(path, _)| !unseen.hides(path) && !is_own(path));
                 ledger.retain(|(path, _)| !unseen.hides(path));
             }
         }
@@ -337,6 +347,26 @@ impl Folder {
             self.skip_case_twins(store, &mut views, report)?;
         }
         Ok((views, recased))
+    }
+
+    /// The account's own files a version before 0.1.38 wrote here, of no use to
+    /// anybody: the store has them. Only those it wrote, and the directories
+    /// left empty.
+    fn let_go_of_own(&self, store: &Store, ledger: &[(String, LocalState)]) -> Result<()> {
+        for (path, _) in ledger.iter().filter(|(path, _)| is_own(path)) {
+            match std::fs::remove_file(self.root.join(path)) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {}
+                _ => store.clear_local_state(path)?,
+            }
+            let mut above = Path::new(path).parent();
+            while let Some(dir) = above.filter(|dir| !dir.as_os_str().is_empty()) {
+                if std::fs::remove_dir(self.root.join(dir)).is_err() {
+                    break;
+                }
+                above = dir.parent();
+            }
+        }
+        Ok(())
     }
 
     /// [`trash::take_out_changed`], by what the store has now.
@@ -409,15 +439,23 @@ impl Folder {
             return Err(itsanas_store::StoreError::FileTooLarge(path.to_owned()).into());
         }
 
-        let disk = seen
-            .map(|seen| {
-                let again = how.differing.contains(path);
-                Self::hash_seen(&real, seen, ledger.as_ref(), again)
-            })
-            .transpose()?;
-        let (seen, disk_hash) = disk.unzip();
         let store_hash = entry.as_ref().map(|entry| entry.content_hash);
         let ledger_hash = ledger.as_ref().map(|state| state.content_hash);
+        let hashed = |again: bool| {
+            seen.map(|seen| Self::hash_seen(&real, seen, ledger.as_ref(), again))
+                .transpose()
+        };
+        let mut disk = hashed(how.differing.contains(path))?;
+        // Read before it is written over or deleted: an edit of the same size
+        // within the same second looks as the ledger last saw it.
+        let decided = decide(disk.map(|(_, hash)| hash), store_hash, ledger_hash);
+        if matches!(
+            decided,
+            Decision::Export | Decision::DeleteFromDisk | Decision::KeepBoth
+        ) {
+            disk = hashed(true)?;
+        }
+        let (seen, disk_hash) = disk.unzip();
 
         match decide(disk_hash, store_hash, ledger_hash) {
             Decision::Nothing => {}
@@ -447,13 +485,6 @@ impl Folder {
                 // asks the same question. Writing the deletion is the one step
                 // that cannot be taken back, because it replicates.
                 if how.hold_deletions {
-                    return Ok(());
-                }
-                // The account's own files (its rules, its trash) are nobody's
-                // to delete from a folder: gone from disk, as after a move to a
-                // new folder, the next pass writes them back.
-                if deletion::is_reserved(path) {
-                    store.clear_local_state(path)?;
                     return Ok(());
                 }
                 Self::trash_or_remove(store, path, &real, &how.rules)?;

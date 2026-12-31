@@ -59,7 +59,7 @@ fn red_team_a_host_that_bounds_accounts_asks_before_every_store() {
     let store = Request::StoreChunk {
         owner: node.store.owner(),
         address: itsanas_crypto::ChunkId::from_bytes([9; 32]),
-        sealed: vec![1; 10],
+        sealed: vec![1; 20],
     };
 
     assert_eq!(
@@ -183,7 +183,7 @@ fn store_for(owner: UserId, byte: u8) -> Request {
     Request::StoreChunk {
         owner,
         address: ChunkId::from_bytes([byte; 32]),
-        sealed: vec![byte; 10],
+        sealed: vec![byte; 20],
     }
 }
 
@@ -204,7 +204,7 @@ fn may_evict(owner: UserId, bytes: &[u8]) -> Request {
 #[test]
 fn red_team_chunks_taken_together_are_bound_as_one_by_one() {
     let node = node(&alice(), 3);
-    let gate = bound(35);
+    let gate = bound(70);
     let bounded = service(&node).with_owners(&gate);
     let taken = |requests: &[Request], caller| -> Vec<bool> {
         let answers = bounded.handle_all(requests, caller).unwrap();
@@ -216,11 +216,11 @@ fn red_team_chunks_taken_together_are_bound_as_one_by_one() {
     };
     assert_eq!(taken(&bobs(1..3), BOBS), [true, true]);
     assert_eq!(taken(&bobs(3..6), BOBS), [true, false, false]);
-    assert_eq!(node.vault.held_bytes_for(bob()).unwrap(), 30);
+    assert_eq!(node.vault.held_bytes_for(bob()).unwrap(), 60);
     let mixed = [store_for(carol(), 7), store_for(bob(), 8)];
     assert_eq!(taken(&mixed, CAROLS), [true, false]);
-    assert_eq!(node.vault.held_bytes_for(bob()).unwrap(), 30);
-    assert_eq!(node.vault.held_bytes_for(carol()).unwrap(), 10);
+    assert_eq!(node.vault.held_bytes_for(bob()).unwrap(), 60);
+    assert_eq!(node.vault.held_bytes_for(carol()).unwrap(), 20);
     let away = service(&node).with_owners(&gate).hosting_away(true);
     let two = [store_for(carol(), 8), store_for(carol(), 9)];
     let answers = away.handle_all(&two, CAROLS).unwrap();
@@ -374,15 +374,15 @@ fn red_team_eviction_is_asked_for_the_real_overage() {
         roomy.handle(&store_for(bob(), byte), BOBS).unwrap();
     }
     roomy.handle(&may_evict(bob(), &[1, 2, 3]), BOBS).unwrap();
-    // Bob's share shrinks to 20 bytes: he holds 40, wants 10 more, and
-    // 30 must go. His three marks cover it.
-    let tight = bound(20);
+    // Bob's share shrinks to 40 bytes: he holds 80, wants 20 more, and
+    // 60 must go. His three marks cover it.
+    let tight = bound(40);
     let tight = service(&node).with_owners(&tight);
     assert_eq!(
         tight.handle(&store_for(bob(), 5), BOBS).unwrap(),
         Response::Stored { accepted: true }
     );
-    assert_eq!(node.vault.held_bytes_for(bob()).unwrap(), 20);
+    assert_eq!(node.vault.held_bytes_for(bob()).unwrap(), 40);
 }
 
 #[test]
@@ -392,7 +392,7 @@ fn a_full_account_makes_room_from_its_own_marks_and_never_from_anothers() {
     // one refused for room. Sabotages: evict for any refusal; evict
     // before asking the bound; evict across owners.
     let node = node(&alice(), 4);
-    let gate = bound(20);
+    let gate = bound(40);
     let service = service(&node).with_owners(&gate);
     for byte in [1, 2] {
         assert_eq!(
@@ -409,7 +409,7 @@ fn a_full_account_makes_room_from_its_own_marks_and_never_from_anothers() {
         Response::Refused(why) => assert!(why.starts_with(ACCOUNT_FULL), "{why}"),
         other => panic!("Bob stored past his share on Carol's marks: {other:?}"),
     }
-    assert_eq!(node.vault.held_bytes_for(carol()).unwrap(), 20);
+    assert_eq!(node.vault.held_bytes_for(carol()).unwrap(), 40);
 
     // A device with no say gets the same refusal and evicts nothing.
     service.handle(&may_evict(bob(), &[1]), BOBS).unwrap();
@@ -454,5 +454,5 @@ fn a_full_account_makes_room_from_its_own_marks_and_never_from_anothers() {
             .has_chunk(bob(), &ChunkId::from_bytes([2; 32]))
             .unwrap()
     );
-    assert_eq!(node.vault.held_bytes_for(bob()).unwrap(), 20);
+    assert_eq!(node.vault.held_bytes_for(bob()).unwrap(), 40);
 }

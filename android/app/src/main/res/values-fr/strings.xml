@@ -73,6 +73,7 @@
     <string name="low_disk">Plus que %1$s de libre sur ce téléphone. Libérez de la place : l\'enregistrement échoue quand il est plein.</string>
     <string name="not_safe_yet">Vos fichiers ne sont pas encore en sécurité : %1$d des %2$d copies nécessaires existent hors de ce téléphone. Si vous le perdez maintenant, ce qui manque est perdu.</string>
     <string name="not_safe_part">Environ %1$s n\'est encore que sur ce téléphone : perdu maintenant, cette partie serait perdue. Le reste est sur au moins une autre machine.</string>
+    <string name="not_safe_short">Environ %1$s a moins de %2$d copies hors de ce téléphone, mais au moins une. Le reste est en sécurité.</string>
     <string name="sort_name">Nom</string>
     <string name="sort_date">Date</string>
     <string name="sort_size">Taille</string>
@@ -309,7 +310,7 @@
     <string name="silent_text">Ses nouveaux fichiers ne sont copiés nulle part ailleurs. Est-elle allumée et en ligne ?</string>
     <string name="unseen_hours">%1$s : pas de nouvelles depuis %2$d h. Ses fichiers depuis lors ne sont que sur cette machine. Est-elle allumée et en ligne ?</string>
     <string name="unseen_days">%1$s : pas de nouvelles depuis %2$d jours. Ses fichiers depuis lors ne sont que sur cette machine. Est-elle allumée et en ligne ?</string>
-    <string name="resting">Au repos depuis plus d’une semaine : %1$s</string>
+    <string name="resting">Pas vue depuis plus d’une semaine : %1$s. Vous ne vous en servez plus ? Touchez pour la retirer dans les réglages.</string>
     <string name="unread_parts">Parties de l\'historique du compte encore à venir : %1$d. D\'ici là, des fichiers peuvent manquer ici.</string>
     <string name="always_on">Toujours sur ce téléphone</string>
     <string name="always_off">Ne plus toujours garder sur ce téléphone</string>
@@ -323,6 +324,14 @@
     <string name="move_top">Haut du compte</string>
     <string name="move_new">Nouveau dossier ici (facultatif)</string>
     <string name="move_confirm">Déplacer ici</string>
+    <string name="copy_chosen">Copier dans un dossier</string>
+    <string name="copy_title">Fichiers à copier : %1$d</string>
+    <string name="copy_confirm">Copier ici</string>
+    <string name="move_folder_title">Déplacer le dossier %1$s</string>
+    <string name="copy_folder_title">Copier le dossier %1$s</string>
+    <string name="copied">%1$d fichier(s) copié(s)</string>
+    <string name="files_photo">Prendre une photo</string>
+    <string name="shortcut_search">Rechercher</string>
     <string name="delete_title_folder">Supprimer le dossier %1$s et ses fichiers (%2$d) ?</string>
     <string name="folder_new">Nouveau dossier</string>
     <string name="folder_new_help">Les autres machines l\'affichent dès qu\'un fichier y est rangé.</string>
@@ -339,4 +348,16 @@
     <string name="outside_not_there">Il ne peut pas aller là.</string>
     <string name="unsaved_title">%1$s n\'est pas encore dans votre compte</string>
     <string name="unsaved_text">%1$s Il est gardé sur ce téléphone et réessayé à l\'ouverture d\'ITSaNAS.</string>
+    <string name="private_search_hint">Mot de passe d’un dossier masqué</string>
+    <string name="private_search_said">La recherche ouvre les dossiers masqués. Elle ne cherche aucun fichier.</string>
+    <string name="private_search_close">Chercher à nouveau des fichiers</string>
+    <string name="private_search_wait_s">Trop d’essais. Attendez %1$d s avant le prochain.</string>
+    <string name="private_search_wait_min">Trop d’essais. Attendez %1$d min avant le prochain.</string>
+    <string name="private_open">Ouvrir le dossier privé %1$s</string>
+    <string name="private_title">Dossiers privés</string>
+    <string name="private_move">Déplacer dans un dossier privé</string>
+    <string name="folder_password_title">Mot de passe de %1$s</string>
+    <string name="folder_password_label">Mot de passe</string>
+    <string name="folder_password_new">Choisissez-le maintenant, 6 caractères ou plus. Personne ne pourra vous le redonner, et le contenu du dossier est perdu sans lui.</string>
+    <string name="folder_password_open">C’est celui choisi pour ce dossier, pas la phrase secrète de votre compte.</string>
 </resources>

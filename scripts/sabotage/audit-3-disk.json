@@ -95,8 +95,8 @@
     },
     "root of a disk: the recycle bin is synced": {
       "file": "crates/itsanas-folder/src/scan.rs",
-      "live": "is_never_synced(name) || is_the_systems(top)",
-      "dead": "is_never_synced(name) || top.is_empty() && is_the_systems(top)"
+      "live": "|| is_the_systems(top)",
+      "dead": "|| top.is_empty() && is_the_systems(top)"
     },
     "drive: a save made while stopped is left": {
       "file": "crates/itsanas-drive/src/folder.rs",

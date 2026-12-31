@@ -37,9 +37,10 @@ use std::time::Duration;
 
 use itsanas_cli::phone::{
     bring_back, find, find_over, get_file, list_at, network_in, offload_done, offload_prove,
-    offload_read, one_round, open_into, passphrase_rule, put_beside, put_file, rename, roll_free,
-    roll_import, roll_say, roll_state, roll_wanted, shared, status_of, sync_node, trash_delete,
-    trash_list, trash_put, trash_restore_in, use_coordinator, versions_of,
+    offload_read, one_round, open_into, passphrase_rule, private_choose, private_look,
+    private_search, put_beside, put_file, rename, roll_free, roll_import, roll_say, roll_state,
+    roll_wanted, shared, status_of, sync_node, trash_delete, trash_list, trash_put,
+    trash_restore_in, use_coordinator, versions_of,
 };
 use itsanas_cli::shell::{
     Answer, Backends, Failure, Features, Held, Mode, Network, SecretPrompt, Server, Stop,
@@ -224,7 +225,7 @@ fn close_unless_reopened(
         match itsanas_cli::account::lock_alone(slot, patience, || {}) {
             Ok(mut guard) => {
                 if opens.load(Ordering::SeqCst) == asked {
-                    *guard = None;
+                    itsanas_cli::phone::let_go(&mut guard);
                 }
                 break;
             }
@@ -257,6 +258,29 @@ pub extern "C" fn itsanas_find(asked: *const c_char, again: bool) -> *mut c_char
         let asked = asked?;
         with_node(|node| find(node, &asked, again))
     })
+}
+
+/// The hidden private folders a password typed in a search opens ([`private_look`]).
+#[unsafe(no_mangle)]
+pub extern "C" fn itsanas_private_look(typed: *const c_char) -> *mut c_char {
+    let typed = c::text(typed, "the words");
+    answer(move || {
+        let typed = typed?;
+        with_node(|node| private_look(node, &typed))
+    })
+}
+
+/// What the search is for, files again when `files` ([`private_search`]).
+#[unsafe(no_mangle)]
+pub extern "C" fn itsanas_private_search(files: bool) -> *mut c_char {
+    answer(move || with_node(|node| private_search(&node.home, files)))
+}
+
+/// Files for the page of the private folders to move in ([`private_choose`]).
+#[unsafe(no_mangle)]
+pub extern "C" fn itsanas_private_choose(paths: *const c_char) -> *mut c_char {
+    let paths = c::text(paths, "the files");
+    answer(move || private_choose(&paths?))
 }
 
 /// The search is over: what it kept in memory goes ([`find_over`]).

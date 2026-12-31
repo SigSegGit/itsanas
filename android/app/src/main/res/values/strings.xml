@@ -76,6 +76,7 @@
     <string name="low_disk">Only %1$s free on this phone. Free some room: saving fails when it is full.</string>
     <string name="not_safe_yet">Your files are not safe yet: %1$d of the %2$d copies they need exist outside this phone. If you lose it now, what is missing is gone.</string>
     <string name="not_safe_part">About %1$s is on this phone alone: lose the phone now and that part is lost. The rest is on at least one other machine.</string>
+    <string name="not_safe_short">About %1$s has fewer than the %2$d copies outside this phone it should have, and at least one. The rest is safe.</string>
     <string name="sort_name">Name</string>
     <string name="sort_date">Date</string>
     <string name="sort_size">Size</string>
@@ -311,7 +312,7 @@
     <string name="silent_text">Its new files are not copied anywhere else. Is it on, and online?</string>
     <string name="unseen_hours">%1$s: not seen for %2$d h. Its files since then are on that machine alone. Is it on, and online?</string>
     <string name="unseen_days">%1$s: not seen for %2$d days. Its files since then are on that machine alone. Is it on, and online?</string>
-    <string name="resting">Resting for over a week: %1$s</string>
+    <string name="resting">Not seen for over a week: %1$s. No longer used? Tap to remove it in Settings.</string>
     <string name="unread_parts">Parts of the account\'s history still to come: %1$d. Some files may be missing here until then.</string>
     <string name="always_on">Always on this phone</string>
     <string name="always_off">No longer always on this phone</string>
@@ -325,6 +326,14 @@
     <string name="move_top">Top of the account</string>
     <string name="move_new">New folder here (optional)</string>
     <string name="move_confirm">Move here</string>
+    <string name="copy_chosen">Copy to a folder</string>
+    <string name="copy_title">Files to copy: %1$d</string>
+    <string name="copy_confirm">Copy here</string>
+    <string name="move_folder_title">Move the folder %1$s</string>
+    <string name="copy_folder_title">Copy the folder %1$s</string>
+    <string name="copied">%1$d file(s) copied</string>
+    <string name="files_photo">Take a photo</string>
+    <string name="shortcut_search">Search</string>
     <string name="delete_title_folder">Delete the folder %1$s and its files (%2$d)?</string>
     <string name="folder_new">New folder</string>
     <string name="folder_new_help">The other machines show it once a file is in it.</string>
@@ -341,4 +350,16 @@
     <string name="outside_not_there">It cannot go there.</string>
     <string name="unsaved_title">%1$s is not in your account yet</string>
     <string name="unsaved_text">%1$s It is kept on this phone and tried again when you open ITSaNAS.</string>
+    <string name="private_search_hint">Password of a hidden folder</string>
+    <string name="private_search_said">The search opens hidden folders. It searches no file.</string>
+    <string name="private_search_close">Search files again</string>
+    <string name="private_search_wait_s">Too many tries. Wait %1$d s before the next.</string>
+    <string name="private_search_wait_min">Too many tries. Wait %1$d min before the next.</string>
+    <string name="private_open">Open the private folder %1$s</string>
+    <string name="private_title">Private folders</string>
+    <string name="private_move">Move to a private folder</string>
+    <string name="folder_password_title">Password of %1$s</string>
+    <string name="folder_password_label">Password</string>
+    <string name="folder_password_new">Choose it now, 6 characters or more. Nobody can give it back to you, and what is in the folder is lost without it.</string>
+    <string name="folder_password_open">It is the one chosen for this folder, not the passphrase of your account.</string>
 </resources>

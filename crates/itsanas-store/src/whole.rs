@@ -68,28 +68,33 @@ pub fn replace_many(dir: &Path, files: &[(String, Vec<u8>)]) -> Result<()> {
             .collect();
         ended.into_iter().collect::<Result<()>>()
     })?;
-    named(dir)
+    settle_names(dir)
 }
 
 fn write(dir: &Path, name: &str, bytes: &[u8], synced: bool) -> Result<()> {
     std::fs::create_dir_all(dir)?;
     put(dir, name, bytes, synced)?;
-    if synced { named(dir) } else { Ok(()) }
+    if synced { settle_names(dir) } else { Ok(()) }
 }
 
 /// Have the disk hold the names in `dir`: a rename is in the directory, which
 /// Unix syncs apart.
+///
+/// # Errors
+///
+/// The disk's.
 #[cfg(unix)]
-fn named(dir: &Path) -> Result<()> {
+pub fn settle_names(dir: &Path) -> Result<()> {
     settled(std::fs::File::open(dir).and_then(|dir| dir.sync_all()))
 }
 
+/// Nothing to do: the rename is all there is here.
+///
+/// # Errors
+///
+/// None.
 #[cfg(not(unix))]
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "the same signature as the Unix one"
-)]
-const fn named(_dir: &Path) -> Result<()> {
+pub const fn settle_names(_dir: &Path) -> Result<()> {
     Ok(())
 }
 

@@ -27,6 +27,7 @@ pub fn recent(node: &Node, now: u64) -> Answer {
     let known: BTreeMap<&str, _> = files.iter().map(|file| (&*file.path, file)).collect();
     let names = node.machine_names()?;
     let originals = Originals::of(&node.home);
+    let always = itsanas_store::always::list(node.store.root());
     let mut said = BTreeSet::new();
     let mut rows = Vec::new();
     for act in activity(&node.store, &node.vault, now.saturating_sub(DAYS * 86_400))? {
@@ -36,7 +37,7 @@ pub fn recent(node: &Node, now: u64) -> Answer {
         let Some(file) = known.get(&*act.path) else {
             continue;
         };
-        let mut shown = row(file, &originals);
+        let mut shown = row(file, &originals, &always);
         shown["at"] = act.at.into();
         shown["by"] = names
             .get(&act.by)

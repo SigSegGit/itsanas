@@ -135,7 +135,7 @@ impl Node {
         self.home.join(VERSIONS_FILE)
     }
 
-    fn known_versions(&self) -> Result<Versions> {
+    pub(super) fn known_versions(&self) -> Result<Versions> {
         let bytes = read_or_empty(&self.versions_file())?;
         // A file that does not read is no version: each says its own again.
         let rows: Vec<Vec<u8>> = postcard::from_bytes(&bytes).unwrap_or_default();

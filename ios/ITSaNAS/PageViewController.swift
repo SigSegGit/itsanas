@@ -7,12 +7,15 @@ import WebKit
 /// answers from a native alert.
 final class PageViewController: UIViewController, WKUIDelegate {
     private let mode: String
+    /// The private folders in the place of Settings: `""` for all, or the id of one.
+    private let folder: String?
     private let web = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
     private var poll: Timer?
     private var asking = false
 
-    init(mode: String) {
+    init(mode: String, folder: String? = nil) {
         self.mode = mode
+        self.folder = folder
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -29,11 +32,18 @@ final class PageViewController: UIViewController, WKUIDelegate {
         // nothing on an iPhone.
         web.uiDelegate = self
         do {
-            web.load(URLRequest(url: try Core.pageStart(mode: mode)))
+            web.load(URLRequest(url: PageViewController.address(try Core.pageStart(mode: mode), folder)))
         } catch {
             say(error.localizedDescription)
         }
         poll = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.look() }
+    }
+
+    /// Where the page served at `page` shows the private folders, or `page`.
+    static func address(_ page: URL, _ folder: String?) -> URL {
+        guard let folder = folder else { return page }
+        let there = page.absoluteString.replacingOccurrences(of: "/#", with: "/private#")
+        return URL(string: folder.isEmpty ? there : there + "&folder=" + folder) ?? page
     }
 
     /// The page as it was opened did not know of the invitation that just came:
@@ -60,12 +70,31 @@ final class PageViewController: UIViewController, WKUIDelegate {
         switch kind {
         case "event": event(args)
         case "askNewPassphrase": ask(id, NSLocalizedString("Choose a passphrase", comment: ""), nil, secure: true)
+        case "askPassphrase" where args.first?.hasPrefix("private:") == true:
+            let (title, detail) = PageViewController.folderPassword(args.first ?? "")
+            ask(id, title, detail, secure: true)
         case "askPassphrase": ask(id, NSLocalizedString("Passphrase", comment: ""), args.first, secure: true)
         case "askRecoveryPhrase": ask(id, NSLocalizedString("Your 24 words", comment: ""), nil, secure: false)
         case "showWords": tell(id, NSLocalizedString("Write these 24 words down", comment: ""), args.first ?? "")
         case "showAndConfirm": showThenConfirm(id, PageViewController.confirming(args))
         default:
             Core.reply(id, nil)
+        }
+    }
+
+    /// The password of a private folder is not the passphrase: what is asked,
+    /// `private:new:Papers`, comes from `FolderPassword::asked` in the core.
+    static func folderPassword(_ asked: String) -> (title: String, detail: String) {
+        let parts = asked.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
+        let which = parts.count > 1 ? String(parts[1]) : ""
+        let title = String(
+            format: NSLocalizedString("Password of %@", comment: ""), parts.count > 2 ? String(parts[2]) : "")
+        switch which {
+        case "new":
+            return (title, NSLocalizedString("Choose it now, 6 characters or more. Nobody can give it back to you, and what is in the folder is lost without it.", comment: ""))
+        case "again": return (title, NSLocalizedString("Type it again", comment: ""))
+        default:
+            return (title, NSLocalizedString("It is the one chosen for this folder, not the passphrase of your account.", comment: ""))
         }
     }
 

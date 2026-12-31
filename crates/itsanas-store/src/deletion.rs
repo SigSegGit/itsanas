@@ -60,6 +60,15 @@ pub fn is_reserved(path: &str) -> bool {
     path == RESERVED || path.starts_with(RESERVED_UNDER)
 }
 
+/// Whether a file of this name in a folder or a drive would be taken for one of
+/// the account's own, on a disk that tells no capital from another: a program,
+/// or an archive somebody unpacks there, would speak for the account.
+#[must_use]
+pub fn looks_reserved(path: &str) -> bool {
+    let top = path.split('/').next().unwrap_or_default();
+    top.eq_ignore_ascii_case(RESERVED)
+}
+
 /// What a delete made on a machine does to the rest of the account.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Mode {
@@ -714,12 +723,15 @@ fn save_protected(
     crate::whole::replace(dir, PROTECTED, bytes)
 }
 
-/// The account's own files this machine has in its index. A synced folder and
+/// The account's rules and its trash, as this machine has them in its index. A synced folder and
 /// the sync engine have no vault: on a computer, which takes in the account,
 /// the index holds every one of them. Asked for each delete applied, so it
 /// reads those paths alone and not the index.
 fn known_here(store: &Store) -> crate::Result<Vec<String>> {
-    store.paths_under(RESERVED_UNDER)
+    let mut found = store.paths_under(ACCOUNT)?;
+    found.extend(store.paths_under(MACHINES)?);
+    found.extend(store.paths_under(SHARED)?);
+    Ok(found)
 }
 
 /// [`rules_here`], from the index alone.
@@ -870,6 +882,10 @@ pub fn protect(
     else {
         return Ok(());
     };
+    // Kept here in clear, it would be listed as deleted, by its name.
+    if crate::catalogue::private::was_moved_in(store, path, version)? {
+        return Ok(());
+    }
     let _turn = trash::edit();
     let mut kept = read_protected(store.root()).map_err(|error| StoreError::io(path, error))?;
     let due = now.saturating_add(days.clamp(1, trash::MAX_DAYS).saturating_mul(trash::DAY));

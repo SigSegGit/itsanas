@@ -369,11 +369,14 @@ else
         # confusion nobody enjoys. rustup is the supported path.
         confirm "Install the Rust toolchain with rustup?" \
             || die "stopping: Rust ${MIN_RUST_MAJOR}.${MIN_RUST_MINOR} or newer is needed"
-        curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs -o /tmp/rustup-init.sh \
+        # In a directory of its own: under a fixed name in /tmp, another user
+        # of this machine chooses what runs here.
+        rustup_dir=$(mktemp -d) || die "could not make a temporary directory"
+        curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs -o "$rustup_dir/init.sh" \
             || die "could not download rustup" "Check the network and try again."
-        sh /tmp/rustup-init.sh -y --no-modify-path --profile minimal \
+        sh "$rustup_dir/init.sh" -y --no-modify-path --profile minimal \
             || die "rustup failed to install the toolchain"
-        rm -f /tmp/rustup-init.sh
+        rm -rf "$rustup_dir"
         PATH="$HOME/.cargo/bin:$PATH"; export PATH
     fi
     rust_is_new_enough || die "Rust is still older than ${MIN_RUST_MAJOR}.${MIN_RUST_MINOR}" \

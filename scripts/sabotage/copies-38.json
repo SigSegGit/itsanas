@@ -1,0 +1,87 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-store",
+    "-p",
+    "itsanas-net",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--test",
+    "two_nodes",
+    "--no-fail-fast",
+    "--",
+    "red_team_a_copy_the_other_machine",
+    "red_team_a_copy_takes_the_place",
+    "red_team_a_copy_is_of_the_newest",
+    "red_team_a_link_gives",
+    "red_team_a_link_that_is_no",
+    "the_room_set_aside_for",
+    "red_team_many_files_freed",
+    "red_team_another_application_deletes"
+  ],
+  "defences": {
+    "a copy that came by itself is recorded": {
+      "file": "crates/itsanas-net/src/session/sweep.rs",
+      "live": "let mut buckets: BTreeSet<u8> = (0..=u8::MAX).filter(came).collect();",
+      "dead": "let mut buckets: BTreeSet<u8> = (0..=u8::MAX).filter(came).take(0).collect();"
+    },
+    "after a program started again too": {
+      "file": "crates/itsanas-net/src/session/sweep.rs",
+      "live": "if store.first_look(peer) {",
+      "dead": "if store.first_look(peer) && now == 0 {"
+    },
+    "a copy takes a free name": {
+      "file": "crates/itsanas-cli/src/phone/account_files.rs",
+      "live": "        let to = free_among(&mut taken, folder, path);",
+      "dead": "        let to = free_among(&mut BTreeSet::new(), folder, path);"
+    },
+    "a copy of a folder holds its empty ones": {
+      "file": "crates/itsanas-cli/src/phone/account_files.rs",
+      "live": "folders.extend(empty.into_iter().map(",
+      "dead": "folders.extend(empty.into_iter().take(0).map("
+    },
+    "no copy by halves": {
+      "file": "crates/itsanas-cli/src/phone/account_files.rs",
+      "live": "if copied.is_empty() && empty.is_empty() {",
+      "dead": "if copied.is_empty() && empty.is_empty() && paths.len() == 1 {"
+    },
+    "a link is one word after --": {
+      "file": "crates/itsanas-cli/src/setup/service/links.rs",
+      "live": "\\\"{}\\\" open-link -- \\\"%1\\\"",
+      "dead": "\\\"{}\\\" open-link \\\"%1\\\""
+    },
+    "nothing but an invitation": {
+      "file": "crates/itsanas-cli/src/setup/service/links.rs",
+      "live": "    ours && link.len() <= LONGEST",
+      "dead": "    ours || link.len() <= LONGEST"
+    },
+    "the reserve is no index": {
+      "file": "crates/itsanas-cli/src/status/disk.rs",
+      "live": ".filter(|entry| entry.file_name() != itsanas_node::pledges::RESERVE_FILE)",
+      "dead": ".filter(|entry| entry.file_name() != \"nothing\")"
+    },
+    "not the worst chunks alone": {
+      "file": "crates/itsanas-net/src/session/sweep.rs",
+      "live": "let short = if risks.count > risks.worst.len() {",
+      "dead": "let short = if risks.count > usize::MAX - 1 {"
+    },
+    "a copy is of the newest version": {
+      "file": "crates/itsanas-store/src/catalogue.rs",
+      "live": "            let (newest, is_here) = newest_of(store, latest.get(*path), &entry);",
+      "dead": "            let (newest, is_here) = newest_of(store, None, &entry);"
+    },
+    "two of one content both go": {
+      "file": "crates/itsanas-cli/src/freeing.rs",
+      "live": "if left.is_empty() || left.len() == before {",
+      "dead": "if left.len() <= before {"
+    },
+    "a file always here is listed so": {
+      "file": "crates/itsanas-cli/src/phone/photos.rs",
+      "live": "itsanas_store::always::by(always, &file.path)",
+      "dead": "itsanas_store::always::by(&BTreeSet::new(), &file.path)"
+    }
+  }
+}

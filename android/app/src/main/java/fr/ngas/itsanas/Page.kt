@@ -4,7 +4,10 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
 import android.app.AlertDialog
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.webkit.JsResult
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
@@ -12,6 +15,8 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +44,12 @@ fun Page(url: String, onLeave: () -> Unit, modifier: Modifier = Modifier) {
     key(url) { PageView(url, onLeave, modifier) }
 }
 
+/** A web view whose keyboard learns nothing of what is typed: see [Unlearnt]. */
+private class PageWebView(context: android.content.Context) : WebView(context) {
+    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? =
+        super.onCreateInputConnection(outAttrs).also { outAttrs.unlearnt() }
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun PageView(url: String, onLeave: () -> Unit, modifier: Modifier) {
@@ -51,10 +62,22 @@ private fun PageView(url: String, onLeave: () -> Unit, modifier: Modifier) {
         if (shown != null && shown.canGoBack()) shown.goBack() else onLeave()
     }
 
+    // The private folders, opened from here or from Settings: like a screen of secrets.
+    var privately by remember { mutableStateOf(PrivateFolders.shownAt(url)) }
+    if (privately) SecureScreen()
+
+    // The files the page asks for, to put in a private folder. An answer always:
+    // without one, a web view opens no other picker.
+    var wanted by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { picked ->
+        wanted?.onReceiveValue(picked.toTypedArray())
+        wanted = null
+    }
+
     AndroidView(
         modifier = modifier,
         factory = { context ->
-            WebView(context).apply {
+            PageWebView(context).apply {
                 settings.apply {
                     javaScriptEnabled = true
                     domStorageEnabled = true
@@ -70,6 +93,17 @@ private fun PageView(url: String, onLeave: () -> Unit, modifier: Modifier) {
                 // "no" and says nothing: Sign out, Withdraw, Delete and the
                 // others the page asks about did nothing at all on a phone.
                 webChromeClient = object : WebChromeClient() {
+                    override fun onShowFileChooser(
+                        view: WebView,
+                        chosen: ValueCallback<Array<Uri>>,
+                        params: FileChooserParams,
+                    ): Boolean {
+                        wanted?.onReceiveValue(null)
+                        wanted = chosen
+                        picker.launch(arrayOf("*/*"))
+                        return true
+                    }
+
                     override fun onJsConfirm(
                         view: WebView,
                         url: String,
@@ -111,6 +145,10 @@ private fun PageView(url: String, onLeave: () -> Unit, modifier: Modifier) {
                             context.startActivity(outside(context, target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         }
                         return true
+                    }
+
+                    override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                        privately = PrivateFolders.shownAt(url)
                     }
 
                     // A dead renderer leaves a blank view that no tap revives.

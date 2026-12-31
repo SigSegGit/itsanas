@@ -72,6 +72,11 @@ impl VersionVector {
         Self(BTreeMap::new())
     }
 
+    /// Each device it names, and the highest sequence observed from it.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&DeviceId, u64)> {
+        self.0.iter().map(|(device, sequence)| (device, *sequence))
+    }
+
     /// The highest sequence observed from `device`, or 0.
     #[must_use]
     pub fn get(&self, device: &DeviceId) -> u64 {
@@ -151,11 +156,14 @@ impl VersionVector {
     /// one.
     ///
     /// This is what a device stamps onto a file it is about to write: everything
-    /// it knew, plus its own new entry.
+    /// it knew, plus its own new entry. Always after this one: a version that
+    /// counts `device` further than its log, planted there or kept by others
+    /// from a disk since put back, would otherwise be the new one's equal, and
+    /// every machine would take the edit for one it has.
     #[must_use]
     pub fn advanced(&self, device: DeviceId, sequence: u64) -> Self {
         let mut next = self.clone();
-        next.observe(device, sequence);
+        next.observe(device, sequence.max(self.get(&device).saturating_add(1)));
         next
     }
 }

@@ -269,3 +269,60 @@ fn red_team_a_peer_too_old_to_sign_what_it_holds_is_not_asked() {
         client.heads(owner).expect("still connected");
     });
 }
+
+fn goes_private(node: &Node, path: &str) {
+    let entry = node.store.stat(path).expect("read").expect("there");
+    assert!(itsanas_store::private::went(&node.store, path, &entry).expect("went"));
+    itsanas_store::apart::keep_apart(&node.store, &node.vault, itsanas_store::now_unix())
+        .expect("apart");
+}
+
+/// Hosts are told of what went into a private folder where every one of them
+/// has everything too; a record of a chunk the host never had holds back
+/// nothing. Sabotages: tell a placement's hosts alone; forget only a batch
+/// that was marked whole.
+#[test]
+fn red_team_every_host_is_told_to_let_go_of_what_went_private() {
+    let (host, bob) = (node(0xA1, 1), node(0xB0, 2));
+    let (owner, there) = (bob.store.owner(), host.device.device_id());
+    let was = bob
+        .store
+        .write_file("a.txt", &vec![7; 50_000])
+        .expect("write");
+    bob.store.flush_segment().expect("flush");
+    let gate = speaks(&bob, 1 << 30);
+    let service =
+        PeerService::new(&host.store, &host.vault, Pledge::gigabytes(1)).with_owners(&gate);
+    serving(&host, &service, |address| {
+        itsanas_net::session::push(&bob.store, &mut client(address, &bob)).expect("push");
+        assert!(host.vault.has_chunk(owner, &was.chunks[0]).unwrap());
+        let never = bob.store.write_file("b.txt", b"never sent").expect("write");
+        let recorded = bob.store.record_holders(&never.chunks, &there);
+        recorded.expect("a stale record");
+        goes_private(&bob, "a.txt");
+        goes_private(&bob, "b.txt");
+        itsanas_net::session::push(&bob.store, &mut client(address, &bob)).expect("push");
+        for chunk in &was.chunks {
+            assert!(host.vault.is_evictable(owner, chunk).unwrap(), "not told");
+        }
+        let left = bob.store.apart_with(&there, 100).expect("read");
+        assert_eq!(left, [], "asked for ever");
+    });
+}
+
+/// A machine that gives a set apart chunk to nobody says it has none: counted
+/// as a copy, it would be one that cannot be fetched. Sabotage: `holds` without
+/// asking.
+#[test]
+fn red_team_a_chunk_given_to_nobody_is_not_said_to_be_held() {
+    let (one, two) = (node(0xB0, 1), node(0xB0, 2));
+    let was = one.store.write_file("a.txt", b"private").expect("write");
+    let gate = speaks(&two, 0);
+    let service = PeerService::new(&one.store, &one.vault, Pledge::gigabytes(1)).with_owners(&gate);
+    serving(&one, &service, |address| {
+        let asked = || client(address, &two).missing_chunks(two.store.owner(), was.chunks.clone());
+        assert_eq!(asked().expect("asked"), []);
+        goes_private(&one, "a.txt");
+        assert_eq!(asked().expect("asked"), was.chunks);
+    });
+}

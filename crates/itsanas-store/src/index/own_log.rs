@@ -7,7 +7,7 @@ use itsanas_crypto::DeviceId;
 use redb::ReadableTable;
 
 use super::{
-    FILES, HOLDER_COUNTS, Index, KNOWN_HEADS, META, META_ALONE, META_CHAIN_LENGTH,
+    FILES, HOLDER_COUNTS, Index, KNOWN_HEADS, META, META_ALONE, META_CHAIN_LENGTH, META_COUNTED,
     META_HEAD_SEGMENT, META_NEXT_SEQUENCE, META_OWN_UNREAD, META_PUT_BACK, PENDING, SEGMENTS,
     TOMBSTONES,
 };
@@ -148,6 +148,17 @@ impl Index {
         let txn = self.db.begin_read()?;
         let at = txn.open_table(META)?.get(key)?;
         Ok(at.and_then(|row| row.value().try_into().ok().map(u64::from_le_bytes)))
+    }
+
+    /// How far a version written here counts this device, when that is further
+    /// than its log.
+    pub(crate) fn counted(&self) -> Result<u64> {
+        let txn = self.db.begin_read()?;
+        Self::read_u64(&txn.open_table(META)?, META_COUNTED)
+    }
+
+    pub(crate) fn note_counted(&self, most: u64) -> Result<()> {
+        self.note_date(META_COUNTED, Some(most))
     }
 
     /// Note that this disk was put back, seen at `now`; or, with `None`, that

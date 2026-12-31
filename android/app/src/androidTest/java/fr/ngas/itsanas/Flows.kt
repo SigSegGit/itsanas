@@ -69,10 +69,31 @@ object Flows {
         compose.onNodeWithTag(tag).performClick()
     }
 
+    /**
+     * The menu behind [opener], until it offers [line]. On the emulator a tap on rows
+     * still settling was lost (2026-12-30, four menus of one run), as [openSettings]
+     * says: tapped again, and said.
+     */
+    fun menu(compose: ComposeTestRule, opener: String, line: String, why: String) {
+        click(compose, opener)
+        var tapped = System.nanoTime()
+        E2e.waitFor(why, 20) {
+            val open = has(compose, line)
+            if (!open && System.nanoTime() - tapped > RETAP_NANOS && has(compose, opener)) {
+                android.util.Log.w("e2e", "the tap on $opener did nothing")
+                // A word at the bottom of the screen lies over the last row of a
+                // small one, and leaves by the test's clock, which waiting does not move.
+                if (has(compose, "files-told")) compose.mainClock.advanceTimeBy(12_000)
+                click(compose, opener)
+                tapped = System.nanoTime()
+            }
+            open
+        }
+    }
+
     /** A line of the menu of the one file listed. */
     fun fileMenu(compose: ComposeTestRule, tag: String) {
-        click(compose, "file-more")
-        waitTag(compose, tag, "the menu of a file does not offer $tag", 10)
+        menu(compose, "file-more", tag, "the menu of a file does not offer $tag")
         click(compose, tag)
     }
 

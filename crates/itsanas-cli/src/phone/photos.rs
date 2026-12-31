@@ -1,6 +1,7 @@
 //! The account's photos and films for a phone's Photos screen, and a file
 //! found by its name.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -130,10 +131,11 @@ pub fn find(node: &Node, asked: &str, again: bool) -> Answer {
         return Ok(serde_json::json!({ "files": [], "found": 0 }).to_string());
     };
     let found = names.find(asked);
+    let always = itsanas_store::always::list(node.store.root());
     let rows: Vec<_> = found
         .iter()
         .take(MOST_FOUND)
-        .map(|file| row(file, originals))
+        .map(|file| row(file, originals, &always))
         .collect();
     Ok(serde_json::json!({ "files": rows, "found": found.len() }).to_string())
 }
@@ -144,14 +146,20 @@ pub fn find_over() {
 }
 
 /// A file as every list of a phone has it: `here` when the account's store
-/// holds it, `onPhone` where the phone's own folders do.
-pub(super) fn row(file: &Known, originals: &Originals) -> serde_json::Value {
+/// holds it, `onPhone` where the phone's own folders do, `always` the entry
+/// that keeps it here whatever the limit: itself, or a folder above it.
+pub(super) fn row(
+    file: &Known,
+    originals: &Originals,
+    always: &BTreeSet<String>,
+) -> serde_json::Value {
     serde_json::json!({
         "path": file.path,
         "size": file.size,
         "modified": file.modified_unix,
         "here": file.presence == Presence::Local,
         "onPhone": originals.holding(file),
+        "always": itsanas_store::always::by(always, &file.path),
     })
 }
 

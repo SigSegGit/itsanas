@@ -51,6 +51,7 @@ pub(crate) fn push(
 
     if placed {
         due_walk(store, client, report, &peer, now)?;
+        let_go_of_private(store, client, &peer)?;
     }
 
     let mut full = Full::at(store, &peer, now, true)?;
@@ -65,6 +66,26 @@ pub(crate) fn push(
         if full.share_spent && wanting > 0 {
             release(store, client, report, placement, wanting)?;
         }
+    }
+    Ok(())
+}
+
+/// Have the host free what it holds of files that went into a private folder:
+/// the account's key alone opens it.
+pub(crate) fn let_go_of_private(
+    store: &Store,
+    client: &mut PeerClient,
+    peer: &DeviceId,
+) -> Result<()> {
+    let apart = store.apart_with(peer, MAX_HAVE_BATCH)?;
+    if apart.is_empty() {
+        return Ok(());
+    }
+    if let Ok(Some(_)) = client.may_evict(store.owner(), apart.clone()) {
+        // Marked, or not there at all, it is missing now. The others, on a day
+        // whose share is spent, are asked for again.
+        let gone = client.missing_chunks(store.owner(), apart)?;
+        store.forget_holders(&gone, peer)?;
     }
     Ok(())
 }

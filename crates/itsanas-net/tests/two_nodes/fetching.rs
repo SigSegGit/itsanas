@@ -209,6 +209,7 @@ fn a_file_this_device_made_and_released_can_be_fetched_back_from_a_host() {
         itsanas_crypto::DeviceKeys::from_seed(&itsanas_crypto::SecretBytes::new([0xEE; 32]))
             .device_id();
     mine.store.record_holders(&chunks, &elsewhere).unwrap();
+    mine.store.admit_member(&elsewhere, false).expect("member");
     mine.store.note_audit(&elsewhere, true).unwrap();
 
     let now = std::time::SystemTime::now()

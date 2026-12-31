@@ -738,6 +738,13 @@ pub(crate) fn daily(home: &Path, updater: &Updater<'_>, setting: Updates) -> Res
         Found::NoKey => Ok(Daily::Nothing(ReleaseError::NoKeyPinned.to_string())),
         Found::NotFromRelease(why) => Ok(Daily::Nothing(why)),
         Found::UpToDate(version) => {
+            // A source that answers with an older release, for want of a newer or
+            // to keep this machine on it, does not make the one seen before unseen.
+            let seen = std::fs::read_to_string(&notice_file).unwrap_or_default();
+            let seen = Version::parse(seen.trim()).ok();
+            if let Some(seen) = seen.filter(|seen| *seen > updater.running) {
+                return Ok(Daily::Notified(seen));
+            }
             let _ = std::fs::remove_file(&notice_file);
             Ok(Daily::Nothing(format!("{version} is the newest release")))
         }

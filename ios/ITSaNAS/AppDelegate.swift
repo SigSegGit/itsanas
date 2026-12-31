@@ -110,6 +110,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         TestLaunch.prepare()
         #endif
         Background.register()
+        // In clear, of a share the app ended before the end of.
+        try? FileManager.default.removeItem(at: AppDelegate.out)
         let window = UIWindow(frame: UIScreen.main.bounds)
         window.rootViewController = UINavigationController(rootViewController: AppDelegate.first())
         window.makeKeyAndVisible()
@@ -141,6 +143,27 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         return true
     }
 
+    /// Where files are written in clear to be handed to another app.
+    static let out = FileManager.default.temporaryDirectory.appendingPathComponent("out", isDirectory: true)
+
+    /// Over the screen while the app is not in front: iOS keeps a picture of it
+    /// for the list of open apps.
+    private var cover: UIView?
+
+    func applicationWillResignActive(_ application: UIApplication) {
+        guard cover == nil, let window = window else { return }
+        let cover = UIView(frame: window.bounds)
+        cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        cover.backgroundColor = .systemBackground
+        window.addSubview(cover)
+        self.cover = cover
+    }
+
+    func applicationDidBecomeActive(_ application: UIApplication) {
+        cover?.removeFromSuperview()
+        cover = nil
+    }
+
     /// The screen the person sees.
     static var front: UIViewController? {
         let app = UIApplication.shared.delegate as? AppDelegate
@@ -167,6 +190,10 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             DispatchQueue.main.async { application.endBackgroundTask(grant) }
         }
         guard let navigation = window?.rootViewController as? UINavigationController else { return }
+        // The 24 words are in one: it stayed over the lock.
+        if let shown = navigation.presentedViewController as? UIAlertController {
+            shown.dismiss(animated: false)
+        }
         navigation.setViewControllers([AppDelegate.first()], animated: false)
     }
 }

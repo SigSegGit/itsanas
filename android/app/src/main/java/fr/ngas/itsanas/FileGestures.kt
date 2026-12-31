@@ -164,13 +164,22 @@ internal object SaveOut {
      * What the person chose, kept while they say where: the picker may outlive the screen that opened
      * it, and the paths of a whole folder are more than Android lets a screen remember.
      */
-    fun choose(context: Context, paths: List<String>) = chosen(context).writeText(paths.joinToString("\n"))
+    fun choose(context: Context, paths: List<String>, from: String? = null) =
+        chosen(context).writeText((listOf(from.orEmpty()) + paths).joinToString("\n"))
 
-    /** What was chosen, as the account has it now, and chosen no more. */
-    suspend fun take(context: Context): List<Known> = withContext(Dispatchers.IO) {
-        val paths = chosen(context).takeIf { it.exists() }?.readLines().orEmpty().filter { it.isNotEmpty() }
+    /** What was chosen, as the account has it now, and the folder saved whole; chosen no more. */
+    suspend fun take(context: Context): Pair<List<Known>, String?> = withContext(Dispatchers.IO) {
+        val lines = chosen(context).takeIf { it.exists() }?.readLines().orEmpty()
         forget(context)
-        paths.flatMap { Answers.files(Native.fileAt(it)) }
+        val paths = lines.drop(1).filter { it.isNotEmpty() }
+        // The account is listed once for many, not asked for each.
+        val files = if (paths.size == 1) {
+            Answers.files(Native.fileAt(paths[0]))
+        } else {
+            val known = Answers.files(Native.list()).associateBy { it.path }
+            paths.mapNotNull(known::get)
+        }
+        Pair(files, lines.firstOrNull()?.ifEmpty { null })
     }
 
     fun forget(context: Context) {
@@ -180,16 +189,28 @@ internal object SaveOut {
     private fun isEmpty(context: Context, target: Uri): Boolean =
         runCatching { context.contentResolver.openInputStream(target)!!.use { it.read() < 0 } }.getOrDefault(false)
 
-    /** Each of [files] into the folder [tree]; those that could not be, with why. */
-    suspend fun many(context: Context, files: List<Known>, tree: Uri, each: (Int) -> Unit): List<String> {
+    /**
+     * Each of [files] into the folder [tree]; those that could not be, with why. When the folder
+     * [from] is saved whole, it is made there, and those below it.
+     */
+    suspend fun many(context: Context, files: List<Known>, tree: Uri, from: String?, each: (Int) -> Unit): List<String> {
         val folder = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
         val refused = mutableListOf<String>()
+        val made = mutableMapOf("" to folder)
+        fun place(path: String): Uri = made.getOrPut(path) {
+            val parent = place(path.substringBeforeLast('/', ""))
+            val name = path.substringAfterLast('/')
+            DocumentsContract.createDocument(context.contentResolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, name)
+                ?: throw IOException(name)
+        }
+        val above = from?.substringBeforeLast('/', "")?.let { if (it.isEmpty()) it else "$it/" }
         files.forEachIndexed { index, file ->
             each(index + 1)
             try {
                 val target = withContext(Dispatchers.IO) {
                     // One of that name is there: the provider gives the new one another.
-                    DocumentsContract.createDocument(context.contentResolver, folder, file.mime, file.name)
+                    val at = if (above == null) "" else file.path.removePrefix(above).substringBeforeLast('/', "")
+                    DocumentsContract.createDocument(context.contentResolver, place(at), file.mime, file.name)
                 } ?: throw IOException(file.name)
                 one(context, file, target)
             } catch (left: CancellationException) {

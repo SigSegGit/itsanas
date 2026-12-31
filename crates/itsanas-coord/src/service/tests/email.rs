@@ -162,7 +162,7 @@ fn red_team_a_stranger_who_spends_the_days_mails_keeps_nobody_out() {
 }
 
 #[test]
-fn red_team_a_recovery_code_dies_after_its_tries_and_its_quarter_hour() {
+fn red_team_wrong_guesses_leave_a_recovery_code_to_its_owner_until_its_quarter_hour() {
     let directory = directory();
     let (name, caller) = member_with_escrow(&directory, 62);
     let (outbox, receiver) = Outbox::new();
@@ -179,25 +179,18 @@ fn red_team_a_recovery_code_dies_after_its_tries_and_its_quarter_hour() {
         NOW + 61,
     );
     let code = code_in(&receiver);
-    // Straight to the directory: the escrow limiter (five fetches a quarter-
-    // hour) would stop the service's caller first, which is the outer wall.
+    // THE ATTACK: a stranger who knows the name spends guesses, each day, and
+    // the owner's code is worth nothing. Sabotage: drop it after a few.
     let owner = user(62).user_id();
-    for wrong in 0..crate::directory::CODE_TRIES {
-        let guess = format!("{wrong:08}x");
-        assert_eq!(
-            directory
-                .take_recovery_code(owner, &guess, NOW + 61)
-                .unwrap(),
-            crate::directory::CodeCheck::Refused
-        );
+    let take = |code: &str, at| directory.take_recovery_code(owner, code, at).unwrap();
+    for wrong in 0..20 {
+        let refused = take(&format!("{wrong:08}x"), NOW + 61);
+        assert_eq!(refused, crate::directory::CodeCheck::Refused);
     }
-    assert_eq!(
-        directory
-            .take_recovery_code(owner, &code, NOW + 61)
-            .unwrap(),
-        crate::directory::CodeCheck::Refused,
-        "the right code after its tries were spent"
-    );
+    let right = take(&code, NOW + 61);
+    assert_eq!(right, crate::directory::CodeCheck::Accepted);
+    let again = take(&code, NOW + 61);
+    assert_eq!(again, crate::directory::CodeCheck::Refused, "twice");
 
     // A fresh one, a minute later (the spacing), and too late.
     let later = NOW + 122;

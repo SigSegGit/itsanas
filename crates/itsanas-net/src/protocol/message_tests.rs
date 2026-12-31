@@ -837,3 +837,47 @@ fn a_refusal_carries_no_secret_material() {
     let frame = wire::encode(&refusal).unwrap();
     assert_eq!(wire::decode::<Response>(&frame).unwrap(), refusal);
 }
+
+/// THE ATTACK: the same with the pieces of a statement, a hundred bytes here for
+/// each one on the wire, asked by a stranger or answered by a host. Sabotage:
+/// drop `few_pieces` from either.
+#[test]
+fn red_team_a_list_of_pieces_is_given_up_at_the_first_one_too_many() {
+    use super::MAX_PIECES_ASKED as MOST;
+    let owner = itsanas_crypto::UserId::from_bytes([1; 32]);
+    let asked = |count: usize| {
+        let offsets = vec![0; count];
+        let asked = Request::HeldPieces {
+            owner,
+            epoch: 1,
+            offsets,
+        };
+        postcard::from_bytes::<Request>(&postcard::to_stdvec(&asked).unwrap()).is_ok()
+    };
+    let told = |count: usize| {
+        let told = Response::HeldPieces(vec![None; count]);
+        postcard::from_bytes::<Response>(&postcard::to_stdvec(&told).unwrap()).is_ok()
+    };
+    assert!(asked(MOST) && told(MOST));
+    assert!(!asked(MOST + 1), "a stranger's question");
+    assert!(!told(MOST + 1), "a host's answer");
+}
+
+/// THE ATTACK: chunks of nothing, by the million: the pledge counts no byte, and
+/// the host's disk fills with files and rows. The smallest a file is cut into, of
+/// one byte, goes through. Sabotage: accept any length.
+#[test]
+fn red_team_a_chunk_of_nothing_is_no_request() {
+    let owner = itsanas_crypto::UserId::from_bytes([1; 32]);
+    let address = ChunkId::from_bytes([2; 32]);
+    let least = itsanas_crypto::seal::DETERMINISTIC_OVERHEAD;
+    for (bytes, taken) in [(0, false), (least, false), (least + 1, true)] {
+        let sealed = vec![0; bytes];
+        let spare = sealed.clone();
+        #[rustfmt::skip]
+        let asked = [Request::StoreChunk { owner, address, sealed }, Request::StoreSpare { owner, address, sealed: spare }];
+        for request in asked {
+            assert_eq!(request.is_acceptable(), taken, "{bytes} bytes");
+        }
+    }
+}

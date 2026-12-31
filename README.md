@@ -72,7 +72,7 @@ reboots — and your data stays in sync.
 > account, put back to a date; a folder shared by two accounts; and one look at
 > what each machine keeps. How to do each: [docs/QUICKSTART.md](docs/QUICKSTART.md).
 >
-> 3007 tests, 1615 of them red-team — a red-team test **passes when the attack
+> 3083 tests, 1683 of them red-team — a red-team test **passes when the attack
 > fails**. See [docs/TESTING.md](docs/TESTING.md), which lists every one of them
 > with the property it establishes.
 >
@@ -114,8 +114,9 @@ reboots — and your data stays in sync.
 
 Everyone holds everyone's data. Everyone can only read their own. "Blind" is
 literal: a host sees opaque blobs with opaque names, and cannot tell what a
-chunk contains, how large the original file was, what it is called, or even
-whether two of its users are storing the same file.
+chunk contains, what the file it is from is called, or even whether two of its
+users are storing the same file. It does see how many chunks there are, how large
+each one is and when it is asked for.
 
 It does know **whose** data it holds — the blobs are filed under the owner's
 public identifier — because the accounting is bilateral and you cannot charge

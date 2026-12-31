@@ -24,6 +24,7 @@ function element(tag) {
       own.children.push(child);
     });
   };
+  own.prepend = function (child) { child.parentElement = own; own.children.unshift(child); };
   own.appendChild = function (child) { own.append(child); return child; };
   own.replaceChildren = function () { own.children = []; own.append.apply(own, arguments); };
   own.remove = function () {

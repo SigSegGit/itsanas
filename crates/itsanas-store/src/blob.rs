@@ -205,6 +205,22 @@ impl BlobStore {
         packs.map_or_else(Vec::new, |packs| packs.recovered())
     }
 
+    /// Remove `addresses` and have none of their bytes left on this disk: the
+    /// bytes given back.
+    pub(crate) fn destroy(&self, addresses: &[ChunkId]) -> Result<u64> {
+        if let Some(packs) = &self.packs {
+            return packs.destroy(addresses);
+        }
+        let mut freed = 0u64;
+        for address in addresses {
+            let size = self.size_of(address)?.unwrap_or(0);
+            if self.remove(address)? {
+                freed = freed.saturating_add(size);
+            }
+        }
+        Ok(freed)
+    }
+
     /// Remove `address` unless its bytes, read now, are `good`: whether it went.
     pub(crate) fn remove_unless(
         &self,

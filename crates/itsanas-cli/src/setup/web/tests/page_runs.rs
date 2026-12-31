@@ -496,3 +496,41 @@ fn red_team_a_mailed_code_goes_with_the_network_s_copy_and_is_forgotten_once_use
     assert_eq!(ran["copy"]["mailed_code"], "01234567", "{ran}");
     assert_eq!(ran["after"]["mailed_code"], Value::Null, "{ran}");
 }
+
+/// The apps open the page at a folder, with its key in the same address: the
+/// key read first emptied it, and the list was shown instead. A folder ticked is
+/// moved from where it was ticked. Sabotage: read the key first; or say nothing
+/// of where.
+#[test]
+fn red_team_the_page_opens_at_the_folder_it_was_asked_for() {
+    let Some(ran) = run(
+        crate::setup::web::private::JS,
+        r"
+        const id = 'ab'.repeat(16);
+        globalThis.history = { replaceState: function () { location.hash = ''; } };
+        globalThis.sessionStorage = { getItem: function () { return ''; }, setItem: function () { /* kept */ } };
+        setupLanguage = function () { /* English */ };
+        location.hash = '#t=' + 'c'.repeat(32) + '&folder=' + id;
+        answers = function (path) {
+          if (path === '/api/private/chosen') { return { chosen: [] }; }
+          if (path === '/api/private/files') { return { files: [['f1', 'a/x/1', 1, 1, true, null], ['f2', 'c', 1, 1, true, null]] }; }
+          return { folders: [{ id: id, title: 'Papers', open: true, files: 2, bytes: 2 }], hides_new: false, saves: true };
+        };
+        start();
+        await settled();
+        const opened = asked.filter(function (one) { return one.path === '/api/private/files'; }).map(function (one) { return one.form.id; });
+        const box = $('files').children[0].all(function (one) { return one.type === 'checkbox'; })[0];
+        box.checked = true;
+        box.fire('change');
+        askText = async function () { return 'b'; };
+        await moveTo();
+        const moved = asked.filter(function (one) { return one.path === '/api/private/move'; })[0].form;
+        print({ opened: opened, id: id, moved: moved });
+        ",
+    ) else {
+        return;
+    };
+    assert_eq!(ran["opened"][0], ran["id"], "{ran}");
+    assert_eq!(ran["moved"]["from"], "", "{ran}");
+    assert_eq!(ran["moved"]["files"], "f1", "{ran}");
+}

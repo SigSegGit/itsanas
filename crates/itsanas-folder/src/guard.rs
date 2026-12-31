@@ -93,7 +93,11 @@ impl Folder {
         }
 
         let ledger = store.local_states()?;
-        let known: Vec<&String> = ledger.iter().map(|(path, _)| path).collect();
+        let known: Vec<&String> = ledger
+            .iter()
+            .map(|(path, _)| path)
+            .filter(|path| !crate::is_own(path))
+            .collect();
 
         if known.is_empty() {
             write_marker(&self.root, device);

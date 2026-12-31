@@ -64,7 +64,8 @@ class E2eDocuments : DocumentsProvider() {
     }
 
     override fun createDocument(parentDocumentId: String, mimeType: String, displayName: String): String {
-        File(base, "$parentDocumentId/$displayName").createNewFile()
+        val made = File(base, "$parentDocumentId/$displayName")
+        if (mimeType == Document.MIME_TYPE_DIR) made.mkdir() else made.createNewFile()
         return "$parentDocumentId/$displayName"
     }
 

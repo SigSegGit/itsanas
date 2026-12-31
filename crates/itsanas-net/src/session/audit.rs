@@ -136,35 +136,26 @@ pub fn audit(store: &Store, client: &mut PeerClient, limit: usize) -> Result<Aud
         }
     };
 
-    let mut confirmed: Vec<ChunkId> = Vec::new();
-    let mut failed: Vec<ChunkId> = Vec::new();
-
-    for chunk in targets {
+    let answers = Answers::of(targets, |chunk| {
         // Re-derived from this device's own copy, which has to open: judged by
         // bytes this disk spoilt, the host that kept them whole is the liar. Deterministic sealing is what
         // makes a remote audit possible without keeping a second copy of the
         // ciphertext, and it is why the chunk id is content-addressed.
         let Some(expected) = store.sound_chunk(&chunk)? else {
             report.unverifiable += 1;
-            continue;
+            return Ok(None);
         };
-
         // A fresh nonce per challenge, so a proof cannot be replayed and a host
         // cannot pre-compute answers.
         let mut nonce = [0u8; 32];
         getrandom::fill(&mut nonce).map_err(|error| {
             NetError::Refused(format!("could not draw a challenge nonce: {error}"))
         })?;
-
-        report.asked += 1;
-        if client.challenge(owner, chunk, nonce, &expected)? {
-            report.confirmed += 1;
-            confirmed.push(chunk);
-        } else {
-            report.failed += 1;
-            failed.push(chunk);
-        }
-    }
+        client.challenge(owner, chunk, nonce, &expected).map(Some)
+    });
+    report.confirmed = answers.confirmed.len();
+    report.failed = answers.failed.len();
+    report.asked = report.confirmed + report.failed;
 
     // Written once, not once per answer.
     //
@@ -174,16 +165,90 @@ pub fn audit(store: &Store, client: &mut PeerClient, limit: usize) -> Result<Aud
     // one that commits twenty writes 780 KB, on an account of nine hundred
     // kilobytes where nothing has changed. Batching the answers is the cheapest
     // test of that, and both calls already take slices.
-    store.record_holders(&confirmed, &peer)?;
-    store.forget_holders(&failed, &peer)?;
+    store.record_holders(&answers.confirmed, &peer)?;
+    store.forget_holders(&answers.failed, &peer)?;
 
     // One outcome per round, not one per chunk. A peer that fails sixteen
     // challenges in a single round has failed once — it is one host in one
     // state — and counting each chunk separately would pause it on the first
     // round rather than the third, which is the whole point of the threshold.
-    if report.asked > 0 {
-        report.record = Some(store.note_audit(&peer, report.failed == 0)?);
+    if let Some(passed) = answers.verdict() {
+        report.record = Some(store.note_audit(&peer, passed)?);
     }
 
-    Ok(report)
+    answers.cut.map_or(Ok(report), Err)
+}
+
+/// What a host answered until the end, or until the line was cut.
+#[derive(Debug, Default)]
+struct Answers {
+    confirmed: Vec<ChunkId>,
+    failed: Vec<ChunkId>,
+    /// Why the last question got no answer.
+    cut: Option<NetError>,
+}
+
+impl Answers {
+    /// `ask` about each of `targets`: whether the host has it, or `None` for one
+    /// nobody here can judge.
+    fn of(targets: Vec<ChunkId>, mut ask: impl FnMut(ChunkId) -> Result<Option<bool>>) -> Self {
+        let mut answers = Self::default();
+        for chunk in targets {
+            match ask(chunk) {
+                Ok(Some(true)) => answers.confirmed.push(chunk),
+                Ok(Some(false)) => answers.failed.push(chunk),
+                Ok(None) => {}
+                // What it answered before it hung up stands: a host that lost
+                // chunks would leave at the second, and never have failed one.
+                Err(error) => {
+                    answers.cut = Some(error);
+                    break;
+                }
+            }
+        }
+        answers
+    }
+
+    /// Whether the round was passed; `None` for one that says nothing, cut
+    /// short before anything was missing.
+    const fn verdict(&self) -> Option<bool> {
+        if !self.failed.is_empty() {
+            Some(false)
+        } else if self.cut.is_some() || self.confirmed.is_empty() {
+            None
+        } else {
+            Some(true)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// THE ATTACK: a host that threw chunks away hangs up once it is asked for
+    /// them, and none of its rounds is ever a failed one. Sabotage: drop what a
+    /// round cut short had seen; or call it passed.
+    #[test]
+    fn red_team_hanging_up_takes_no_wrong_answer_back_and_passes_nothing() {
+        let chunk = |byte| ChunkId::from_bytes([byte; 32]);
+        let asked = |answers: Vec<Option<bool>>| {
+            let mut answers = answers.into_iter();
+            Answers::of((0..9).map(chunk).collect(), |_| {
+                let left = || NetError::Refused("away".to_owned());
+                answers.next().ok_or_else(left)
+            })
+        };
+        let caught = asked(vec![Some(true), Some(false), None]);
+        assert_eq!(
+            (&*caught.confirmed, &*caught.failed),
+            (&[chunk(0)][..], &[chunk(1)][..])
+        );
+        assert_eq!(caught.verdict(), Some(false));
+        assert!(caught.cut.is_some());
+        let left = asked(vec![Some(true), None]);
+        assert_eq!(left.verdict(), None, "passed by leaving");
+        assert_eq!(asked(vec![Some(true); 9]).verdict(), Some(true));
+        assert_eq!(asked(vec![None; 9]).verdict(), None);
+    }
 }

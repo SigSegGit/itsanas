@@ -1,0 +1,158 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "private"
+  ],
+  "defences": {
+    "a file moved in stays where it was": {
+      "file": "crates/itsanas-cli/src/desk/private.rs",
+      "live": "let went = private::went(&node.store, from, &entry).map_err(|error| failed(&error))?;",
+      "dead": "let went = true;"
+    },
+    "names sealed one by one": {
+      "file": "crates/itsanas-cli/src/private.rs",
+      "live": "let to = self.sealed_path(&id, &Self::free(name, &mut taken), None, made)?;",
+      "dead": "let Ok(to) = self.sealed_path(&id, &Self::free(name, &mut taken), None, made) else {\n                continue;\n            };"
+    },
+    "a change without having opened it": {
+      "file": "crates/itsanas-cli/src/desk/private.rs",
+      "live": "        if proved {\n",
+      "dead": "        let _ = proved;\n        if true {\n"
+    },
+    "a door that reads any file": {
+      "file": "crates/itsanas-cli/src/desk/private.rs",
+      "live": "        private::object_at(path)\n            .map(|_| path)\n            .ok_or_else(|| usage(\"that is no file of a private folder\"))",
+      "dead": "        Ok(path)"
+    },
+    "the old password still opens": {
+      "file": "crates/itsanas-store/src/catalogue/private.rs",
+      "live": "    remove_known_many(store, vault, old)?;\n",
+      "dead": "    drop(old);\n"
+    },
+    "a search opens what is shown": {
+      "file": "crates/itsanas-cli/src/private/kept.rs",
+      "live": "    folders.retain(Locked::is_hidden);\n",
+      "dead": ""
+    },
+    "a wait that does not grow": {
+      "file": "crates/itsanas-cli/src/private/tries.rs",
+      "live": "(FIRST_WAIT << more.min(16)).min(MOST_WAIT)",
+      "dead": "{ let _ = more; FIRST_WAIT }"
+    },
+    "the words of a search in a file": {
+      "file": "crates/itsanas-cli/src/desk.rs",
+      "live": "            next.unsaid = Some(Unsaid::new(&json!({ FIND: words })));",
+      "dead": "            next.form.push((FIND.to_owned(), words.clone()));\n            next.unsaid = Some(Unsaid::new(&json!({ FIND: words })));"
+    },
+    "the page tells of a hidden folder": {
+      "file": "crates/itsanas-cli/src/setup/web/private.rs",
+      "live": "if folder.is_hidden() && opened.is_none() {",
+      "dead": "if false {"
+    },
+    "a closed folder still read": {
+      "file": "crates/itsanas-cli/src/setup/web/media.rs",
+      "live": "let open = kept::get(&ctx.home, id)?;\n        return open.read",
+      "dead": "static LAST: std::sync::Mutex<Option<Arc<Open>>> = std::sync::Mutex::new(None);\n        let mut last = lock(&LAST);\n        if let Ok(open) = kept::get(&ctx.home, id) {\n            *last = Some(open);\n        }\n        let open = last.clone().ok_or_else(|| Failure::Usage(String::new()))?;\n        return open.read"
+    },
+    "an open folder brings the old password back": {
+      "file": "crates/itsanas-cli/src/private.rs",
+      "live": "        self.still(door)?;\n",
+      "dead": ""
+    },
+    "two files of one name": {
+      "file": "crates/itsanas-cli/src/private.rs",
+      "live": "                None => Self::free(name, &mut taken),\n",
+      "dead": "                None => { let _ = &mut taken; name.clone() }\n"
+    },
+    "a file put in the folder of another": {
+      "file": "crates/itsanas-cli/src/desk/private.rs",
+      "live": "        within(&id, self.need(\"path\")?)?;\n",
+      "dead": "        let _ = id;\n"
+    },
+    "a file moved in the folder of another": {
+      "file": "crates/itsanas-cli/src/desk/private.rs",
+      "live": "    within(id, to)?;\n",
+      "dead": "    let _ = id;\n"
+    },
+    "moved out under one name of two": {
+      "file": "crates/itsanas-cli/src/desk/private.rs",
+      "live": "        names.push(older.to_owned());\n",
+      "dead": ""
+    },
+    "the first folder of that title": {
+      "file": "crates/itsanas-cli/src/private/command.rs",
+      "live": "        [one] => Ok(one),\n",
+      "dead": "        [one, ..] => Ok(one),\n"
+    },
+    "a folder moved flat": {
+      "file": "crates/itsanas-cli/src/setup/web/private.rs",
+      "live": "under(into, whole.unwrap_or_else(|| last(&file.name)))",
+      "dead": "{ let _ = whole; under(into, last(&file.name)) }"
+    },
+    "a search tries for ever": {
+      "file": "crates/itsanas-cli/src/private/kept.rs",
+      "live": "        Err(wait) => return Ok(Err(wait)),",
+      "dead": "        Err(_) => return Ok(Ok(folders.iter().filter_map(|folder| folder.open(typed)).map(|open| keep(home, open)).collect())),"
+    },
+    "the same word costs a try each time": {
+      "file": "crates/itsanas-cli/src/private/kept.rs",
+      "live": "            known.wrong.insert(*word);\n",
+      "dead": ""
+    },
+    "each beginning of a password is a try": {
+      "file": "crates/itsanas-cli/src/private/kept.rs",
+      "live": "last.at.elapsed() < TYPING &&",
+      "dead": "false &&"
+    },
+    "the first folder that opens alone": {
+      "file": "crates/itsanas-cli/src/private/kept.rs",
+      "live": "    if found.is_empty() {\n",
+      "dead": "    let found: Vec<_> = found.into_iter().take(1).collect();\n    if found.is_empty() {\n"
+    },
+    "every try forgotten at once": {
+      "file": "crates/itsanas-cli/src/private/tries.rs",
+      "live": "before.0.saturating_sub(forgotten)",
+      "dead": "if forgotten > 0 { 0 } else { before.0 }"
+    },
+    "a folder opened gives all the tries back": {
+      "file": "crates/itsanas-cli/src/private/tries.rs",
+      "live": "            tries.searched = counted.before;",
+      "dead": "            tries.searched = (0, 0);"
+    },
+    "a try another window made is given back": {
+      "file": "crates/itsanas-cli/src/private/tries.rs",
+      "live": "        if tries.searched == counted.after {",
+      "dead": "        if true {"
+    },
+    "every search tries a password": {
+      "file": "crates/itsanas-cli/src/private/searching.rs",
+      "live": "    if !is_private(home, now) {\n",
+      "dead": "    if false {\n"
+    },
+    "private for ever": {
+      "file": "crates/itsanas-cli/src/private/searching.rs",
+      "live": ".is_some_and(|gone| gone < SESSION)",
+      "dead": ".is_some()"
+    },
+    "private kept unasked": {
+      "file": "crates/itsanas-cli/src/private/searching.rs",
+      "live": "    if private && keep {",
+      "dead": "    if private || keep {"
+    },
+    "a closed account leaves its folders open": {
+      "file": "crates/itsanas-cli/src/phone/hidden.rs",
+      "live": "        kept::close(&node.home, None);\n",
+      "dead": ""
+    },
+    "a closed account leaves its search private": {
+      "file": "crates/itsanas-cli/src/phone/hidden.rs",
+      "live": "        searching::ended(&node.home);\n",
+      "dead": ""
+    }
+  }
+}

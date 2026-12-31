@@ -288,6 +288,8 @@ foreach ($other in $instanceTasks) {
 }
 Get-Process itsanas, itsanas-drive -ErrorAction SilentlyContinue |
     Stop-Process -Force -ErrorAction SilentlyContinue
+# The program that opens an invitation's link goes too.
+Remove-Item -LiteralPath 'HKCU:\Software\Classes\itsanas' -Recurse -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 2
 Write-Host "task and processes stopped"
 Invoke-DrainBeforePurge "$state\passphrase.txt"

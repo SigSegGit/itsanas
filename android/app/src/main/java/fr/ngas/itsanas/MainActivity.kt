@@ -59,12 +59,17 @@ class MainActivity : FragmentActivity() {
         Appearance.phoneDark = isNight(resources.configuration)
         super.onCreate(savedInstanceState)
         note = savedInstanceState?.getString("note")
+        if (savedInstanceState == null) Shortcuts.take(intent)
         Host.attach(applicationContext)
         // The Recents card would show a file list, or the words.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             setRecentsScreenshotEnabled(false)
         }
-        setContent { ITSaNASTheme { App { taken -> incoming(intent, taken) } } }
+        setContent {
+            // Older systems have no such switch: with the fingerprint on, no picture at all.
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && Biometric.enabled(this)) SecureScreen()
+            ITSaNASTheme { App { taken -> incoming(intent, taken) } }
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -111,8 +116,12 @@ class MainActivity : FragmentActivity() {
      * would have had this application read its own private files into the
      * account at another application's request.
      */
-    private fun foreign(uri: Uri): Boolean =
-        uri.scheme == android.content.ContentResolver.SCHEME_CONTENT && uri.authority != "$packageName.files"
+    private fun foreign(uri: Uri): Boolean {
+        // "0@fr.example.files" names the same provider, for a given user.
+        val served = uri.authority?.substringAfterLast('@') ?: return false
+        return uri.scheme == android.content.ContentResolver.SCHEME_CONTENT &&
+            served != packageName && !served.startsWith("$packageName.")
+    }
 
     /**
      * A share that carries words and no file -- a link from the browser, a
@@ -158,9 +167,10 @@ private fun App(shared: (Int) -> List<Uri>) {
     var updateAsked by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
 
-    suspend fun page(mode: String): Screen = withContext(Dispatchers.IO) {
+    suspend fun page(mode: String, section: String = ""): Screen = withContext(Dispatchers.IO) {
         val home = Vault.home(context).also { it.mkdirs() }
-        Screen.Page(Native.pageStart(home.absolutePath, mode, Biometric.available(context)), mode)
+        val url = Native.pageStart(home.absolutePath, mode, Biometric.available(context))
+        Screen.Page(PrivateFolders.page(url, section) ?: if (section.isEmpty()) url else "$url&section=$section", mode)
     }
 
     // Leaving the page: the screen changes first, so the engine's late
@@ -397,8 +407,8 @@ private fun App(shared: (Int) -> List<Uri>) {
                 Home(
                     incoming,
                     onTaken = { taken += 1; incoming = incoming.drop(1) },
-                    onSettings = {
-                        scope.launch { orSay({ complaint = it }, "unknown failure") { screen = page("settings") } }
+                    onSettings = { section ->
+                        scope.launch { orSay({ complaint = it }, "unknown failure") { screen = page("settings", section) } }
                     },
                 ) { complaint = it }
                 // Offered once, after the passphrase was typed and worked.

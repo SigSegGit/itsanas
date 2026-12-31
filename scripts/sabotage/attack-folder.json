@@ -1,0 +1,23 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-folder",
+    "--test",
+    "unreadable",
+    "red_team_an_edit"
+  ],
+  "defences": {
+    "folder: a change is written over an edit nobody read": {
+      "file": "crates/itsanas-folder/src/lib.rs",
+      "live": "            disk = hashed(true)?;",
+      "dead": "            disk = hashed(false)?;"
+    },
+    "folder: the trash deletes an edit nobody read": {
+      "file": "crates/itsanas-folder/src/absent.rs",
+      "live": "        if there.is_some_and(|(_, hash)| hash != kept) {",
+      "dead": "        if there.is_some_and(|(_, hash)| false && hash != kept) {"
+    }
+  }
+}

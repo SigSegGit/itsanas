@@ -34,8 +34,8 @@
     },
     "proof: it ages": {
       "file": "crates/itsanas-store/src/index/coverage.rs",
-      "live": "lately.is_some_and(|at| at.value() >= audible_since);",
-      "dead": "lately.is_some();"
+      "live": "lately.is_some_and(|at| since(at.value()))",
+      "dead": "lately.is_some()"
     },
     "chains: strangers have a bound": {
       "file": "crates/itsanas-net/src/session/pulling.rs",
@@ -64,8 +64,8 @@
     },
     "escrow: a count for each address": {
       "file": "crates/itsanas-coord/src/service.rs",
-      "live": "        let asked = match from {",
-      "dead": "        let asked = match from.filter(|_| false) {"
+      "live": "        if let Some(from) = from {\n            let by =",
+      "dead": "        if let Some(from) = from.filter(|_| false) {\n            let by ="
     },
     "server: a request has a time": {
       "file": "crates/itsanas-coord/src/server.rs",
@@ -79,8 +79,8 @@
     },
     "iphone: a free name": {
       "file": "crates/itsanas-cli/src/phone/account_files.rs",
-      "live": "        .find(|name| !taken.contains(&name.to_lowercase()));",
-      "dead": "        .find(|name| !taken.contains(name) || name.len() < 1 << 20);"
+      "live": "        .find(|name| !taken.contains(&name.to_lowercase()))",
+      "dead": "        .find(|name| !taken.contains(name) || name.len() < 1 << 20)"
     },
     "drain: what was deleted does not": {
       "file": "crates/itsanas-store/src/index/peer_notes.rs",
@@ -94,8 +94,8 @@
     },
     "escrow: what is refused costs the name nothing": {
       "file": "crates/itsanas-coord/src/service.rs",
-      "live": "        Ok(allowed && limiter().allow(username, now))",
-      "dead": "        Ok(limiter().allow(username, now) && allowed)"
+      "live": "            if !self.directory.count_escrow_attempt(",
+      "dead": "            limiter().allow(username, now);\n            if !self.directory.count_escrow_attempt("
     },
     "release: no application of unknown origin": {
       "file": "crates/itsanas-release/src/lib.rs",

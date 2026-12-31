@@ -33,7 +33,12 @@ impl Fetch for Curl {
         resuming(
             path,
             to,
-            || run(&mut curl_command(&self.base, path, to, max_bytes)),
+            || {
+                run(
+                    &mut curl_command(&self.base, path, to, max_bytes),
+                    (to, max_bytes),
+                )
+            },
             wait,
         )
     }
@@ -153,7 +158,7 @@ const LOOK: Duration = Duration::from_millis(200);
 
 /// Run `command` to its end, or kill it when the daemon stops: a download on
 /// a silent line held a stop for as long as `curl` waits.
-fn run(command: &mut Command) -> std::result::Result<(), Failed> {
+fn run(command: &mut Command, (to, max_bytes): (&Path, u64)) -> std::result::Result<(), Failed> {
     let not_run = |error| Failed {
         code: None,
         said: format!("could not run curl ({error}); is it installed?"),
@@ -167,6 +172,17 @@ fn run(command: &mut Command) -> std::result::Result<(), Failed> {
     while child.try_wait().map_err(not_run)?.is_none() {
         if crate::daemon::stopping() {
             let _ = child.kill();
+        }
+        // `--max-filesize` is not looked at by a curl older than 8.4 when the
+        // answer does not say its size: one that never ends filled the disk.
+        if std::fs::metadata(to).is_ok_and(|file| file.len() > max_bytes) {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = std::fs::remove_file(to);
+            return Err(Failed {
+                code: None,
+                said: format!("the answer is longer than {max_bytes} bytes"),
+            });
         }
         std::thread::sleep(LOOK / 4);
     }
@@ -380,5 +396,25 @@ mod tests {
             |_| true,
         );
         assert!(said.is_err() && starts <= TRIES + 1, "{starts} starts");
+    }
+
+    /// THE ATTACK: an answer with no end, and a curl that does not look at
+    /// `--max-filesize` for one that says no size. Sabotage: wait for curl.
+    #[test]
+    fn red_team_an_answer_with_no_end_is_cut_and_leaves_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let to = dir.path().join("manifest.txt");
+        std::fs::write(&to, [0; 2_000]).unwrap();
+        let mut endless = Command::new(if cfg!(windows) { "ping" } else { "sleep" });
+        if cfg!(windows) {
+            endless.args(["-n", "60", "127.0.0.1"]);
+        } else {
+            endless.arg("60");
+        }
+        let began = std::time::Instant::now();
+        let failed = run(&mut endless, (&to, 1_000)).unwrap_err();
+        assert!(!failed.line_was_lost(), "tried again");
+        assert!(!to.exists(), "left on the disk");
+        assert!(began.elapsed() < Duration::from_secs(30));
     }
 }

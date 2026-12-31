@@ -243,7 +243,17 @@ case "$1 $2" in
     *) exit 1 ;;
 esac
 STUB
-    chmod +x "$signbed/stub/cargo" "$signbed/stub/gh"
+    # The checkout of the tag, clean, whatever this one is.
+    cat > "$signbed/stub/git" <<'STUB'
+#!/bin/sh
+case "$*" in
+    *"rev-parse HEAD") cat "$SIGNBED/head" ;;
+    *"status --porcelain") exit 0 ;;
+    *) exit 1 ;;
+esac
+STUB
+    echo 0123456789abcdef > "$signbed/head"
+    chmod +x "$signbed/stub/cargo" "$signbed/stub/gh" "$signbed/stub/git"
     touch "$signbed/key"
     mkdir -p "$signbed/built"
     printf 'linux binary\n' > "$signbed/draft/itsanas-x86_64-unknown-linux-gnu"
@@ -265,9 +275,10 @@ STUB
     # The binary and the manifest rewritten together agree with each other: only
     # what the workflow's run kept says otherwise. A file no release has is not
     # downloaded, and would be published unlooked at.
-    for case in flipped tag rewritten extra; do
+    for case in flipped tag rewritten extra moved; do
         rm -f "$signbed/published.log" "$signbed/extra"
         cp "$signbed/manifest.good" "$signbed/draft/manifest.txt"
+        echo 0123456789abcdef > "$signbed/head"
         if [ "$case" = flipped ]; then
             printf 'linux binarY\n' > "$signbed/draft/ITSaNAS-0.2.0-Linux-x64"; tag=v0.2.0
         elif [ "$case" = rewritten ]; then
@@ -277,6 +288,9 @@ STUB
         elif [ "$case" = extra ]; then
             printf 'linux binary\n' > "$signbed/draft/ITSaNAS-0.2.0-Linux-x64"; tag=v0.2.0
             echo 'Install me first.exe' > "$signbed/extra"
+        elif [ "$case" = moved ]; then
+            printf 'linux binary\n' > "$signbed/draft/ITSaNAS-0.2.0-Linux-x64"; tag=v0.2.0
+            echo fedcba9876543210 > "$signbed/head"
         else
             printf 'linux binary\n' > "$signbed/draft/ITSaNAS-0.2.0-Linux-x64"; tag=v0.3.0
         fi
@@ -285,7 +299,7 @@ STUB
             bad "red_team: sign-release.sh went on to sign a draft ($case) that is not what was built"; sign_ok=0
         fi
     done
-    [ "$sign_ok" -eq 1 ] && say "red_team: sign-release.sh refuses a draft with a binary changed, its manifest rewritten with it or not, a file no release has, or a version not the tag's, before asking to sign"
+    [ "$sign_ok" -eq 1 ] && say "red_team: sign-release.sh refuses a draft with a binary changed, its manifest rewritten with it or not, a file no release has, a version not the tag's, or a tag moved off this checkout, before asking to sign"
     rm -rf "$signbed"
 else
     say "cargo is not here; sign-release.sh's draft check was not run"

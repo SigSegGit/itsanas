@@ -243,7 +243,7 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_close(
             itsanas_cli::account::ALONE_PATIENCE,
             itsanas_cli::shell::host_stop,
         )?;
-        *guard = None;
+        itsanas_cli::phone::let_go(&mut guard);
         Ok("{}".to_owned())
     })
 }
@@ -477,6 +477,20 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_release(
     })
 }
 
+/// Let this phone's copies of many files go ([`itsanas_cli::freeing::release_many`]).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_ngas_itsanas_Native_releaseMany(
+    mut env: JNIEnv,
+    _class: JClass,
+    paths: JString,
+) -> jstring {
+    let paths = text(&mut env, &paths, "the paths");
+    answer(&mut env, move || {
+        let paths = paths_of(&paths?)?;
+        with_node(|node| itsanas_cli::freeing::release_many(node, &paths))
+    })
+}
+
 /// Have a file or a folder always on this phone, or, `on` false, no longer
 /// ([`itsanas_cli::always::set`]): what to tell the person.
 #[unsafe(no_mangle)]
@@ -663,6 +677,22 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_moveInto(
     answer(&mut env, move || {
         let (paths, folder) = (paths_of(&paths?)?, folder?);
         with_node(|node| itsanas_cli::phone::move_into(node, &paths, &folder))
+    })
+}
+
+/// Copy files and folders into a folder ([`itsanas_cli::phone::copy_into`]).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_ngas_itsanas_Native_copyInto(
+    mut env: JNIEnv,
+    _class: JClass,
+    paths: JString,
+    folder: JString,
+) -> jstring {
+    let paths = text(&mut env, &paths, "the paths");
+    let folder = text(&mut env, &folder, "the folder");
+    answer(&mut env, move || {
+        let (paths, folder) = (paths_of(&paths?)?, folder?);
+        with_node(|node| itsanas_cli::phone::copy_into(node, &paths, &folder))
     })
 }
 

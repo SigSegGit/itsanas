@@ -33,7 +33,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use itsanas_crypto::DeviceKeys;
-use itsanas_tls::{Authenticated, Identity, accept_timed, limits::ConnectionLimits};
+use itsanas_tls::{
+    Authenticated, Identity, accept_timed,
+    limits::{ConnectionLimits, Slot},
+};
 use rustls::ServerConfig;
 
 use crate::directory::{Admission, Directory};
@@ -47,7 +50,7 @@ mod names;
 mod probe;
 mod rounds;
 
-pub(crate) use names::address_key;
+pub(crate) use names::{address_key, block_key};
 use names::{is_a_question, is_about_a_name};
 use probe::answer_check_me;
 
@@ -78,6 +81,10 @@ pub const MAX_CONNECTIONS: usize = 64;
 /// accounts dials twice. Sixteen covers that with room to spare, and leaves
 /// three quarters of [`MAX_CONNECTIONS`] to everybody else.
 pub const MAX_CONNECTIONS_PER_ADDRESS: usize = 16;
+
+/// Most connections served at once from one device, from however many addresses:
+/// an account costs nothing, and one key used from everywhere took every slot.
+pub const MAX_CONNECTIONS_PER_DEVICE: usize = 8;
 
 /// How long a caller has, in total, to finish TLS and prove its device key.
 pub const HANDSHAKE_DEADLINE: Duration = Duration::from_secs(15);
@@ -303,10 +310,12 @@ impl CoordServer {
             .set_nonblocking(true)
             .map_err(CoordError::from)?;
 
-        // No per-device cap here: members make one short connection per
-        // request batch, and the per-address cap already bounds a flood.
-        let limits =
-            ConnectionLimits::new(MAX_CONNECTIONS, MAX_CONNECTIONS_PER_ADDRESS, usize::MAX);
+        // Members make one short connection per request batch.
+        let limits = ConnectionLimits::new(
+            MAX_CONNECTIONS,
+            MAX_CONNECTIONS_PER_ADDRESS,
+            MAX_CONNECTIONS_PER_DEVICE,
+        );
         let service = CoordService::admitting(directory, admission).knowing(&self.lands);
         let service = match &self.outbox {
             Some(outbox) => service.with_outbox(outbox),
@@ -397,7 +406,7 @@ impl CoordServer {
                             let outcome = serve_one(
                                 stream,
                                 from.ip(),
-                                &config,
+                                (&config, slot),
                                 deadline,
                                 device,
                                 service,
@@ -408,8 +417,6 @@ impl CoordServer {
                                 },
                                 in_flight,
                             );
-                            // Given back however the connection ended.
-                            drop(slot);
                             let _ = outcome;
                         });
                     }
@@ -449,7 +456,7 @@ fn expire_once(service: &CoordService<'_>, on_event: &mut impl FnMut(&str)) {
 fn serve_one(
     stream: TcpStream,
     from: IpAddr,
-    config: &Arc<ServerConfig>,
+    (config, mut slot): (&Arc<ServerConfig>, Slot<'_>),
     (deadline, request_deadline): (Duration, Duration),
     device: &DeviceKeys,
     service: &CoordService<'_>,
@@ -469,6 +476,12 @@ fn serve_one(
         time,
     ) = accept_timed(config, device, stream, deadline, IO_TIMEOUT)
         .map_err(|error| CoordError::Transport(format!("handshake failed: {error}")))?;
+    if !service.is_a_seat(caller) && !slot.claim_device(caller) {
+        return Ok(());
+    }
+    if !service.knows(caller) && !slot.claim_stranger() {
+        return Ok(());
+    }
 
     let mut served = 0;
     loop {

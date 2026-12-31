@@ -97,7 +97,12 @@ pub fn push_placed(
         .or(made.as_ref())
         .filter(|placement| !placement.is_own(&peer))
     {
-        None => sweep_everything(store, client, &mut report)?,
+        None => {
+            sweep_everything(store, client, &mut report)?;
+            if !store.is_member(&peer)? {
+                crate::placed::let_go_of_private(store, client, &peer)?;
+            }
+        }
         Some(placement) => crate::placed::push(store, client, &mut report, placement)?,
     }
     Ok(report)

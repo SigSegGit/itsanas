@@ -121,6 +121,7 @@ enum class HomeView {
         /** The account left this phone. */
         fun forget(context: android.content.Context) {
             now = null
+            Shortcuts.forget(context)
             preferences(context).edit().remove(KEPT).commit()
         }
     }
@@ -131,8 +132,20 @@ enum class HomeView {
  * said otherwise; the files when another application shares some in, which they take.
  */
 @Composable
-internal fun Home(shared: List<android.net.Uri>, onTaken: () -> Unit, onSettings: () -> Unit, complain: (String) -> Unit) {
+internal fun Home(shared: List<android.net.Uri>, onTaken: () -> Unit, onSettings: (section: String) -> Unit, complain: (String) -> Unit) {
     val context = LocalContext.current
+    LaunchedEffect(Unit) { Shortcuts.offer(context) }
+    LaunchedEffect(Shortcuts.asked) {
+        when (Shortcuts.asked) {
+            Shortcuts.Ask.PHOTOS -> {
+                Shortcuts.done()
+                HomeView.now = HomeView.PHOTOS
+            }
+            null -> Unit
+            // The files do the rest.
+            else -> HomeView.now = HomeView.FILES
+        }
+    }
     var library by remember { mutableStateOf<Library?>(null) }
     val grid = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
 
@@ -158,7 +171,7 @@ internal fun Home(shared: List<android.net.Uri>, onTaken: () -> Unit, onSettings
     when (HomeView.now) {
         null -> Centred { CircularProgressIndicator() }
         HomeView.FILES -> Files(shared, onTaken, onSettings, bar, complain)
-        HomeView.PHOTOS -> PhotosScreen(library, { library = it }, grid, onSettings, bar, complain)
+        HomeView.PHOTOS -> PhotosScreen(library, { library = it }, grid, { onSettings("") }, bar, complain)
     }
 }
 

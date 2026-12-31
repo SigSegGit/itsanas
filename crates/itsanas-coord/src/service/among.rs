@@ -33,6 +33,14 @@ impl CoordService<'_> {
         )
     }
 
+    /// Whether `device` is claimed by an account here, or another coordinator:
+    /// a stranger has fewer of the connections.
+    pub(crate) fn knows(&self, device: DeviceId) -> bool {
+        let claim = self.directory.claim_for(device);
+        self.is_a_seat(device)
+            || claim.is_ok_and(|claim| claim.is_some_and(|signed| !signed.claim.revoked))
+    }
+
     /// Whether `device` is another coordinator of this chain.
     pub(crate) fn is_a_seat(&self, device: DeviceId) -> bool {
         self.many.is_some_and(|many| many.knows(device))

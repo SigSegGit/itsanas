@@ -917,6 +917,7 @@ dependencies = [
  "notify",
  "tempfile",
  "thiserror 2.0.21",
+ "unicode-normalization",
 ]
 
 [[package]]
@@ -1024,6 +1025,7 @@ dependencies = [
 name = "itsanas-store"
 version = "0.1.38"
 dependencies = [
+ "base64",
  "blake3",
  "getrandom 0.4.4",
  "itsanas-crypto",

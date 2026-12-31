@@ -7,24 +7,24 @@
 # A version without its text is not released.
 
 [0.1.38]
+en Put files in private folders, each with its own password, shown or hidden: a search set to Private opens a hidden one.
 en On an Android phone, your other apps open and save files straight in ITSaNAS.
-en On a phone, make a folder, add several files at once, and take back a delete in one tap.
-en Choose a folder or a file that is always on a machine, even when its space is limited.
-en See what takes the space in your account, by folder and by kind, with the largest files first.
+en On a phone, make, copy, move or free whole folders, and take a photo into one.
+en Choose what is always on a machine, and see what takes the space in your account.
 en On a phone, see the last files to arrive, sort them, read their whole name, and move or rename several.
-en After an update, the fingerprint opens ITSaNAS again without asking for the passphrase.
+en The phone says how much still lacks a second copy, and an invitation's link opens on a computer with one click.
+fr Rangez des fichiers dans des dossiers privés, chacun son mot de passe ; la recherche sur Privé en ouvre un masqué.
 fr Vos autres applications ouvrent et enregistrent des fichiers directement dans ITSaNAS, sur un téléphone Android.
-fr Sur un téléphone, créez un dossier, ajoutez plusieurs fichiers d’un coup, et annulez une suppression d’un geste.
-fr Choisissez un dossier ou un fichier toujours présent sur une machine, même si sa place est limitée.
-fr Voyez ce qui prend de la place dans votre compte, par dossier et par type, les plus gros fichiers d’abord.
+fr Sur un téléphone, créez, copiez, déplacez ou libérez des dossiers entiers, et prenez-y une photo.
+fr Choisissez ce qui reste toujours sur une machine, et voyez ce qui prend de la place dans votre compte.
 fr Sur un téléphone, voyez les derniers fichiers arrivés, triez-les, lisez leur nom entier et déplacez-en plusieurs.
-fr Après une mise à jour, l’empreinte ouvre de nouveau ITSaNAS sans redemander la phrase de passe.
+fr Le téléphone dit quelle part attend une deuxième copie, et une invitation s’ouvre d’un clic sur un ordinateur.
+zh 把文件放进私密文件夹，每个都有自己的密码；将搜索设为“私密”即可打开隐藏的文件夹。
 zh 在安卓手机上，其他应用可以直接在 ITSaNAS 中打开和保存文件。
-zh 在手机上，可新建文件夹、一次添加多个文件，并一键撤销删除。
-zh 选择始终保留在某台设备上的文件夹或文件，即使该设备的空间有限。
-zh 查看账户中占用空间的内容，按文件夹和类型显示，最大的文件排在最前面。
+zh 在手机上，可新建、复制、移动或释放整个文件夹，并直接拍照存入。
+zh 选择始终保留在某台设备上的内容，并查看账户中占用空间的是什么。
 zh 在手机上，可查看最近到达的文件、排序、查看完整名称，并一次移动多个文件。
-zh 更新后，指纹可再次打开 ITSaNAS，无需重新输入密码短语。
+zh 手机会显示还有多少内容缺少第二份副本；在电脑上单击邀请链接即可打开。
 
 [0.1.37]
 en Getting an account back with its passphrase works from the setup page of a phone too, with the code sent to your email.

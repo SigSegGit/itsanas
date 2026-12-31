@@ -9,7 +9,7 @@
 //! view. Everything else in the crate stays private.
 
 pub use crate::error::{CliError, Result};
-pub use crate::setup::secrets::{Secret, SecretPrompt};
+pub use crate::setup::secrets::{FolderPassword, Secret, SecretPrompt};
 pub use crate::setup::service::ServiceControl;
 pub use crate::setup::web::{
     Backends, Features, Held, Host, MakePrompt, MakeService, Mode, NoHost, Nodes, Server, Slot,

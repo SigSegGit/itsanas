@@ -6,7 +6,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use itsanas_crypto::{ChunkId, DeviceId};
 use redb::ReadableTable;
 
-use super::{DEVICE_SEEN, DRAINING, HOLDER_COUNTS, HOLDERS, Index, RELIABILITY, counted_in};
+use super::{
+    DEVICE_SEEN, DRAINING, HOLDER_COUNTS, HOLDERS, Index, RELIABILITY, counted_in, coverage::told,
+};
 use crate::{
     error::Result,
     holders::{self, HeldBy},
@@ -38,7 +40,7 @@ impl Index {
             }
             let device = DeviceId::from_slice(key.value())?;
             let last_seen = seen.get(key.value())?.map(|v| v.value());
-            let counted = last_seen.is_some_and(|at| at >= fresh_since)
+            let counted = last_seen.is_some_and(|at| told(at, fresh_since, now))
                 && counted_in(&draining, &reliability, &device, now)?;
             out.push(HeldBy {
                 device,

@@ -319,13 +319,18 @@ pub(crate) fn wizard(
     }
 }
 
-/// `itsanas settings [--section NAME]`.
-pub(crate) fn settings(home: &Path, instance: Option<&str>, section: Option<&str>) -> Result<()> {
+/// `itsanas settings [--section NAME]`, or on the `invitation` clicked.
+pub(crate) fn settings(
+    home: &Path,
+    instance: Option<&str>,
+    section: Option<&str>,
+    invitation: Option<String>,
+) -> Result<()> {
     if !Node::exists(home) {
         return Err(CliError::NoNode(home.to_path_buf()));
     }
     let at = |url| section_url(url, section);
-    let backends = Backends::of_this_machine(home, instance, None);
+    let backends = Backends::of_this_machine(home, instance, invitation);
     open(home, instance, Mode::Settings, backends, at).map(|_| ())
 }
 

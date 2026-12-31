@@ -13,11 +13,13 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PersonAdd
@@ -62,6 +64,11 @@ internal fun FolderRow(
     onAlways: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
+    onMove: () -> Unit,
+    onCopy: () -> Unit,
+    onPrivate: () -> Unit,
+    onSave: () -> Unit,
+    onFree: () -> Unit,
     onOpen: () -> Unit,
 ) {
     Card(
@@ -100,14 +107,26 @@ internal fun FolderRow(
                     style = MaterialTheme.typography.labelSmall,
                 )
             }
-            FolderMenu(folder, onAlways, onRename, onDelete)
+            FolderMenu(folder, onAlways) { line ->
+                line("folder-rename", R.string.files_rename_chosen, Icons.Default.Edit, onRename)
+                line("folder-move", R.string.move_chosen, Icons.Default.Folder, onMove)
+                line("folder-copy", R.string.copy_chosen, Icons.Default.ContentCopy, onCopy)
+                if (folder.files > 0) line("folder-private", R.string.private_move, Icons.Default.Lock, onPrivate)
+                if (folder.files > 0) line("folder-save", R.string.file_save, Icons.Default.SaveAlt, onSave)
+                if (folder.files > folder.notHere) line("folder-free", R.string.file_free, Icons.Default.CloudUpload, onFree)
+                line("folder-delete", R.string.file_delete, Icons.Default.Delete, onDelete)
+            }
         }
     }
 }
 
 /** What a folder is asked, with all that is below it. */
 @Composable
-private fun FolderMenu(folder: KnownFolder, onAlways: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
+private fun FolderMenu(
+    folder: KnownFolder,
+    onAlways: () -> Unit,
+    rest: @Composable (line: @Composable (String, Int, ImageVector, () -> Unit) -> Unit) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
 
     @Composable
@@ -120,8 +139,7 @@ private fun FolderMenu(folder: KnownFolder, onAlways: () -> Unit, onRename: () -
             if (folder.always == null || folder.always == folder.path) {
                 line("folder-always", if (folder.always == null) R.string.always_on else R.string.always_off, Icons.Default.PushPin, onAlways)
             }
-            line("folder-rename", R.string.files_rename_chosen, Icons.Default.Edit, onRename)
-            line("folder-delete", R.string.file_delete, Icons.Default.Delete, onDelete)
+            rest { tag, words, icon, act -> line(tag, words, icon, act) }
         }
     }
 }
@@ -142,10 +160,14 @@ internal fun FileRow(
     onDetails: () -> Unit,
     onFree: () -> Unit,
     onRename: () -> Unit,
+    onPrivate: () -> Unit,
     onDelete: () -> Unit,
     /** Where it is, for a list that is not one folder's. */
     folder: String = "",
+    /** What a tap does instead of opening it in another application. */
+    onLook: (() -> Unit)? = null,
 ) {
+    val tapped = onLook ?: onOpen
     val choose = stringResource(R.string.photo_pick)
     val opening = stringResource(if (file.within) R.string.file_open else R.string.file_fetch)
     val context = LocalContext.current
@@ -155,8 +177,8 @@ internal fun FileRow(
             .padding(horizontal = 12.dp, vertical = 4.dp)
             .testTag("file-row")
             // A tap opens the file, a long press chooses it; once one is chosen, a tap chooses or drops another.
-            .pointerInput(selecting, file) {
-                detectTapGestures(onLongPress = { onChoose() }, onTap = { if (selecting) onChoose() else onOpen() })
+            .pointerInput(selecting, file, onLook != null) {
+                detectTapGestures(onLongPress = { onChoose() }, onTap = { if (selecting) onChoose() else tapped() })
             }
             // The same without a finger: TalkBack does only what a row says it can.
             .semantics(mergeDescendants = true) {
@@ -165,7 +187,7 @@ internal fun FileRow(
                     selected = chosen
                     onClick(choose) { onChoose(); true }
                 } else {
-                    onClick(opening) { onOpen(); true }
+                    onClick(opening) { tapped(); true }
                 }
             },
         colors = if (chosen) {
@@ -213,7 +235,7 @@ internal fun FileRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (!selecting) FileMenu(file, onOpen, onShare, onSave, onDetails, onFree, onRename, onDelete)
+            if (!selecting) FileMenu(file, onOpen, onShare, onSave, onDetails, onFree, onRename, onPrivate, onDelete)
         }
     }
 }
@@ -228,6 +250,7 @@ private fun FileMenu(
     onDetails: () -> Unit,
     onFree: () -> Unit,
     onRename: () -> Unit,
+    onPrivate: () -> Unit,
     onDelete: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -250,6 +273,7 @@ private fun FileMenu(
                 line("file-free", R.string.file_free, Icons.Default.CloudUpload, onFree)
             }
             line("file-rename", R.string.files_rename_chosen, Icons.Default.Edit, onRename)
+            line("file-private", R.string.private_move, Icons.Default.Lock, onPrivate)
             line("file-delete", R.string.file_delete, Icons.Default.Delete, onDelete)
         }
     }
@@ -363,6 +387,8 @@ internal fun ChosenBar(
     onSave: () -> Unit,
     onSend: () -> Unit,
     onMove: () -> Unit,
+    onCopy: () -> Unit,
+    onPrivate: () -> Unit,
     /** Whether the files chosen are to be always here from now on, or no longer. */
     always: Boolean,
     onAlways: () -> Unit,
@@ -391,7 +417,7 @@ internal fun ChosenBar(
         IconButton(onDelete, Modifier.testTag("files-delete-chosen")) {
             Icon(Icons.Default.Delete, stringResource(R.string.files_delete_chosen))
         }
-        ChosenMenu(onAll, onSave, onSend, onMove, onRename, onVersions, always, onAlways)
+        ChosenMenu(onAll, onSave, onSend, onMove, onCopy, onPrivate, onRename, onVersions, always, onAlways)
     }
 }
 
@@ -402,6 +428,8 @@ private fun ChosenMenu(
     onSave: () -> Unit,
     onSend: () -> Unit,
     onMove: () -> Unit,
+    onCopy: () -> Unit,
+    onPrivate: () -> Unit,
     onRename: (() -> Unit)?,
     onVersions: (() -> Unit)?,
     always: Boolean,
@@ -419,6 +447,8 @@ private fun ChosenMenu(
             line("files-save-chosen", R.string.file_save, Icons.Default.SaveAlt, onSave)
             line("files-send-chosen", R.string.member_send, Icons.Default.PersonAdd, onSend)
             line("files-move-chosen", R.string.move_chosen, Icons.Default.Folder, onMove)
+            line("files-copy-chosen", R.string.copy_chosen, Icons.Default.ContentCopy, onCopy)
+            line("files-private-chosen", R.string.private_move, Icons.Default.Lock, onPrivate)
             line("files-always-chosen", if (always) R.string.always_on else R.string.always_off, Icons.Default.PushPin, onAlways)
             onRename?.let { line("files-rename-chosen", R.string.files_rename_chosen, Icons.Default.Edit, it) }
             onVersions?.let { line("files-versions-chosen", R.string.files_versions_chosen, Icons.Default.History, it) }

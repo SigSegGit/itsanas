@@ -97,8 +97,8 @@
     },
     "scan: a folder is held to the rules of a file": {
       "file": "crates/itsanas-folder/src/scan.rs",
-      "live": "    if folders.split('/').any(is_never_synced) ||",
-      "dead": "    if folders.split('/').any(|one| !one.is_empty() && is_ignored(one)) ||"
+      "live": "|| folders.split('/').any(is_never_synced)",
+      "dead": "|| folders.split('/').any(|one| !one.is_empty() && is_ignored(one))"
     },
     "drive: a folder is held to the rules of a file": {
       "file": "crates/itsanas-drive/src/writes.rs",

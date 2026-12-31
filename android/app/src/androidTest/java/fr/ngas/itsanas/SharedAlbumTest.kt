@@ -105,8 +105,7 @@ class SharedAlbumTest {
         Flows.waitTag(compose, "file-row", "the file is not listed")
         compose.onAllNodesWithTag("file-row")[0].performTouchInput { longClick(percentOffset(0.1f, 0.5f)) }
         Flows.waitTag(compose, "files-more-chosen", "one file chosen offers no menu", 10)
-        Flows.click(compose, "files-more-chosen")
-        Flows.waitTag(compose, "files-send-chosen", "a file chosen cannot be sent to a member", 10)
+        Flows.menu(compose, "files-more-chosen", "files-send-chosen", "a file chosen cannot be sent to a member")
         Flows.click(compose, "files-send-chosen")
         Flows.type(compose, "give-name", friend)
         closeSoftKeyboard()

@@ -199,6 +199,7 @@ impl Backends {
                 home: home.to_owned(),
                 instance: instance.map(str::to_owned),
                 invitation,
+                answered: std::sync::atomic::AtomicBool::new(false),
             }),
         }
     }

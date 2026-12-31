@@ -14,6 +14,9 @@ use std::io::{Read, Write};
 pub(super) const MAX_HEAD: usize = 16 * 1024;
 /// A request body, at most: a form of a few answers is well under 1 KiB.
 pub(super) const MAX_BODY: usize = 64 * 1024;
+/// The body of what is asked of the private folders, at most: a piece of a file
+/// on its way into one, or the names of thousands to move.
+pub(super) const MAX_PIECE: usize = 1024 * 1024;
 
 /// One request, read whole and within the limits.
 #[derive(Debug)]
@@ -60,7 +63,12 @@ pub(super) fn read_request(stream: &mut impl Read) -> Result<Request, u16> {
             .ok_or(400_u16)?,
         _ => return Err(400),
     };
-    if length > MAX_BODY {
+    let most = if request.path.starts_with("/api/private/") {
+        MAX_PIECE
+    } else {
+        MAX_BODY
+    };
+    if length > most {
         return Err(413);
     }
     rest.truncate(length);
@@ -152,11 +160,14 @@ fn parse_head(head: &[u8]) -> Result<Request, u16> {
 /// script it did not serve itself. No CORS header is ever sent: another
 /// origin is not to read anything here, so the browser's default refusal is
 /// the policy.
-pub(super) const SECURITY_HEADERS: [(&str, &str); 5] = [
+pub(super) const SECURITY_HEADERS: [(&str, &str); 6] = [
     ("Cache-Control", "no-store"),
     ("X-Frame-Options", "DENY"),
     ("X-Content-Type-Options", "nosniff"),
     ("Referrer-Policy", "no-referrer"),
+    // A page of any site could show one of these files, and so tell that
+    // ITSaNAS is open here.
+    ("Cross-Origin-Resource-Policy", "same-origin"),
     (
         "Content-Security-Policy",
         "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; frame-ancestors 'none'",

@@ -52,6 +52,7 @@
 
 pub mod error;
 pub mod filler;
+pub mod folder;
 pub mod held;
 pub mod identity;
 pub mod ids;

@@ -18,6 +18,13 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
     private let standing = UILabel()
     /// The words searched, empty when none; what they found is `files`.
     private var asked = ""
+    /// The same as it was typed, and the hidden private folders it opened.
+    private var typed = ""
+    /// Settings can have the search open hidden private folders in the place of
+    /// finding files; and what it says under the field then.
+    private var privately = false
+    private let searchedFor = UILabel()
+    private var hidden: [[String: Any]] = [] { didSet { if !(hidden.isEmpty && oldValue.isEmpty) { layOutHeader() } } }
     /// The list asked for last: an answer that comes after it is an older one.
     private var listing = 0
 
@@ -64,7 +71,9 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
         }
         tableView.accessibilityIdentifier = "files"
         tableView.register(EntryCell.self, forCellReuseIdentifier: "entry")
-        for (label, identifier) in [(told, "files-told"), (standing, "files-standing")] {
+        for (label, identifier) in [
+            (told, "files-told"), (standing, "files-standing"), (searchedFor, "private-search-said"),
+        ] {
             label.numberOfLines = 0
             label.font = .preferredFont(forTextStyle: .footnote)
             label.accessibilityIdentifier = identifier
@@ -75,6 +84,10 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
             search.obscuresBackgroundDuringPresentation = false
             search.searchBar.placeholder = NSLocalizedString("Search the whole account", comment: "")
             search.searchBar.autocapitalizationType = .none
+            // A password of a hidden folder may be typed here: no keyboard is
+            // to correct it, nor learn it.
+            search.searchBar.autocorrectionType = .no
+            search.searchBar.spellCheckingType = .no
             search.searchBar.searchTextField.accessibilityIdentifier = "files-search"
             search.searchBar.delegate = self
             search.searchBar.showsBookmarkButton = true
@@ -160,11 +173,33 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
         let width = tableView.bounds.width - 32
         let header = UIView()
         var below: CGFloat = 0
-        for label in [told, standing] where !(label.text ?? "").isEmpty {
+        for label in [searchedFor, told, standing] where !(label.text ?? "").isEmpty {
             let height = label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
             label.frame = CGRect(x: 16, y: below + 8, width: width, height: height)
             header.addSubview(label)
             below += height + 16
+        }
+        if privately {
+            let again = UIAction(title: NSLocalizedString("Search files again", comment: "")) { [weak self] _ in
+                _ = try? Core.privateSearch(files: true)
+                self?.search(privately: false)
+            }
+            let button = UIButton(type: .system, primaryAction: again)
+            button.accessibilityIdentifier = "private-search-close"
+            button.frame = CGRect(x: 16, y: below, width: width, height: 44)
+            header.addSubview(button)
+            below += 44
+        }
+        for folder in hidden {
+            let line = NSLocalizedString("Open the private folder %@", comment: "")
+            let button = UIButton(type: .system, primaryAction: UIAction(
+                title: String(format: line, folder["title"] as? String ?? "")) { [weak self] _ in
+                    self?.openPrivate(folder["id"] as? String ?? "")
+                })
+            button.accessibilityIdentifier = "hidden-folder"
+            button.frame = CGRect(x: 16, y: below, width: width, height: 44)
+            header.addSubview(button)
+            below += 44
         }
         header.frame = CGRect(x: 0, y: 0, width: tableView.bounds.width, height: below)
         tableView.tableHeaderView = below > 0 ? header : nil
@@ -176,9 +211,66 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
         navigationController?.pushViewController(FilesViewController(folder: "", recent: true), animated: true)
     }
 
+    /// Have the search field as Settings says.
+    private func search(privately now: Bool) {
+        guard isTop, now != privately, let search = navigationItem.searchController else { return }
+        privately = now
+        typed = ""
+        hidden = []
+        search.searchBar.text = ""
+        search.searchBar.searchTextField.isSecureTextEntry = now
+        search.searchBar.placeholder =
+            now
+            ? NSLocalizedString("Password of a hidden folder", comment: "")
+            : NSLocalizedString("Search the whole account", comment: "")
+        searchedFor.text = now ? searchSays : ""
+        layOutHeader()
+        updateSearchResults(for: search)
+    }
+
+    private var searchSays: String {
+        NSLocalizedString("The search opens hidden folders. It searches no file.", comment: "")
+    }
+
+    /// A hidden private folder whose password is what was typed: the way in
+    /// appears, with no need of Enter, once nobody types.
+    private func lookHidden(_ typed: String) {
+        hidden = []
+        searchedFor.text = searchSays
+        layOutHeader()
+        guard typed.count >= 4 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
+            guard self.privately, self.typed == typed else { return }
+            DispatchQueue.global(qos: .userInitiated).async {
+                let said = (try? Core.privateLook(typed)) ?? [:]
+                DispatchQueue.main.async { if self.privately, self.typed == typed { self.looked(said) } }
+            }
+        }
+    }
+
+    private func looked(_ said: [String: Any]) {
+        if said["private"] as? Bool == false { return search(privately: false) }
+        let wait = said["wait"] as? Int ?? 0
+        if wait > 0 {
+            let line = NSLocalizedString("Too many tries. Wait %d s before the next.", comment: "")
+            searchedFor.text = String(format: line, wait)
+            layOutHeader()
+        }
+        hidden = said["found"] as? [[String: Any]] ?? []
+    }
+
+    private func openPrivate(_ id: String) {
+        navigationController?.pushViewController(PageViewController(mode: "settings", folder: id), animated: true)
+    }
+
     /// As the person types: the last letters only, once they pause.
     func updateSearchResults(for search: UISearchController) {
-        let words = (search.searchBar.text ?? "").trimmingCharacters(in: .whitespaces)
+        let raw = search.searchBar.text ?? ""
+        if privately, raw != typed {
+            typed = raw
+            lookHidden(raw)
+        }
+        let words = privately ? "" : raw.trimmingCharacters(in: .whitespaces)
         guard words != asked else { return }
         let isFirst = asked.isEmpty
         asked = words
@@ -384,6 +476,7 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        search(privately: (try? Core.privateSearch()) ?? false)
         reload()
         takeShared()
     }
@@ -483,6 +576,13 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
             field.autocorrectionType = .no
         }
         alert.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel))
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Move to a private folder", comment: ""), style: .default) { _ in
+            var isChosen = false
+            self.work({
+                try Core.privateChoose(paths)
+                isChosen = true
+            }, then: { if isChosen { self.openPrivate("") } })
+        })
         alert.addAction(UIAlertAction(title: NSLocalizedString("Move", comment: ""), style: .default) { _ in
             let to = alert.textFields?.first?.text?.trimmingCharacters(in: .whitespaces) ?? ""
             self.work {
@@ -505,7 +605,7 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
     /// they go once they were handed over.
     private func share(_ paths: [String], from view: UIView) {
         guard !paths.isEmpty else { return }
-        let place = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let place = AppDelegate.out.appendingPathComponent(UUID().uuidString, isDirectory: true)
         var out: [URL] = []
         work(onlyHere: true, {
             for (number, path) in paths.enumerated() {

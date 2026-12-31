@@ -541,3 +541,34 @@ fn red_team_rules_are_read_alike_everywhere_and_a_tie_keeps_more() {
         );
     }
 }
+
+/// A machine that protects what another deletes would list by its name, for
+/// thirty days, a file that went into a private folder; and keeps a file made
+/// since under that name. Sabotage: drop the look at `private::was_moved_in` in
+/// `deletion::protect`; or have it look at the name alone.
+#[test]
+fn red_team_a_file_gone_into_a_private_folder_is_not_kept_in_clear_elsewhere() {
+    let swarm = swarm();
+    swarm.device(PHONE).write("secret.jpg", b"pixels").unwrap();
+    swarm.device(PHONE).write("plain.jpg", b"others").unwrap();
+    swarm.settle_and_check().unwrap();
+    let phone = swarm.device(PHONE).store();
+    let sealed = phone.stat("secret.jpg").unwrap().expect("there");
+    assert!(itsanas_store::private::went(phone, "secret.jpg", &sealed).unwrap());
+    phone.flush_segment().unwrap();
+    swarm.device(PHONE).remove("plain.jpg").unwrap();
+    swarm.settle_and_check().unwrap();
+    let pc = swarm.device(PC).store();
+    assert!(pc.stat("secret.jpg").unwrap().is_none());
+    let kept: Vec<String> = deletion::protected(pc.root()).into_keys().collect();
+    assert_eq!(kept, ["plain.jpg"], "what this machine lists as deleted");
+
+    // Another file of that name is one like any other.
+    let phone = swarm.device(PHONE);
+    phone.write("secret.jpg", b"another").unwrap();
+    swarm.settle_and_check().unwrap();
+    swarm.device(PHONE).remove("secret.jpg").unwrap();
+    swarm.settle_and_check().unwrap();
+    let kept = deletion::protected(pc.root());
+    assert!(kept.contains_key("secret.jpg"), "deleted for good at once");
+}

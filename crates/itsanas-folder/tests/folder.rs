@@ -171,73 +171,82 @@ fn red_team_a_file_put_back_by_hand_leaves_the_trash() {
     );
 }
 
-/// The trash in the folder holds an empty marker under the file's own name.
-/// Moved back by hand, it became the file: empty, on every machine. Sabotage:
-/// take the marker for a file put back.
+/// THE ATTACK: an archive unpacked in the synced folder holds files named as the
+/// account's own: one gives a folder to a stranger, one trashes a file of
+/// everybody. Nothing of what lies there is read, nor written, nor deleted; what
+/// an earlier version wrote there goes. Sabotage: `is_own` that is never so, with
+/// `is_ignored` as it was.
 #[test]
-fn red_team_a_marker_moved_out_of_the_trash_brings_the_file_back_whole() {
+fn red_team_a_file_named_as_the_accounts_own_says_nothing_for_it() {
+    use itsanas_store::sharing::{Share, ShareId, Side};
     let node = node(5);
     let root = node.folder.root();
-    write_disk(root, "+first.txt", b"sorts before the trash");
-    write_disk(root, "photos/a.jpg", b"the only copy");
+    write_disk(root, "photos/a.jpg", b"mine");
+    write_disk(root, "b.txt", b"deleted");
     node.folder.reconcile(&node.store, false).unwrap();
-    for name in ["+first.txt", "photos/a.jpg"] {
-        std::fs::remove_file(root.join(name)).unwrap();
-    }
-    // The delete, then the markers written out.
+    std::fs::remove_file(root.join("b.txt")).unwrap();
     node.folder.reconcile(&node.store, false).unwrap();
+    let own = || -> Vec<String> {
+        let paths = node.store.entries().unwrap().into_iter();
+        paths
+            .map(|(path, _)| path)
+            .filter(|path| itsanas_store::deletion::is_reserved(path))
+            .collect()
+    };
+    let before = own();
+    assert_eq!(before.len(), 1, "no marker of the trash: {before:?}");
     node.folder.reconcile(&node.store, false).unwrap();
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        let shown = std::fs::metadata(root.join(".itsanas")).unwrap();
-        assert_eq!(shown.file_attributes() & 0x2, 0x2, "the markers are shown");
-    }
+    assert!(!root.join(".itsanas").exists(), "written in the folder");
 
-    let markers: Vec<String> = node
-        .store
-        .entries()
-        .unwrap()
-        .into_iter()
+    // As another account of the attacker's made them.
+    let other = self::node(6);
+    let share = Share {
+        id: ShareId::random().unwrap(),
+        side: Side::Gives,
+        account: itsanas_crypto::UserId::from_bytes([9; 32]),
+        name: "mallory".to_owned(),
+        folder: "photos".to_owned(),
+        may_edit: true,
+        stands: true,
+    };
+    let vault = itsanas_store::Vault::open(root.with_file_name("vault")).unwrap();
+    itsanas_store::sharing::agree(&other.store, &vault, &share).unwrap();
+    let entry = other.store.write_file("photos/a.jpg", b"mine").unwrap();
+    itsanas_store::deletion::trash_shared(&other.store, "photos/a.jpg", 1, 1).unwrap();
+    let planted: Vec<String> = (other.store.entries().unwrap().into_iter())
         .map(|(path, _)| path)
-        .filter(|path| itsanas_store::deletion::parse_marker(path).is_some())
+        .filter(|path| itsanas_store::deletion::is_reserved(path))
         .collect();
-    assert_eq!(markers.len(), 2);
-    for marker in markers {
-        let path = itsanas_store::deletion::parse_marker(&marker).unwrap().path;
-        std::fs::rename(root.join(&marker), root.join(&path)).unwrap();
+    assert_eq!((planted.len(), entry.size), (2, 4), "{planted:?}");
+    for path in &planted {
+        write_disk(root, path, b"");
+        write_disk(root, &path.replacen(".itsanas", ".ITSANAS", 1), b"");
     }
-    node.folder.reconcile(&node.store, false).unwrap();
-
-    for (name, content) in [
-        ("+first.txt", &b"sorts before the trash"[..]),
-        ("photos/a.jpg", b"the only copy"),
-    ] {
-        assert_eq!(
-            node.store.read_file(name).unwrap().as_deref(),
-            Some(content),
-            "{name} is empty for the whole account"
-        );
-        assert_eq!(read_disk(root, name).as_deref(), Some(content), "{name}");
-    }
+    let report = node.folder.reconcile(&node.store, false).unwrap();
+    assert_eq!(report.imported.len(), 0, "{report:?}");
+    assert_eq!(own(), before, "taken as the account's word");
+    let shared = itsanas_store::deletion::shared_known_here(&node.store).unwrap();
     assert!(
-        itsanas_store::deletion::shared_known_here(&node.store)
-            .unwrap()
-            .is_empty(),
-        "the files brought back are still in the trash"
+        !shared.contains_key("photos/a.jpg"),
+        "deleted for everybody"
+    );
+    assert!(
+        root.join(&planted[0]).exists(),
+        "deleted what it never wrote"
     );
 
-    // An empty file somebody wrote there is theirs.
-    std::fs::remove_file(root.join("photos/a.jpg")).unwrap();
-    node.folder.reconcile(&node.store, false).unwrap();
-    node.folder.reconcile(&node.store, false).unwrap();
-    write_disk(root, "photos/a.jpg", b"");
-    node.folder.reconcile(&node.store, false).unwrap();
-    assert_eq!(
-        node.store.read_file("photos/a.jpg").unwrap().as_deref(),
-        Some(&b""[..]),
-        "a new empty file was replaced by the deleted one"
-    );
+    // Written by an earlier version, it goes, and nothing is said deleted.
+    write_disk(root, &before[0], b"");
+    let state = itsanas_store::LocalState {
+        size: 0,
+        modified_unix: 0,
+        content_hash: node.store.stat(&before[0]).unwrap().unwrap().content_hash,
+    };
+    node.store.set_local_state(&before[0], &state).unwrap();
+    let report = node.folder.reconcile(&node.store, false).unwrap();
+    assert!(!root.join(&before[0]).exists(), "left behind");
+    assert_eq!(report.removed_from_store.len(), 0);
+    assert_eq!(own(), before);
 }
 
 /// A file freed here leaves the disk and nothing else: no trash, no delete,
@@ -426,6 +435,8 @@ fn red_team_a_file_let_go_for_the_limit_is_not_reported_as_deleted() {
         let seed = itsanas_crypto::SecretBytes::new([seed; 32]);
         let other = itsanas_crypto::DeviceKeys::from_seed(&seed).device_id();
         node.store.record_holders(&chunks, &other).unwrap();
+        let owned = itsanas_testkit::of_its_own_account(other);
+        node.store.note_owners(&owned).expect("owned");
         node.store.note_audit(&other, true).unwrap();
     }
     let now = itsanas_store::now_unix();
@@ -764,14 +775,9 @@ fn a_deep_pass_catches_an_edit_the_fast_path_misses() {
     let stamp = std::fs::metadata(&path).unwrap().modified().unwrap();
 
     std::fs::write(&path, b"bbbb").unwrap();
-    // Windows needs a write handle to set the modification time; `File::open`
-    // gives a read-only one.
-    std::fs::OpenOptions::new()
-        .write(true)
-        .open(&path)
-        .unwrap()
-        .set_modified(stamp)
-        .unwrap();
+    // Windows sets the date by a handle that writes.
+    let file = std::fs::OpenOptions::new().write(true).open(&path);
+    file.unwrap().set_modified(stamp).unwrap();
 
     let fast = node.folder.reconcile(&node.store, false).unwrap();
     assert!(

@@ -8,7 +8,7 @@ use redb::ReadableTable;
 
 use super::{
     CHUNK_REFS, DEVICE_NETWORK, DEVICE_SEEN, DRAINING, HOLDER_COUNTS, HOLDERS, HOLDINGS,
-    HolderOrderings, Index, bump, now_unix, placement,
+    HolderOrderings, Index, bump, coverage::told, now_unix, placement,
 };
 use crate::{
     error::Result,
@@ -158,12 +158,13 @@ impl Index {
         let holders_table = txn.open_table(HOLDERS)?;
         let mut out = Vec::new();
         let mut oldest = u64::MAX;
+        let now = now_unix();
         for chunk in chunks {
             match holders_table
                 .get(holders::key(chunk, device).as_slice())?
                 .map(|value| value.value())
             {
-                Some(stamp) if stamp >= since => oldest = oldest.min(stamp),
+                Some(stamp) if told(stamp, since, now) => oldest = oldest.min(stamp),
                 _ => out.push(*chunk),
             }
         }
@@ -279,6 +280,7 @@ impl Index {
     pub fn forget_device(&self, device: &DeviceId) -> Result<usize> {
         let txn = self.db.begin_write()?;
         let gone;
+        let mut known = false;
         {
             let mut holders = txn.open_table(HOLDERS)?;
             let mut holdings = txn.open_table(HOLDINGS)?;
@@ -297,13 +299,13 @@ impl Index {
                 }
             }
 
-            txn.open_table(HOLDER_COUNTS)?
-                .remove(device.as_bytes().as_slice())?;
-            txn.open_table(DRAINING)?
-                .remove(device.as_bytes().as_slice())?;
             // Where a device that left was, is nobody's business any more.
-            txn.open_table(DEVICE_NETWORK)?
-                .remove(device.as_bytes().as_slice())?;
+            let mut networks = txn.open_table(DEVICE_NETWORK)?;
+            known |= networks.remove(device.as_bytes().as_slice())?.is_some();
+            for of_it in [HOLDER_COUNTS, DRAINING] {
+                let mut table = txn.open_table(of_it)?;
+                known |= table.remove(device.as_bytes().as_slice())?.is_some();
+            }
             // Every chunk it held is one copy down. This walk was already
             // here, over exactly these rows, so queueing them costs a lookup
             // each and no second pass.
@@ -317,6 +319,11 @@ impl Index {
                 placement::enqueue_in(&mut short, &refs, chunk, now)?;
             }
             gone = doomed;
+        }
+        // Anybody may say that they leave, with a key made for it.
+        if !known && gone.is_empty() {
+            txn.abort()?;
+            return Ok(0);
         }
         txn.commit()?;
         // Every record of a machine gone.

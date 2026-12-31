@@ -54,6 +54,7 @@ impl Store {
         if pending.is_empty() || self.must_wait(&pending)? {
             return Ok(None);
         }
+        self.note_counted(&pending)?;
 
         let mut previous = self.index.head_segment()?;
         let mut last = None;
@@ -237,7 +238,9 @@ impl Store {
             )));
         }
         let mut body = envelope.open(self.user.oplog_root())?;
-        body.entries.retain_mut(|entry| entry.operation.fit());
+        // A version nothing can come after would end the file for good.
+        body.entries
+            .retain_mut(|entry| entry.operation.fit() && entry.operation.version().can_grow());
         Ok(body)
     }
 

@@ -280,3 +280,25 @@ fn red_team_a_strangers_fetches_do_not_lock_the_owner_out() {
     let all = (2..60).map(|n| (0..20).filter(|_| ask([198, 51, 100, n])).count());
     assert!(all.sum::<usize>() <= ESCROW_ATTEMPTS_OF_ALL as usize);
 }
+
+/// One line of a household has thousands of /64, each with tries of its own: it
+/// spent those of the name for everybody. Sabotage: count the /64 alone.
+#[test]
+fn red_team_one_line_with_many_addresses_does_not_spend_the_tries_of_a_name() {
+    let directory = directory();
+    let service = CoordService::new(&directory);
+    let limiter = Mutex::new(EscrowLimiter::new());
+    let ask = |from: [u16; 8]| {
+        let username = "nicolas".to_owned();
+        let caller = (device(9).device_id(), Some(std::net::IpAddr::from(from)));
+        let request = Request::GetEscrow { username };
+        let answer = service.handle_from(&request, caller, NOW, &limiter, Instant::now());
+        !matches!(answer.expect("answer"), Response::Refused(_))
+    };
+    let given = (0..60).filter(|n| ask([0x2001, 0xdb8, 1, *n, 0, 0, 0, 1]));
+    assert_eq!(given.count(), 2 * ESCROW_ATTEMPTS as usize);
+    assert!(
+        ask([0x2001, 0xdb8, 2, 0, 0, 0, 0, 1]),
+        "the owner is refused"
+    );
+}

@@ -10,4 +10,4 @@ Every file is named `ITSaNAS-<version>-<platform>`. The others below (`-Windows-
 
 Machines on 0.1.26 or older do not see this update: install it on them once more as above, over the old version (no need to uninstall).
 
-Signed with the ITSaNAS release key (`manifest.txt.sig`); how: [docs/RELEASING.md](https://github.com/SigSegGit/itsanas/blob/main/docs/RELEASING.md).
+The programs and the Android application are signed with the ITSaNAS release key (`manifest.txt.sig`), which every update checks; the Windows installer is not covered by that signature. How: [docs/RELEASING.md](https://github.com/SigSegGit/itsanas/blob/main/docs/RELEASING.md).

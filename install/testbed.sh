@@ -85,7 +85,9 @@ sibling() {
         printf '%s\n' "$HERE/$1"
         return
     fi
-    target="${TMPDIR:-/tmp}/itsanas-$1"
+    # Under a fixed name in /tmp, another user of this machine chooses what runs.
+    target=$(mktemp -d) || die "could not make a temporary directory"
+    target="$target/$1"
     curl -fsSL "$RAW/$1" -o "$target" || die "could not download $1" "Is the network up?"
     printf '%s\n' "$target"
 }

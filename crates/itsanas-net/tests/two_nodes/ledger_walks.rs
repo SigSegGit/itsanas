@@ -56,6 +56,10 @@ fn a_release_rests_on_two_real_peers_and_notices_when_one_stops_holding() {
 
     push_to(&host_one);
     push_to(&host_two);
+    for host in [&host_one, &host_two] {
+        let owned = itsanas_testkit::of_its_own_account(host.store.device_id());
+        author.store.note_owners(&owned).unwrap();
+    }
 
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -497,6 +501,8 @@ fn red_team_a_session_with_nothing_new_does_not_read_every_record_of_the_machine
             session::push(&author.store, &mut client).unwrap();
             itsanas_store::reads::under(author.store.root()) - before
         };
+        // The first sends it all; the second notes that the two agree.
+        cost();
         cost();
         let again = cost();
         // As if a chunk had left this disk since.
@@ -635,4 +641,87 @@ fn red_team_a_host_that_lost_a_blob_behind_its_index_is_caught_by_the_next_due_w
 /// The first live chunk, the one the test above loses.
 fn chunks_victim(author: &Node) -> ChunkId {
     all_live_chunks(&author.store)[0]
+}
+
+/// A file two machines of the account got from a third, each by itself: the
+/// two agree on every round, with nothing to send, and each counts the other
+/// at the first one, not at the ledger's next walk days later. So does a phone
+/// whose program started again in between. Sabotage: leave `restamp_new` out
+/// of a round where the two sides agree, or where they differ elsewhere; or
+/// look at no chunk short of copies the first time.
+#[test]
+fn red_team_a_copy_the_other_machine_got_by_itself_counts_at_the_next_round() {
+    let laptop = node(&alice(), 0xA1);
+    let phone = node(&alice(), 0xA2);
+    let pi = node(&alice(), 0xA3);
+    let meet = |one: &Node, other: &Node| {
+        with_server(other, Pledge::gigabytes(1), |address| {
+            let mut client =
+                PeerClient::connect(address, &one.device, one.store.owner(), None).unwrap();
+            session::round(&one.store, &one.vault, &mut client).unwrap()
+        })
+    };
+    let write = |on: &Node, name: &str| {
+        let body = itsanas_testkit::filler(name, 64 * 1024);
+        on.store.write_file(name, &body).unwrap();
+        on.store.flush_segment().unwrap();
+    };
+    write(&laptop, "before.bin");
+    meet(&phone, &laptop);
+    meet(&pi, &laptop);
+    // The whole walk of the ledger is behind them.
+    meet(&phone, &pi);
+
+    let copies = |of: &Node, name: &str| {
+        let chunk = of.store.stat(name).unwrap().expect("here").chunks[0];
+        let now = itsanas_store::now_unix();
+        of.store.holder_evidence(&chunk, now).unwrap().live
+    };
+    for (name, also) in [("agree.bin", None), ("differ.bin", Some("only-phone.bin"))] {
+        write(&laptop, name);
+        meet(&phone, &laptop);
+        meet(&pi, &laptop);
+        assert_eq!(copies(&phone, name), 1, "{name}: fixture");
+        if let Some(also) = also {
+            write(&phone, also);
+        }
+        meet(&phone, &pi);
+        assert_eq!(copies(&phone, name), 2, "{name}: the other has it too");
+    }
+
+    let many: Vec<String> = (0..200).map(|at| format!("many/{at}")).collect();
+    for name in &many {
+        laptop.store.write_file(name, name.as_bytes()).unwrap();
+    }
+    write(&laptop, "restarted.bin");
+    meet(&phone, &laptop);
+    meet(&pi, &laptop);
+    let Node {
+        dir,
+        store,
+        vault,
+        device,
+    } = phone;
+    drop(store);
+    let store = Store::open_for_testing(
+        dir.path().join("store"),
+        UserKeys::derive(&alice()),
+        DeviceKeys::from_seed(&device.seed()),
+        ChunkerConfig::default(),
+    )
+    .expect("opened again");
+    let phone = Node {
+        dir,
+        store,
+        vault,
+        device,
+    };
+    meet(&phone, &pi);
+    assert_eq!(
+        copies(&phone, "restarted.bin"),
+        2,
+        "a program started again"
+    );
+    let counted = many.iter().filter(|name| copies(&phone, name) == 2);
+    assert_eq!(counted.count(), many.len(), "not the worst alone");
 }

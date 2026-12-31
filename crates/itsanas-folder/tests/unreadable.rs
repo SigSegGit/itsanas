@@ -220,3 +220,43 @@ fn red_team_a_spelling_is_not_forgotten_while_its_folder_cannot_be_read() {
     let kept = node.store.list().unwrap();
     assert_eq!(kept, ["Photos/a.jpg", "photos/b.jpg"]);
 }
+
+/// THE LOSS: an edit of the same size within the same second, which a pass
+/// that does not read every file misses, with a change of another machine arriving before
+/// the deep pass: it was written over, or deleted with the file, and nobody had
+/// it any more. Sabotage: decide on the hash of the ledger; or delete what the
+/// trash names without reading it.
+#[test]
+fn red_team_an_edit_the_fast_path_misses_is_not_written_over_nor_deleted() {
+    let hidden_edit = |node: &Node| {
+        let path = node.folder.root().join("a.txt");
+        node.write("a.txt", "aaaa");
+        node.pass();
+        let stamp = std::fs::metadata(&path).unwrap().modified().unwrap();
+        std::fs::write(&path, b"mine").unwrap();
+        let file = std::fs::OpenOptions::new().write(true).open(&path);
+        file.unwrap().set_modified(stamp).unwrap();
+        path
+    };
+    // Changed elsewhere.
+    let changed = node();
+    let path = hidden_edit(&changed);
+    changed.store.write_file("a.txt", b"theirs").unwrap();
+    let report = changed.folder.reconcile(&changed.store, false).unwrap();
+    let (_, copy) = &report.kept_both[0];
+    let copy = changed.folder.root().join(copy);
+    assert_eq!(std::fs::read(copy).unwrap(), b"mine");
+    assert_eq!(std::fs::read(path).unwrap(), b"theirs");
+    // Deleted elsewhere: an edit wins over a delete.
+    let deleted = node();
+    let path = hidden_edit(&deleted);
+    deleted.store.remove_file("a.txt").unwrap();
+    deleted.folder.reconcile(&deleted.store, false).unwrap();
+    assert_eq!(std::fs::read(path).unwrap(), b"mine");
+    // Put in this machine's trash, by a command.
+    let trashed = node();
+    let path = hidden_edit(&trashed);
+    itsanas_store::trash::put(&trashed.store, "a.txt", itsanas_store::now_unix(), 30).unwrap();
+    trashed.folder.reconcile(&trashed.store, false).unwrap();
+    assert_eq!(std::fs::read(path).unwrap(), b"mine");
+}

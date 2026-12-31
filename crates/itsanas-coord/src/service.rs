@@ -352,24 +352,33 @@ impl<'a> CoordService<'a> {
         }
         // By who asks: with one count for a name, whoever knew it spent each
         // new window, and its owner, every machine lost, never recovered.
-        let asked = match from {
-            None => username.to_owned(),
-            Some(from) => {
-                let from = crate::server::address_key(from);
-                let veiled = self.directory.veiled(from.as_bytes())?;
-                format!("{username}\n{}", DeviceId::from_bytes(veiled).to_hex())
+        let mut asked = vec![(username.to_owned(), ESCROW_ATTEMPTS)];
+        if let Some(from) = from {
+            let by = |who: &str| -> Result<String> {
+                let veiled = self.directory.veiled(who.as_bytes())?;
+                let veiled = DeviceId::from_bytes(veiled).to_hex();
+                Ok(format!("{username}\n{veiled}"))
+            };
+            asked = vec![(by(&crate::server::address_key(from))?, ESCROW_ATTEMPTS)];
+            // One line of a household is given many /64.
+            if let Some(block) = crate::server::block_key(from) {
+                asked.push((by(&block)?, 2 * ESCROW_ATTEMPTS));
             }
-        };
-        let allowed = self.directory.count_escrow_attempt(
-            &asked,
-            now_unix,
-            self.share_of(ESCROW_ATTEMPTS),
-            ESCROW_WINDOW.as_secs(),
-            ESCROW_TRACKED,
-        )?;
+        }
+        for (asked, most) in asked {
+            if !self.directory.count_escrow_attempt(
+                &asked,
+                now_unix,
+                self.share_of(most),
+                ESCROW_WINDOW.as_secs(),
+                ESCROW_TRACKED,
+            )? {
+                return Ok(false);
+            }
+        }
         // Only what the asker's own count let through is the name's: refused
         // ones spent it for everybody.
-        Ok(allowed && limiter().allow(username, now))
+        Ok(limiter().allow(username, now))
     }
 
     /// Answer one request from `caller`, at wall-clock `now_unix`.

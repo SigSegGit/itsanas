@@ -35,6 +35,8 @@ fn a_file_this_device_made_and_released_is_still_listed_and_still_fetchable() {
     for _ in 0..itsanas_store::holders::SAFE_TO_RELEASE {
         let host = DeviceKeys::generate().expect("device key").device_id();
         store.record_holders(&chunks, &host).expect("record");
+        let owned = itsanas_testkit::of_its_own_account(host);
+        store.note_owners(&owned).expect("owned");
         store.note_audit(&host, true).expect("audit");
     }
 

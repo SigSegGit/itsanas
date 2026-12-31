@@ -426,6 +426,10 @@ fn red_team_a_file_no_sealed_log_names_is_not_let_go_of() {
             let (vm, _) = put_back(first, 0xA9);
             let off = node(&alice(), 0xAA).store.device_id();
             vm.store.admit_member(&off, false).unwrap();
+            for host in [&one, &two] {
+                let host = host.store.device_id();
+                vm.store.admit_member(&host, false).unwrap();
+            }
             let round = |address| {
                 let mut client =
                     PeerClient::connect(address, &vm.device, vm.store.owner(), None).unwrap();

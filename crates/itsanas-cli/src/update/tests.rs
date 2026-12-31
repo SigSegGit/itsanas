@@ -560,6 +560,25 @@ fn the_daily_look_follows_the_setting() {
     assert!(!world.home.join(NOTICE_FILE).exists());
 }
 
+/// THE ATTACK: a source that gives an old signed release for the newest: the
+/// notice of the one seen the day before went, and the person read that
+/// nothing was newer. Sabotage: take it away whatever version it names.
+#[test]
+fn red_team_an_older_release_served_again_hides_no_newer_one() {
+    let world = World::new();
+    world.publish("0.2.0", NEW_PROGRAM);
+    let mut updater = world.updater();
+    let notified = daily(&world.home, &updater, Updates::Notify).expect("notify");
+    assert_eq!(notified, Daily::Notified(version("0.2.0")));
+    world.publish("0.0.1", NEW_PROGRAM);
+    let again = daily(&world.home, &updater, Updates::Notify).expect("again");
+    assert_eq!(again, Daily::Notified(version("0.2.0")));
+    // Installed since, by hand.
+    updater.running = version("0.2.0");
+    daily(&world.home, &updater, Updates::Notify).expect("after");
+    assert!(!world.home.join(NOTICE_FILE).exists());
+}
+
 /// The target an update downloads is the machine's own: a wrong answer
 /// installs a binary that cannot run, or never updates a covered machine.
 /// Checked against the standard library's own reading of the platform, on

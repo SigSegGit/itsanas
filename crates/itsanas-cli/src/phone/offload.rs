@@ -202,11 +202,11 @@ fn prove(
     if originals.is_empty() {
         return Ok((Vec::new(), None));
     }
-    let mut proofs = vec![0_usize; originals.len()];
+    let mut proofs = vec![itsanas_store::holders::Proofs::default(); originals.len()];
     let mut met = BTreeSet::from([node.store.device_id()]);
     let mut asked = 0;
     for (target, pinned) in targets {
-        if asked == MOST_ASKED || proofs.iter().all(|proofs| *proofs >= PROOFS) {
+        if asked == MOST_ASKED || proofs.iter().all(|proofs| proofs.count() >= PROOFS) {
             break;
         }
         if pinned.is_some_and(|device| met.contains(&device)) {
@@ -220,12 +220,16 @@ fn prove(
             continue;
         }
         let _ = node.introduce(&mut client, itsanas_discover::now_unix());
+        let own = node.store.is_member(&peer)?;
+        let account = node.store.owner_of(&peer)?;
         for (original, proofs) in originals.iter().zip(&mut proofs) {
-            if *proofs >= PROOFS {
+            if proofs.count() >= PROOFS {
                 continue;
             }
             match client.holds_all(node.store.owner(), &original.tests[asked]) {
-                Ok(whole) => *proofs += usize::from(whole),
+                Ok(false) => {}
+                Ok(true) if own => proofs.met_own(),
+                Ok(true) => proofs.met(account),
                 // The line, not an answer: the rest is asked of another.
                 Err(_) => break,
             }
@@ -235,7 +239,7 @@ fn prove(
     let proved = originals
         .into_iter()
         .zip(proofs)
-        .filter(|(_, proofs)| *proofs >= PROOFS)
+        .filter(|(_, proofs)| proofs.count() >= PROOFS)
         .map(|(original, _)| original.path)
         .collect();
     Ok((proved, Some(asked)))
