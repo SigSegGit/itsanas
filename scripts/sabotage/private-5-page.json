@@ -22,8 +22,8 @@
     },
     "an answer has two seconds": {
       "file": "crates/itsanas-cli/src/desk.rs",
-      "live": "let reads = reader.get_ref();",
-      "dead": "let reads = &stream;"
+      "live": "    reads.set_read_timeout(Some(what.waits())).ok()?;\n",
+      "dead": "    let _ = (reads, what.waits());\n"
     }
   }
 }

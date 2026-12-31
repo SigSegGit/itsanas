@@ -238,6 +238,13 @@
         <h2 id="st-h-private">Private folders</h2>
         <p class="help">Folders that open with a password of their own, shown or hidden.</p>
         <div class="controls"><a class="button" href="/private">Open the private folders</a></div>
+        <div class="field" role="radiogroup" aria-labelledby="st-search-label">
+          <span class="label" id="st-search-label">What you type in a search</span>
+          <label class="choice"><input type="radio" name="search-for" value="files" checked> <span>Search: finds files</span></label>
+          <label class="choice"><input type="radio" name="search-for" value="private"> <span>Private: opens a hidden folder by its password</span></label>
+          <label class="choice" id="st-search-keep-line" hidden><input type="checkbox" id="st-search-keep"> <span>Stay on Private after this session</span></label>
+          <p class="help">Private goes back to Search when ITSaNAS closes, or after 15 minutes without use. Passwords that open nothing are counted: after five, each next try waits longer, up to an hour.</p>
+        </div>
       </section>
       <section class="card" data-feature="photos" aria-labelledby="st-h-photos">
         <h2 id="st-h-photos">Photos</h2>

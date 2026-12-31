@@ -344,6 +344,11 @@
     <string name="outside_not_there">无法移到那里。</string>
     <string name="unsaved_title">%1$s 尚未存入你的账户</string>
     <string name="unsaved_text">%1$s 它保留在此手机上，打开 ITSaNAS 时会重试。</string>
+    <string name="private_search_hint">隐藏文件夹的密码</string>
+    <string name="private_search_said">搜索框用于打开隐藏的文件夹，不搜索文件。</string>
+    <string name="private_search_close">重新搜索文件</string>
+    <string name="private_search_wait_s">尝试次数过多。请等待 %1$d 秒后再试。</string>
+    <string name="private_search_wait_min">尝试次数过多。请等待 %1$d 分钟后再试。</string>
     <string name="private_open">打开私密文件夹 %1$s</string>
     <string name="private_title">私密文件夹</string>
     <string name="private_move">移到私密文件夹</string>

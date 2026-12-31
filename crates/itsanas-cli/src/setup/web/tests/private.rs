@@ -139,6 +139,14 @@ fn red_team_the_page_never_says_that_there_is_a_hidden_folder() {
             };
             assert_eq!(of(&id), of(&none), "{act} tells it apart");
         }
+        // A search is for files until Settings says otherwise.
+        let said = asked(page, "/look", &format!("words={PASSPHRASE}"));
+        assert_eq!(
+            said,
+            serde_json::json!({ "private": false, "found": [], "wait": 0 })
+        );
+        let mode = asked(page, "/search", "private=true&keep=false");
+        assert_eq!(mode, serde_json::json!({ "private": true, "keep": false }));
         for typed in ["Secret", "un autre mot"] {
             let found = asked(page, "/look", &format!("words={}", typed.replace(' ', "+")));
             assert_eq!(found["found"], serde_json::json!([]), "{typed}");
@@ -155,7 +163,9 @@ fn red_team_the_page_never_says_that_there_is_a_hidden_folder() {
 fn red_team_nobody_but_the_page_asks_about_private_folders() {
     with_folders(|page, _| {
         let host = page.host();
-        for act in ["", "/look", "/files", "/piece/0", "/take", "/chosen"] {
+        for act in [
+            "", "/look", "/search", "/files", "/piece/0", "/take", "/chosen",
+        ] {
             let path = format!("/api/private{act}");
             let reply = page.send("POST", &path, &[("Host", &host)], "words=un+mot+long");
             assert_eq!(reply.status, 403, "{act}");

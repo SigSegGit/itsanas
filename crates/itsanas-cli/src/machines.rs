@@ -330,6 +330,8 @@ mod tests {
         laptop
             .take_places(&phone.place_rows().expect("rows"))
             .expect("take");
+        // What the phone said, it said since.
+        let now = itsanas_discover::now_unix();
         let running = env!("CARGO_PKG_VERSION");
         let said = status_lines(&laptop, now).expect("lines");
         assert!(

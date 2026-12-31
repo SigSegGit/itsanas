@@ -101,8 +101,7 @@
     $('st-send-go').addEventListener('click', sendFiles);
     $('st-files-show').addEventListener('click', function () { files(null, ''); });
     let typed = 0;
-    $('st-files-filter').addEventListener('input', function () {
-      lookHidden($('st-files-filter'), $('st-files-hidden'), toPrivate);
+    setupSearchChoice($('st-files-filter'), $('st-files-hidden'), function () {
       clearTimeout(typed);
       typed = setTimeout(function () { files(null, ''); }, 250);
     });

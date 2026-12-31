@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-30 — 3073 test functions across 59 binaries, 29 of them
-`#[ignore]`d, plus 2 doctests. 1676 are red-team tests.**
+**Last updated: 2026-12-30 — 3081 test functions across 59 binaries, 29 of them
+`#[ignore]`d, plus 2 doctests. 1682 are red-team tests.**
 
-**2789 of the 3073 tests have an entry of their own on this page** — an *entry*,
+**2797 of the 3081 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 20 |
 | `itsanas-tls` unit | 31 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 394 |
+| `itsanas-store` unit | 395 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 64 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -169,14 +169,14 @@ guarantee and is not one.
 | `itsanas-net` unit | 104 |
 | `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 135 (1 `#[ignore]`d) |
 | `itsanas-net` relay (`tests/relay.rs`) | 7 |
-| `itsanas-net` eviction (`tests/eviction.rs`) | 4 |
+| `itsanas-net` eviction (`tests/eviction.rs`) | 6 |
 | `itsanas-net` placement (`tests/placement/main.rs`) | 26 |
 | `itsanas-placement` unit | 87 |
 | `itsanas-ledger` unit | 5 |
 | `itsanas-ledger` agreement (`tests/agreement.rs`) | 10 |
 | `itsanas-ledger` book (`tests/book/main.rs`) | 63 |
 | `itsanas-coord` unit | 237 (1 `#[ignore]`d) |
-| `itsanas-coord` integration (`tests/coordinator/main.rs`) | 42 |
+| `itsanas-coord` integration (`tests/coordinator/main.rs`) | 43 |
 | `itsanas-coordinator` unit | 7 |
 | `itsanas-coordinator` crash (`tests/crash.rs`) | 2 |
 | `itsanas-discover` unit | 52 |
@@ -190,7 +190,7 @@ guarantee and is not one.
 | `itsanas-folder` private folders (`tests/private.rs`) | 1 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 7 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 888 (3 `#[ignore]`d) |
+| `itsanas-cli` unit | 892 (3 `#[ignore]`d) |
 | `itsanas-android` unit | 38 |
 | `itsanas-ios` unit | 30 |
 | `itsanas-drive` unit | 41 |
@@ -233,14 +233,14 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `wire` | peer and coordinator framing, versions, verb numbering | 16 |
 | `tls` | handshakes, session limits | 9 |
 | `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 115 |
-| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 159 |
-| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 170 |
+| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 160 |
+| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 172 |
 | `placement-audit` | where copies go, audits, reliability, release | 76 |
 | `ledger` | what several coordinators agree on | 93 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
-| `peers-sync` | two nodes over sockets, logs and convergence | 260 |
+| `peers-sync` | two nodes over sockets, logs and convergence | 261 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 152 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 593 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 595 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -512,7 +512,7 @@ The proxy the tests of a poor network put between two real nodes.
 
 ---
 
-# `itsanas-store` — unit tests (346, plus the 48 vault tests below)
+# `itsanas-store` — unit tests (347, plus the 48 vault tests below)
 
 | Test | What it proves |
 | --- | --- |
@@ -1035,6 +1035,7 @@ Two machines filling and deleting them apart: `albums` in `phone/`. Plan `script
 | **`red_team_a_chunk_a_file_names_again_is_there_and_live`** | A chunk set apart that a file names again, made here or listed, is served and counted as before. Sabotaged (`private-2-store.json`): red. |
 | **`red_team_a_new_file_of_the_same_name_is_not_set_apart_when_it_is_deleted`** | A file made later under the same name is another: deleted, it keeps its history. Sabotaged (`private-2-store.json`): red. |
 | **`red_team_what_is_destroyed_leaves_no_byte_on_the_disk`** | Destroyed, none of the old bytes is in the store or in the vault, and the rest of the store is whole. Sabotaged (`private-2-store.json`): red. |
+| **`red_team_nothing_is_destroyed_that_a_version_not_taken_yet_is_made_of`** | What another machine wrote again, listed here and not taken yet, is not destroyed with the old copies of a private folder; and nothing is, while a log of the account is not whole here. Sabotaged (`scripts/sabotage/attack-store.json`): red. |
 
 ## `activity` — which machine changed what, and when (`catalogue/`) (2)
 
@@ -1582,7 +1583,7 @@ and is catalogued with that crate.
 | **`red_team_a_strangers_long_log_is_not_read_whole`** | One page a session of a chain signed by a key off the roster, and the sibling's log is applied without waiting for it. Sabotaged (`scripts/sabotage/whole-restore.json`): red. |
 | **`red_team_a_host_that_invents_devices_fills_nothing`** | Of a hundred chains signed by keys made for it, a host has a few kept, one page of each and once; the sibling's log is read. Sabotaged (`scripts/sabotage/audit-2b.json`): red. |
 
-# `itsanas-net` — two-node tests (138)
+# `itsanas-net` — two-node tests (140)
 
 Real stores, real chunking, real sealing, real signatures, real TCP.
 `tests/two_nodes/`.
@@ -1667,6 +1668,7 @@ Real stores, real chunking, real sealing, real signatures, real TCP.
 | **`two_nodes_sync_a_file_over_a_real_socket`** | The M4 exit criterion. |
 | **`red_team_an_audit_answered_away_is_no_failed_audit`** | A host whose vault disk is away answers an audit with `Refused(HOSTING_AWAY)` ("this machine's hosting disk is away; ask again later"). The audit client maps that refusal to `Err`, the same as an unreachable host, never to a failed audit that would count against it. Sabotaged (refusal read as a failed audit): red. |
 | **`red_team_a_trickled_handshake_is_cut_off_by_the_node_listener`** | The deadline is unit-tested in `itsanas-tls`; this proves the node's listener applies it. Going back to plain `accept` left every other test green, which is how the Rodin audit of 2026-09-17 found the gap. Fails when the listener ignores its deadline. |
+| **`red_team_one_device_leaves_connections_to_the_others`** | One device key is served eight connections at once, and another device is answered meanwhile. Sabotaged (`scripts/sabotage/attack-connections.json`): red. |
 | **`red_team_a_peer_says_its_application_mode_as_it_is_and_an_older_one_is_never_asked`** | `AppMode` (protocol 13, HANDOVER §8 00) answers the host's own switch, on and off, and a host at 12 with the switch on is never asked: the client reads `None`, and the connection still serves the round after the question. A machine that says `on` is dialled every minute by its peers in application mode, so a wrong answer either way costs copies or a dial storm. Sabotaged (the answer `on` whatever the switch; the client's `spoken < 13` gate removed): red each. |
 | **`red_team_a_peer_speaking_protocol_5_is_never_asked_for_presences`** | A machine not yet on protocol 6 does not know `Presences`: asking costs a refusal a round, or a dropped connection if it misparses. `PeerService::speaking_at_most(5)` stands in for it and a counting `Relay` records every question: a v6 service is asked once (the control), a v5 one never, and the client reads its silence as `None`. Sabotaged (the client's `spoken < 6` gate removed): red. |
 | **`red_team_connections_that_say_nothing_do_not_stop_a_node_serving_others`** | The listener served one connection at a time, so one silent TCP connection held it for the thirty-second read timeout, and one every thirty seconds made the node undialable for everybody, for free. Harmless on a home network, an off switch on a forwarded port. With three silent connections open, an honest peer must authenticate and get an answer within five seconds. Fails, after thirty seconds, when the listener is made serial again. |
@@ -1764,6 +1766,8 @@ Real sockets. `tests/eviction.rs`.
 | --- | --- |
 | **`red_team_a_peer_speaking_protocol_9_is_never_asked_to_evict`** | `PeerClient::may_evict` returns `None` below protocol 10 and sends nothing. |
 | **`red_team_only_the_device_tls_proved_speaks_for_the_account_on_the_wire`** | A device presenting another account's name is refused; the account comes from the TLS-proved device, never from the request. |
+| **`red_team_every_host_is_told_to_let_go_of_what_went_private`** | The old copies of what went into a private folder are marked for deletion on every host, one that has everything too, and a record of a chunk the host never had holds back none of the others. Sabotaged (`scripts/sabotage/attack-hosts.json`): red. |
+| **`red_team_a_chunk_given_to_nobody_is_not_said_to_be_held`** | A machine asked for a chunk it gives to nobody says it lacks it, so nobody counts it as a copy. Sabotaged (`scripts/sabotage/attack-hosts.json`): red. |
 
 # `itsanas-net` — availability-aware placement (`tests/placement/`) (26)
 
@@ -1912,7 +1916,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_the_only_copy_in_a_country_is_not_let_go`** | With copies kept in countries apart, a full host releases one only when its country has another. Sabotaged (`scripts/sabotage/countries.json`): red. |
 | **`red_team_a_choice_of_countries_holds_from_the_pull_that_brings_it`** | A choice made on another machine shuts out a host nobody asked about as soon as it is pulled, and "anywhere" lets it in again. Sabotaged (`scripts/sabotage/countries.json`): red. |
 
-# `itsanas-cli` — unit tests (888)
+# `itsanas-cli` — unit tests (892)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -3547,21 +3551,25 @@ uses it today: `itsanas daemon` prints the interval, the scope and the reason.
 | **`red_team_what_stays_in_clear_is_said_before_a_file_goes_in`** | A file going into a private folder is refused, until told anyway, while the same content is under another name or in a folder another account reads; both are named. Sabotaged (`private-3-cli.json`): red. |
 | **`red_team_what_a_file_was_is_given_to_nobody_and_can_be_destroyed`** | Once a file is private, no machine of the account and no host gives its old chunks to anybody, and `itsanas private destroy` leaves none of their bytes. Sabotaged (`private-3-cli.json`): red. |
 | **`red_team_a_photo_that_goes_private_leaves_the_albums_too`** | A photo that goes into a private folder is in no shared album any more. Sabotaged (`private-3-cli.json`): red. |
-| **`red_team_a_code_is_not_found_by_typing_them_all_nor_kept_out_by_searches`** | What is only digits, typed in a search, is tried 163 times a day at most, counted apart from the words searched. Sabotaged (`private-3-cli.json`): red. |
-| **`red_team_many_folders_with_a_code_are_not_as_many_chances`** | With fifty hidden folders one code in two hundred opens one: the wait between two codes typed in a search is fifty times longer. Sabotaged (`private-3-cli.json`): red. |
+| **`red_team_typing_every_code_in_a_search_takes_a_year`** | Typed one after the other in a search set to Private, 84 passwords are tried in three days, and five are free again the next day. Sabotaged (`private-3-cli.json`): red. |
+| **`red_team_opening_one_folder_gives_back_no_try_of_another`** | A password that opens a folder gives back its own try and none before it, nor one another window made meanwhile. Sabotaged (`private-3-cli.json`): red. |
 | **`red_team_a_file_renamed_as_another_gets_a_name_of_its_own`** | A file given the name of another gets a number, whatever the case; its own name written otherwise is free. Sabotaged (`scripts/sabotage/private-3-cli.json`): red. |
 | **`red_team_a_file_renamed_apart_leaves_the_folder_whole`** | A file two machines renamed apart, moved out once, is in the folder under neither name. Sabotaged (`scripts/sabotage/private-3-cli.json`): red. |
 | **`red_team_two_folders_of_one_title_are_told_apart_by_their_number`** | A command that names one of two folders of one title does nothing and says their numbers. Sabotaged (`scripts/sabotage/private-3-cli.json`): red. |
 | `a_file_put_in_a_folder_is_waited_for` | What seals a whole file is waited for longer than an ordinary question. |
 | **`red_team_a_hidden_folder_opens_by_its_password_typed_in_a_search`** | Typed in a search, the password of a hidden folder opens it; anything else gets the same empty answer, a password of a folder that is shown too. Sabotaged (`scripts/sabotage/private-3-cli.json`): red. |
-| **`red_team_a_search_is_no_way_to_guess_a_password`** | Typing at random soon tries nothing, the right password included, and the same word again costs no try. Sabotaged (`scripts/sabotage/private-3-cli.json`): red. |
+| **`red_team_a_search_is_no_way_to_guess_a_password`** | On Private, the sixth password that opens nothing waits, the right one included, and as long with no hidden folder; the same one again costs no try. Sabotaged (`scripts/sabotage/private-3-cli.json`): red. |
+| `a_password_typed_slowly_is_one_try` | A password tried at each pause of the typing is one try, not one for each beginning. Sabotaged (`private-3-cli.json`): red. |
+| **`red_team_two_hidden_folders_with_one_password_open_together`** | A second hidden folder with the password of another is made without a word, and both open. Sabotaged (`private-3-cli.json`): red. |
+| **`red_team_a_folder_s_card_is_no_way_to_guess_its_password`** | After five wrong passwords of a shown folder, the right one waits too. |
 | **`red_team_no_question_about_a_private_folder_is_written_with_its_secrets`** | Whatever was asked, no question written in the home holds a key, a name or a password, nor the words of a search. Sabotaged (`scripts/sabotage/private-3-cli.json`): red. |
 
 ## `private::tries` — how often a password is tried (2)
 
 | Test | What it proves |
 | --- | --- |
-| **`red_team_typing_at_random_in_a_search_soon_tries_nothing`** | Half a day of typing every thirty seconds tries 379 words, and opening a folder gives the tries back. Sabotaged (`scripts/sabotage/private-3-cli.json`): red. |
+| **`red_team_a_search_for_files_never_tries_a_password`** | On Search, fifty searches try no password, ask the account nothing and count nothing. Sabotaged (`private-3-cli.json`): red. |
+| `a_search_is_for_files_until_said_otherwise_and_again_after_the_session` | Private ends with the session, 15 minutes without use, or stays when that was asked; back on Search there is nothing to stay on. Sabotaged (`private-3-cli.json`): red. |
 | **`red_team_wrong_passwords_of_a_folder_wait_longer_and_longer`** | Five wrong passwords cost nothing, each after them doubles the wait up to an hour, kept when the program is started again. Sabotaged (`scripts/sabotage/private-3-cli.json`): red. |
 
 ## `keeping` — what a device holds when it cannot hold everything (9)
@@ -5527,7 +5535,7 @@ Work not released; its tests are listed here when it is.
 | `an_account_deleted_at_one_is_deleted_at_all` | Registered at one and deleted at another, the account is gone from all three, and each says it was deleted. |
 | **`red_team_a_stranger_is_no_coordinator`** | A device with no seat is refused the state and cannot join; who the coordinators are is told to anybody. Sabotaged (`scripts/sabotage/many-coordinators.json`: a stranger answered as a coordinator): red. |
 
-# `itsanas-coord` — claims, directory, accounting (74)
+# `itsanas-coord` — claims, directory, accounting (75)
 
 Catalogued by property rather than test by test: the crate is a library with no
 server yet, and what matters is which rule each group of tests pins down.

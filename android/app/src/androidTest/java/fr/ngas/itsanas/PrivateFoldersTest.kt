@@ -77,11 +77,32 @@ class PrivateFoldersTest {
         compose.waitUntil(60_000) { compose.onAllNodesWithTag("file-row").fetchSemanticsNodes().isEmpty() }
         Intents.release()
         Flows.addFile(compose, "other.txt")
-        Flows.type(compose, "files-search", "not its word")
+        // A search for files: its password is words like others.
+        Flows.type(compose, "files-search", SECRET)
+        E2e.pause(3_000)
+        assertFalse("a search for files opens it", Flows.has(compose, "hidden-folder"))
+        Flows.click(compose, "search-clear")
+
+        Flows.click(compose, "files-settings")
+        E2e.waitFor("Settings says nothing of the search") { E2e.visible("input[name=search-for][value=private]") }
+        E2e.tap("input[name=search-for][value=private]")
+        E2e.waitFor("Private is not chosen") { E2e.visible("#st-search-keep-line") }
+        androidx.test.espresso.Espresso.pressBack()
+        Flows.waitTag(compose, "private-search", "the search still finds files")
+        Flows.type(compose, "private-search", "not its word")
         E2e.pause(3_000)
         assertFalse("another word opens it", Flows.has(compose, "hidden-folder"))
-        Flows.click(compose, "search-clear")
-        Flows.type(compose, "files-search", SECRET)
+        Flows.click(compose, "private-search-close")
+        Flows.waitTag(compose, "files-search", "no way back to the search of files")
+        Native.privateSearch(false).let { assertFalse(org.json.JSONObject(it).getBoolean("private")) }
+
+        Flows.click(compose, "files-settings")
+        E2e.waitFor("Settings says nothing of the search") { E2e.visible("input[name=search-for][value=private]") }
+        E2e.tap("input[name=search-for][value=private]")
+        E2e.waitFor("Private is not chosen") { E2e.visible("#st-search-keep-line") }
+        androidx.test.espresso.Espresso.pressBack()
+        Flows.waitTag(compose, "private-search", "the search still finds files")
+        Flows.type(compose, "private-search", SECRET)
         Flows.waitTag(compose, "hidden-folder", "its password typed in the search shows no way in")
         Flows.click(compose, "hidden-folder")
         E2e.waitFor("the folder did not open") { folderShown("Papers") && E2e.textOf("#files").contains(name) }

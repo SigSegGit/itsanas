@@ -15,6 +15,12 @@ pub enum StoreError {
     #[error("i/o error: {0}")]
     BareIo(#[from] std::io::Error),
 
+    /// Nothing is destroyed for good on what part of the logs say.
+    #[error(
+        "nothing was destroyed: this machine does not have the whole log of another of yours. Have both on, sync, and try again"
+    )]
+    LogsNotWhole,
+
     #[error("cryptographic failure: {0}")]
     Crypto(#[from] CryptoError),
 

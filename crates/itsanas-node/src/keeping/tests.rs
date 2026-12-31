@@ -90,8 +90,8 @@ fn sync(small: &Machine, big: &Machine, keeping: &Keeping) -> KeepingReport {
 /// and a second thread to prove the same thing about the *choice*; the
 /// ledger is the input the decision reads, so it is written directly.
 /// `content_is_not_released_until_two_other_machines_have_it` is where the
-/// threshold itself is tested.
-fn note_a_second_holder(machine: &Machine) {
+/// threshold itself is tested. `peer` is the server of the test.
+fn note_a_second_holder(machine: &Machine, peer: &Machine) {
     let held: Vec<_> = machine
         .store
         .entries()
@@ -104,8 +104,7 @@ fn note_a_second_holder(machine: &Machine) {
         .store
         .record_holders(&held, &elsewhere)
         .expect("record");
-    // And it has answered a challenge, which is what makes the claim count.
-    // Without this line the helper fabricates exactly the forged record an
+    // And it has answered a challenge: without this line the helper fabricates exactly the forged record an
     // attacker writes with `Request::Hosted`: a device that has been heard
     // from and has never proved it stores anything. `Store::release` used
     // to accept that, and these tests passed *because* it did.
@@ -113,7 +112,8 @@ fn note_a_second_holder(machine: &Machine) {
     // proof, and one member alone would have the others' logs refused.
     let now = itsanas_store::now_unix();
     let holders = machine.store.held_by_each(now).expect("holders");
-    for device in holders.iter().map(|held| &held.device) {
+    let peer = peer.store.device_id();
+    for device in holders.iter().map(|held| &held.device).chain([&peer]) {
         machine.store.admit_member(device, false).expect("member");
     }
     machine.store.note_audit(&elsewhere, true).expect("audit");
@@ -158,7 +158,7 @@ fn a_full_device_makes_room_for_a_better_ranked_file() {
         small.store.read_file("big.bin").expect("read").is_some(),
         "the only file that fits was not taken"
     );
-    note_a_second_holder(&small);
+    note_a_second_holder(&small, &big);
 
     // A smaller file appears. It now outranks the large one, and there is
     // not room for both.
@@ -223,7 +223,7 @@ fn releasing_content_withdraws_this_device_from_the_peers_ledger() {
         .chunks;
 
     sync(&small, &big, &keeping);
-    note_a_second_holder(&small);
+    note_a_second_holder(&small, &big);
 
     // The holder's own ledger learns the small device has them, the way it
     // does in production: by pushing, and being told there is nothing
@@ -395,7 +395,7 @@ fn red_team_a_file_let_go_does_not_come_back_from_this_machines_own_vault() {
     // Everything came in before the limit was set, as it did there.
     itsanas_net::session::drain_vault(&small.store, &small.vault).expect("drain");
     assert_eq!(small.store.list().expect("list").len(), 3);
-    note_a_second_holder(&small);
+    note_a_second_holder(&small, &big);
     assert_eq!(sync(&small, &big, &keeping).released, 2);
 
     for turn in 0..2 {
@@ -497,7 +497,7 @@ fn red_team_a_file_freed_here_stays_freed_across_rounds() {
     push_to(&small, &big);
     drain(&small, &Keeping::everything());
     // The host has proved it holds the file, and so has another.
-    note_a_second_holder(&small);
+    note_a_second_holder(&small, &big);
     sync(&small, &big, &tight());
     itsanas_store::freed::add(small.store.root(), "film.mov").expect("free");
     // Freed and not let go of yet: its copies were not proved at the time.
@@ -540,7 +540,7 @@ fn red_team_a_freed_file_leaves_a_device_with_no_limit_once_proved_elsewhere() {
         "a photo one machine alone holds was let go of, or tried at every round for ever"
     );
     assert_eq!(phone.store.list().expect("list").len(), 1);
-    note_a_second_holder(&phone);
+    note_a_second_holder(&phone, &big);
     assert_eq!(sync(&phone, &big, &everything).released, 1);
     assert_eq!(phone.store.list().expect("list"), [""; 0]);
     let listing = itsanas_store::catalogue(&phone.store, &phone.vault).expect("catalogue");
@@ -585,7 +585,7 @@ fn red_team_what_a_round_lets_go_of_leaves_the_disk() {
     big.store.flush_segment().expect("flush");
     push_to(&small, &big);
     drain(&small, &Keeping::everything());
-    note_a_second_holder(&small);
+    note_a_second_holder(&small, &big);
     sync(&small, &big, &roomy);
     let on_disk = || walkdir_size(small.store.root());
     let before = on_disk();
@@ -657,7 +657,7 @@ fn red_team_a_phone_set_up_again_does_not_keep_a_limited_machine_busy() {
     };
     for _ in 0..4 {
         drain(&small, &keeping);
-        note_a_second_holder(&small);
+        note_a_second_holder(&small, &hub);
         sync(&small, &hub, &keeping);
     }
     let settled = small.store.list().expect("list");
@@ -669,7 +669,7 @@ fn red_team_a_phone_set_up_again_does_not_keep_a_limited_machine_busy() {
             (0, 0, 0),
             "turn {turn}: the vault"
         );
-        note_a_second_holder(&small);
+        note_a_second_holder(&small, &hub);
         let round = sync(&small, &hub, &keeping);
         assert_eq!((round.fetched, round.released), (0, 0), "turn {turn}");
         assert_eq!(small.store.list().expect("list"), settled, "turn {turn}");
@@ -742,7 +742,7 @@ fn red_team_a_limit_lifted_brings_back_what_this_machine_wrote_and_let_go_of() {
     }
     small.store.flush_segment().expect("flush");
     sync(&small, &big, &Keeping::default());
-    note_a_second_holder(&small);
+    note_a_second_holder(&small, &big);
     itsanas_store::freed::add(small.store.root(), "freed.bin").expect("free");
     let nothing = Keeping {
         budget: Some(1),
@@ -774,7 +774,7 @@ fn red_team_a_file_edited_here_and_let_go_of_comes_back_as_edited() {
     small.store.write_file("notes.txt", b"mine").expect("edit");
     small.store.flush_segment().expect("flush");
     sync(&small, &big, &Keeping::default());
-    note_a_second_holder(&small);
+    note_a_second_holder(&small, &big);
     let nothing = Keeping {
         budget: Some(1),
         ..tight()
@@ -811,7 +811,7 @@ fn red_team_the_copy_a_conflict_left_is_listed_and_comes_back_on_its_own() {
         sync(&small, &big, &Keeping::default());
         let both = small.store.list().unwrap();
         assert_eq!(both.len(), 2, "{both:?}");
-        note_a_second_holder(&small);
+        note_a_second_holder(&small, &big);
         itsanas_store::freed::add(small.store.root(), "notes.txt").expect("free");
         let nothing = Keeping {
             budget: Some(1),
@@ -848,7 +848,7 @@ fn red_team_a_copy_named_here_alone_comes_back_once_the_limit_is_lifted() {
         small.store.write_file("notes.txt", b"settled").unwrap();
         small.store.flush_segment().expect("flush");
         sync(&small, &big, &Keeping::default());
-        note_a_second_holder(&small);
+        note_a_second_holder(&small, &big);
         itsanas_store::freed::add(small.store.root(), "notes.txt").expect("free");
         let nothing = Keeping {
             budget: Some(1),
@@ -879,7 +879,7 @@ fn red_team_a_copy_goes_only_on_the_word_of_a_machine_that_has_one_now() {
     sync(&one, &two, &Keeping::default());
     session_drain(&two);
     sync(&one, &two, &Keeping::default());
-    note_a_second_holder(&one);
+    note_a_second_holder(&one, &two);
     for ours in [
         two.store.device_id(),
         DeviceKeys::from_seed(&SecretBytes::new([0xEE; 32])).device_id(),

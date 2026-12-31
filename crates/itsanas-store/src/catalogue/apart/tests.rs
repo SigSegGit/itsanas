@@ -4,11 +4,15 @@ use super::*;
 use crate::now_unix;
 
 fn machine() -> (tempfile::TempDir, Store, Vault) {
+    machine_of(1)
+}
+
+fn machine_of(seed: u8) -> (tempfile::TempDir, Store, Vault) {
     let dir = tempfile::tempdir().expect("tempdir");
     let store = Store::open_for_testing(
         dir.path().join("store"),
         UserKeys::derive(&MasterSecret::from_bytes([0xE5; 32])),
-        DeviceKeys::from_seed(&SecretBytes::new([1; 32])),
+        DeviceKeys::from_seed(&SecretBytes::new([seed; 32])),
         crate::ChunkerConfig::default(),
     )
     .expect("store");
@@ -142,4 +146,65 @@ fn red_team_what_is_destroyed_leaves_no_byte_on_the_disk() {
         Some(&*vec![7; 200_000])
     );
     assert!(store.verify_integrity(true).expect("verify").is_healthy());
+}
+
+/// THE LOSS: another machine wrote the same content again, under a name this
+/// one has an older version of. Its log is here and the file is not taken yet:
+/// what it is made of is not destroyed. Nor is anything, while a log is not
+/// whole. Sabotages: leave out the versions not taken yet; destroy on part of
+/// the logs.
+#[test]
+fn red_team_nothing_is_destroyed_that_a_version_not_taken_yet_is_made_of() {
+    let (_one, store, vault) = machine();
+    let (_two, other, _) = machine_of(2);
+    let was = store.write_file("a.txt", b"the same bytes").expect("write");
+    store.write_file("b.txt", b"older").expect("write");
+    store.flush_segment().expect("flush");
+    let mine = store.stat("b.txt").expect("read").expect("there");
+    for chunk in &mine.chunks {
+        let sealed = store.sound_chunk(chunk).expect("read").expect("there");
+        other.accept_chunk(chunk, &sealed).expect("taken");
+    }
+    let none = other.version_at("b.txt").expect("version");
+    assert!(other.adopt(&[("b.txt", &none, &mine)]).expect("adopt"));
+    other
+        .write_file("b.txt", b"the same bytes")
+        .expect("written again");
+    other.flush_segment().expect("flush");
+    went(&store, "a.txt");
+    keep_apart(&store, &vault, 50).expect("apart");
+    assert!(store.is_apart(&was.chunks[0]).expect("read"), "fixture");
+
+    for segment in other.segments().expect("segments") {
+        vault.put_segment(&segment).expect("put");
+    }
+    let now = now_unix();
+    assert_eq!(destroy(&store, &vault, now, now).expect("whole"), 0);
+    assert!(store.has_chunk(&was.chunks[0]), "destroyed, and b.txt lost");
+
+    // A log that does not open: a stranger's stops nothing, a machine's of the
+    // account everything.
+    let sibling = DeviceKeys::from_seed(&SecretBytes::new([3; 32]));
+    let other_root = UserKeys::derive(&MasterSecret::from_bytes([0x5B; 32]));
+    let entry = crate::LogEntry {
+        sequence: 1,
+        recorded_unix: 0,
+        operation: Operation::Remove {
+            path: "c.txt".to_owned(),
+            version: VersionVector::default(),
+        },
+    };
+    let root = other_root.oplog_root();
+    let forged = crate::SegmentEnvelope::create(root, store.owner(), &sibling, None, vec![entry]);
+    vault.put_segment(&forged.expect("segment")).expect("kept");
+    store.admit_member(&other.device_id(), false).expect("ours");
+    assert_eq!(destroy(&store, &vault, now, now).expect("a stranger's"), 0);
+    store
+        .admit_member(&sibling.device_id(), false)
+        .expect("ours");
+    let refused = destroy(&store, &vault, now, now);
+    assert!(
+        matches!(refused, Err(StoreError::LogsNotWhole)),
+        "{refused:?}"
+    );
 }

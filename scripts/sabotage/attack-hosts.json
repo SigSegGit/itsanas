@@ -1,0 +1,27 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-net",
+    "--test",
+    "eviction"
+  ],
+  "defences": {
+    "net: hosts with everything are not told": {
+      "file": "crates/itsanas-net/src/session/pushing.rs",
+      "live": "            if !store.is_member(&peer)? {\n                crate",
+      "dead": "            if false {\n                crate"
+    },
+    "net: one record the host never had holds back the rest": {
+      "file": "crates/itsanas-net/src/placed.rs",
+      "live": "    if let Ok(Some(_)) = client.may_evict(store.owner(), apart.clone()) {",
+      "dead": "    if let Ok(Some(marked)) = client.may_evict(store.owner(), apart.clone())\n        && marked as usize >= apart.len()\n    {"
+    },
+    "net: what is given to nobody is said to be held": {
+      "file": "crates/itsanas-net/src/service/serving.rs",
+      "live": "        if owner == self.store.owner() && self.store.is_apart(address)? {\n            return Ok(false);\n        }\n",
+      "dead": ""
+    }
+  }
+}

@@ -96,7 +96,7 @@
   function drawFolders() {
     const list = $('folders');
     list.replaceChildren();
-    const words = $('find').value.trim().toLowerCase();
+    const words = searched($('find')).trim().toLowerCase();
     folders.forEach(function (one) {
       const title = one.title || t('A folder whose password is gone');
       if (words && title.toLowerCase().indexOf(words) < 0) { return; }

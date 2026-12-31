@@ -37,7 +37,7 @@ fn red_team_a_private_file_does_not_keep_a_limited_phone_asking() {
             .expect("fetch");
     });
     assert!(small.store.stat(&path).expect("read").is_some());
-    note_a_second_holder(&small);
+    note_a_second_holder(&small, &big);
     let report = sync(&small, &big, &tight());
     assert_eq!(
         report.released, 1,
@@ -52,7 +52,7 @@ fn red_team_a_private_file_does_not_keep_a_limited_phone_asking() {
     sync(&small, &big, &all);
     drain(&small, &all);
     itsanas_store::freed::add(small.store.root(), "b.txt").expect("freed");
-    note_a_second_holder(&small);
+    note_a_second_holder(&small, &big);
     let report = sync(&small, &big, &all);
     assert_eq!(report.released, 1, "the freed one alone");
     drain(&small, &all);

@@ -116,6 +116,8 @@ internal fun Files(
     var looked by remember { mutableStateOf(0) }
     // The words searched, and what they found: shown in the place of the folder.
     var asked by remember { mutableStateOf("") }
+    // Settings can have the search open hidden private folders in the place of finding files.
+    var privately by remember { mutableStateOf(false) }
     var found by remember { mutableStateOf<Found?>(null) }
     val searching = asked.isNotBlank()
     // The files that came or changed last, in the place of the folder too.
@@ -139,6 +141,8 @@ internal fun Files(
         val listed = if (asked.isNotBlank()) found?.files.orEmpty() else recent ?: level.files
         chosen = chosen.filter { path -> listed.any { it.path == path } }.toSet()
         status = Account.status()
+        privately = PrivateFolders.searchedFor()
+        if (privately) asked = ""
         looked++
         // What a delete does here, before the person deletes anything.
         runCatching { Trash.readRules() }
@@ -418,9 +422,10 @@ internal fun Files(
         },
     ) { padding ->
         Column(Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize()) {
-            if (searching || level.folders.isNotEmpty() || level.files.isNotEmpty()) {
+            if (privately) {
+                HiddenSearch(complain, { privately = false }) { onSettings(PrivateFolders.section(it)) }
+            } else if (searching || level.folders.isNotEmpty() || level.files.isNotEmpty()) {
                 SearchField(asked, Shortcuts.asked == Shortcuts.Ask.SEARCH, { act("could not read the account") { recent = Account.recent() } }) { asked = it }
-                HiddenFolders(asked) { onSettings(PrivateFolders.section(it)) }
             }
             // The keyboard is open: what was found has the room.
             if (!searching) {

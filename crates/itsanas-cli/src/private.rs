@@ -20,6 +20,7 @@ use crate::node::MAX_PASSPHRASE_CHARS;
 
 pub(crate) mod command;
 pub(crate) mod kept;
+pub(crate) mod searching;
 pub(crate) mod tries;
 
 /// How the service is asked.

@@ -102,6 +102,9 @@ impl PeerService<'_> {
     /// Whether this node holds `address` for `owner`, from the same places
     /// [`Self::chunk`] would read it, without reading it.
     pub(super) fn holds(&self, owner: UserId, address: &itsanas_crypto::ChunkId) -> Result<bool> {
+        if owner == self.store.owner() && self.store.is_apart(address)? {
+            return Ok(false);
+        }
         if owner == self.store.owner() && self.store.blobs().contains(address) {
             return Ok(true);
         }

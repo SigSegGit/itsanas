@@ -66,10 +66,12 @@ enum Core {
     /// The files that every word of `asked` names, the account listed `again`.
     static func find(_ asked: String, again: Bool) throws -> [String: Any] { try object(itsanas_find(asked, again)) }
     static func findOver() { itsanas_find_over() }
-    /// The hidden private folders whose password is `typed`, open. It tries a
-    /// password, which takes a moment: never waited for by the search.
-    static func privateLook(_ typed: String) throws -> [[String: Any]] {
-        try object(itsanas_private_look(typed))["found"] as? [[String: Any]] ?? []
+    /// What was typed in a search that opens hidden private folders:
+    /// `private`, `found` and `wait`. It tries a password, which takes a moment.
+    static func privateLook(_ typed: String) throws -> [String: Any] { try object(itsanas_private_look(typed)) }
+    /// Whether the search opens hidden folders; it is for files again when `files`.
+    static func privateSearch(files: Bool = false) throws -> Bool {
+        try object(itsanas_private_search(files))["private"] as? Bool ?? false
     }
     /// Files for the page of the private folders to move in.
     static func privateChoose(_ paths: [String]) throws { _ = try take(itsanas_private_choose(json(paths))) }

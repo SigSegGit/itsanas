@@ -114,7 +114,8 @@ impl Store {
     }
 
     /// Destroy here, for good, what has been apart since `until` or before, but
-    /// `needed` and what a protected delete keeps. The bytes given back.
+    /// `needed` and what a protected delete keeps. The bytes given back. Asked by
+    /// [`crate::catalogue::apart::destroy`], which knows what is needed.
     ///
     /// Only this machine's: what others hold is theirs to let go of. A machine
     /// that was away and still names one of these has it no more from here.
@@ -122,7 +123,7 @@ impl Store {
     /// # Errors
     ///
     /// When the store or the vault cannot be written.
-    pub fn destroy_apart(
+    pub(crate) fn destroy_apart(
         &self,
         vault: &Vault,
         until: u64,

@@ -57,6 +57,32 @@ fn red_team_a_trickled_handshake_is_cut_off_by_the_coordinator() {
     });
 }
 
+/// THE ATTACK: an account costs nothing, and its one key dialled from everywhere
+/// took every connection. Sabotage: `usize::MAX` for a device.
+#[test]
+fn red_team_one_device_leaves_connections_to_the_others() {
+    with_coordinator(|address, _| {
+        let hello = |client: &mut CoordClient| {
+            let version = itsanas_coord::protocol::COORD_VERSION;
+            client.ask(&Request::Hello { version }).is_ok()
+        };
+        let mut held = Vec::new();
+        let served = (0..itsanas_coord::server::MAX_CONNECTIONS_PER_DEVICE + 3).filter(|_| {
+            let Ok(mut client) = CoordClient::connect(address, &device(2), None) else {
+                return false;
+            };
+            let served = hello(&mut client);
+            held.push(client);
+            served
+        });
+        assert_eq!(
+            served.count(),
+            itsanas_coord::server::MAX_CONNECTIONS_PER_DEVICE
+        );
+        assert!(hello(&mut dial(address, &device(3), &user(3))));
+    });
+}
+
 #[test]
 fn a_version_below_the_window_is_refused_rather_than_guessed_at() {
     with_coordinator(|address, _| {

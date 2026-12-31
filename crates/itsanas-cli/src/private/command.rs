@@ -349,10 +349,13 @@ impl At<'_> {
     fn open(&self, folder: &str) -> super::Result<Arc<Open>> {
         let asked = || read("Password of the private folder").map_err(usage);
         if folder == "-" {
-            let found = kept::look(self.home, self.door, &asked()?)?;
-            return found.into_iter().next().ok_or_else(|| {
-                usage("nothing opens with that, or too much was tried: wait a few minutes")
-            });
+            let found = kept::look(self.home, self.door, &asked()?)?.map_err(|wait| {
+                usage(format!(
+                    "too many tries. Seconds to wait before the next: {wait}"
+                ))
+            })?;
+            let first = found.into_iter().next();
+            return first.ok_or_else(|| usage("no hidden folder opens with that"));
         }
         let (folders, _) = all(self.door)?;
         kept::unlock(self.home, named(&folders, folder)?, &asked()?)

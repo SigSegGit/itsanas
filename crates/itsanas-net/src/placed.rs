@@ -72,16 +72,20 @@ pub(crate) fn push(
 
 /// Have the host free what it holds of files that went into a private folder:
 /// the account's key alone opens it.
-fn let_go_of_private(store: &Store, client: &mut PeerClient, peer: &DeviceId) -> Result<()> {
+pub(crate) fn let_go_of_private(
+    store: &Store,
+    client: &mut PeerClient,
+    peer: &DeviceId,
+) -> Result<()> {
     let apart = store.apart_with(peer, MAX_HAVE_BATCH)?;
     if apart.is_empty() {
         return Ok(());
     }
-    // Some of them only, on a day whose share is spent: asked again.
-    if let Ok(Some(marked)) = client.may_evict(store.owner(), apart.clone())
-        && marked as usize >= apart.len()
-    {
-        store.forget_holders(&apart, peer)?;
+    if let Ok(Some(_)) = client.may_evict(store.owner(), apart.clone()) {
+        // Marked, or not there at all, it is missing now. The others, on a day
+        // whose share is spent, are asked for again.
+        let gone = client.missing_chunks(store.owner(), apart)?;
+        store.forget_holders(&gone, peer)?;
     }
     Ok(())
 }

@@ -2,8 +2,8 @@
 
 A folder of the account that opens with a password of its own. An account has as
 many as its owner wants, each with another password of 4 to 128 characters (a code of four digits is one),
-each with folders inside. Each is shown or hidden: a hidden one is in no list, and its password, typed in a search,
-has the way in appear.
+each with folders inside. Each is shown or hidden: a hidden one is in no list, and its password, typed in a search set to
+Private, has the way in appear.
 
 ## What it protects, and what it does not
 
@@ -28,7 +28,9 @@ has the way in appear.
   any more, not to the account's own other machines either, and shows it in no
   history. It stays on the disk, for a machine that was away and still needs it, until
   somebody destroys it there: *Destroy old copies here*, or `itsanas private destroy`,
-  on each computer.
+  on each computer. Refused while a log of the account is not whole on it. The hosts that
+  have old copies are asked to delete them, and do when they need the room: until
+  then the account's key still fetches them there.
 - Before a move, ITSaNAS names where the same content stays readable: the same file
   under another name, a shared album, a folder another account reads. It leaves the
   albums of the account by itself. **What another account already received is theirs**,
@@ -92,18 +94,30 @@ it. One that is on a single machine counts as not safe yet, like any file.
 
 ## A hidden folder and the search
 
-Its password typed in the search of the files, of the photos or of the private
-folders shows *Open the private folder …*, with no need of Enter. The search itself
-never waits for it: it is asked apart, once nobody has typed for 0.9 s, and only for
-4 characters or more.
+What the search fields do is a setting: **Search**, which finds files and is where
+every machine starts, or **Private**, where what is typed is the password of a hidden
+folder and searches no file. Private goes back to Search when the application ends or
+after 15 minutes without use, unless *Stay on Private after this session* is ticked.
+It is a setting of the machine, there whether or not a folder is hidden.
 
-- **Guessing by typing.** Twenty of these looks at once, then one every two minutes; for
-  what is only digits, counted apart, one every ten minutes, about 160 of the ten
-  thousand codes a day. No count says which
-  folder was meant, and any of the hidden ones may be what a code typed at random opens:
-  the wait for a code is as many times longer as there are of them. They are counted on the disk so that closing the application gives none back; nor does
-  opening another folder. The same words again cost none. No folder, a wrong
-  password and too many tries give the same answer: nothing.
+On Private the field of the files, of the photos and of the private folders hides
+what is typed and shows *Open the private folder …*, with no need of Enter, once
+nobody has typed for 0.9 s, for 4 characters or more.
+
+- **An ordinary search is never a try.** On Search no password is tried and nothing is
+  counted, whatever is typed.
+- **Guessing by typing.** On Private, five passwords that open nothing are free, then
+  the next waits 30 s, doubling to an hour; one is forgotten for each hour without any.
+  That is 24 of the ten thousand codes a day in the long run. One count for all the
+  hidden folders, since nobody can say which was meant: with fifty of them, each with a
+  code of its own, each try has fifty chances. Counted on the disk, so that closing the
+  application gives none back; nor does opening one folder give back the tries of
+  another. The same words again, and the beginning of a password still being typed, cost
+  none.
+- **The wait tells nothing.** It is counted the same with no hidden folder, and the
+  answer takes as long.
+- **Two hidden folders with one password** both appear, and the person chooses. The
+  second is made without a word: refused, it would tell the password of the first.
 - A shown folder has five wrong passwords free, then 30 s, doubling to an hour.
 - **These limits stop a person at a keyboard.** A program that reads the account has
   the locks, and only what Argon2 costs for each try slows it: about an hour for every code of

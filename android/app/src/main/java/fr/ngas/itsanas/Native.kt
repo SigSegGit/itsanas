@@ -124,10 +124,13 @@ object Native {
     external fun find(asked: String, again: Boolean): String
 
     /**
-     * The hidden private folders whose password is [typed], open: `{"found":[{"id","title"}]}`.
-     * It tries a password, which takes a moment: never waited for by the search.
+     * What was typed in a search that opens hidden private folders:
+     * `{"private","found":[{"id","title"}],"wait"}`. It tries a password, which takes a moment.
      */
     external fun privateLook(typed: String): String
+
+    /** What the search is for, `{"private","keep"}`: files again when [files]. */
+    external fun privateSearch(files: Boolean): String
 
     /** Files, and folders ending in `/`, for the page of the private folders to move in. */
     external fun privateChoose(pathsJson: String): String

@@ -11,7 +11,8 @@
     "red_team_a_stranger_leaving",
     "red_team_a_version_that_counts",
     "audible",
-    "red_team_a_host_that_answers"
+    "red_team_a_host_that_answers",
+    "red_team_nothing_is_destroyed_that"
   ],
   "defences": {
     "store: a date to come vouches": {
@@ -26,8 +27,8 @@
     },
     "store: each machine of a stranger is a proof": {
       "file": "crates/itsanas-store/src/index/coverage.rs",
-      "live": "                    proofs.met(super::owners::owner_in(&owners, &device)?);",
-      "dead": "                    proofs.met_own();"
+      "live": "                    None => proofs.met(super::owners::owner_in(&owners, &device)?),",
+      "dead": "                    None => proofs.met_own(),"
     },
     "store: a stranger leaving is a commit": {
       "file": "crates/itsanas-store/src/index/ledger.rs",
@@ -38,6 +39,21 @@
       "file": "crates/itsanas-store/src/version.rs",
       "live": "sequence.max(self.get(&device).saturating_add(1))",
       "dead": "sequence"
+    },
+    "store: a withdrawn machine is a copy": {
+      "file": "crates/itsanas-store/src/index/coverage.rs",
+      "live": "                    Some(_) => {}\n",
+      "dead": "                    Some(_) => proofs.met(None),\n"
+    },
+    "store: a version not taken yet is destroyed": {
+      "file": "crates/itsanas-store/src/catalogue/apart.rs",
+      "live": "            needed.extend(&file.chunks);\n",
+      "dead": ""
+    },
+    "store: destroyed on part of the logs": {
+      "file": "crates/itsanas-store/src/catalogue/apart.rs",
+      "live": "    let whole = all_ours_read(store, &walk)?;",
+      "dead": "    let whole = all_ours_read(store, &walk)? || true;"
     }
   }
 }

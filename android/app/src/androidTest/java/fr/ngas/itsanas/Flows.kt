@@ -81,6 +81,9 @@ object Flows {
             val open = has(compose, line)
             if (!open && System.nanoTime() - tapped > RETAP_NANOS && has(compose, opener)) {
                 android.util.Log.w("e2e", "the tap on $opener did nothing")
+                // A word at the bottom of the screen lies over the last row of a
+                // small one, and leaves by the test's clock, which waiting does not move.
+                if (has(compose, "files-told")) compose.mainClock.advanceTimeBy(12_000)
                 click(compose, opener)
                 tapped = System.nanoTime()
             }

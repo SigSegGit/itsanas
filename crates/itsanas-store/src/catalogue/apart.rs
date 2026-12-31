@@ -43,6 +43,7 @@ struct Path {
 ///
 /// When the store or the vault cannot be read, or the store written.
 pub fn keep_apart(store: &Store, vault: &Vault, now: u64) -> Result<Vec<[u8; 32]>> {
+    let _one_reading = store.hold_listing();
     let logs = Logs::now(store, vault)?;
     let (moved, scanned) = match &store.apart_state().seen {
         Some(seen) if seen.logs == logs && now.abs_diff(seen.at) < AGAIN => {
@@ -54,7 +55,7 @@ pub fn keep_apart(store: &Store, vault: &Vault, now: u64) -> Result<Vec<[u8; 32]
     let marks = private::marks(store, vault)?;
     let walk = walk_vault(store, vault)?;
     // A log that is not whole may name what would be set apart.
-    let whole = walk.complete && walk.left_out.is_empty();
+    let whole = all_ours_read(store, &walk)?;
     let mut contents = Vec::new();
     let again = moved.as_ref() != Some(&marks) || now.abs_diff(scanned) >= AGAIN;
     if whole && (!marks.is_empty() || store.any_apart()?) {
@@ -74,21 +75,66 @@ pub fn keep_apart(store: &Store, vault: &Vault, now: u64) -> Result<Vec<[u8; 32]
     Ok(contents)
 }
 
+/// Whether the log of every machine of the account was read. One left out that
+/// is of none of them does not count: anybody can leave one in a vault, and it
+/// would keep the old copies there for ever.
+fn all_ours_read(store: &Store, walk: &super::walk::Walk) -> Result<bool> {
+    for device in &walk.left_out {
+        if store.may_apply_chain_of(device)? || store.is_revoked(device)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 /// What is not to be destroyed or set apart whatever a private folder has: the
-/// files only listed here, and what a protected delete keeps.
+/// files only listed here, the versions this machine has not taken yet, and what
+/// a protected delete keeps.
 ///
 /// # Errors
 ///
 /// When the store or the vault cannot be read.
 pub fn needed(store: &Store, vault: &Vault) -> Result<BTreeSet<ChunkId>> {
     let mut needed = chunks_not_held(store, vault)?;
-    for latest in walk_vault(store, vault)?.latest.values() {
+    for (path, latest) in &walk_vault(store, vault)?.latest {
         needed.extend(latest.aside.iter().flat_map(|entry| &entry.chunks));
+        if let Some(file) = &latest.file
+            && store
+                .stat(path)?
+                .is_some_and(|here| here.version != file.version)
+        {
+            needed.extend(&file.chunks);
+        }
     }
     let protected = deletion::protected_chunks(store.root())
         .map_err(|error| StoreError::io(store.root().to_owned(), error))?;
     needed.extend(protected);
     Ok(needed)
+}
+
+/// Destroy here, for good, what files that went into a private folder were, set
+/// apart by `until`; the bytes given back. Every log is read again first.
+///
+/// # Errors
+///
+/// When a log is not whole here: it may name what would be destroyed. Or when the
+/// store or the vault cannot be written.
+pub fn destroy(store: &Store, vault: &Vault, until: u64, now: u64) -> Result<u64> {
+    let _one_reading = store.hold_listing();
+    store.apart_state().seen = None;
+    keep_apart(store, vault, now)?;
+    if !store.any_apart()? {
+        // None to destroy, and none missed: the logs were read whole.
+        return if store.apart_state().seen.is_some() {
+            Ok(0)
+        } else {
+            Err(StoreError::LogsNotWhole)
+        };
+    }
+    if store.apart_state().seen.is_none() || !store.behind(vault)?.is_empty() {
+        return Err(StoreError::LogsNotWhole);
+    }
+    store.destroy_apart(vault, until, &needed(store, vault)?)
 }
 
 /// Every version the moves saw, of the paths `marks` are of: their contents and

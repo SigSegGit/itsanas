@@ -1,20 +1,33 @@
 //! Private folders, as the screens of a phone reach them: the rest is the page's.
 
 use itsanas_node::Node;
+use itsanas_store::now_unix;
 
-use crate::private::kept;
+use crate::private::{kept, searching};
 use crate::shell::{Answer, Failure};
 
-/// The hidden private folders whose password is `typed`, open:
-/// `{"found":[{"id","title"}]}`. Asked apart from the search of the files, once
-/// the typing stops: it tries a password, which takes a moment.
+/// What was typed in a search set to open hidden private folders:
+/// `{"private","found":[{"id","title"}],"wait"}`. `private` is false, and nothing
+/// was tried, when the search is for files again; `wait` is how many seconds to
+/// leave before the next try. It takes a moment.
 ///
 /// # Errors
 ///
 /// When the account cannot be read.
 pub fn private_look(node: &Node, typed: &str) -> Answer {
-    let found = kept::look(&node.home, &|ask| ask.look(node), typed)?;
-    Ok(kept::found_json(&found))
+    searching::typed(&node.home, &|ask| ask.look(node), typed, now_unix())
+}
+
+/// What the search is for, `{"private","keep"}`, once back to files when `files`.
+///
+/// # Errors
+///
+/// When that cannot be written.
+pub fn private_search(home: &std::path::Path, files: bool) -> Answer {
+    if files {
+        searching::choose(home, false, false, now_unix())?;
+    }
+    Ok(searching::to_json(home, now_unix()))
 }
 
 /// Remember `paths`, a JSON list, for the page of the private folders to move in

@@ -299,7 +299,8 @@ fn files(node: &Node, id: &RandomId) -> Answer {
 fn destroy_apart(node: &Node) -> Answer {
     let now = itsanas_store::now_unix();
     phone::thumbs::keep_apart(node, now)?;
-    let freed = crate::doctor::destroy_apart(node, now).map_err(|error| failed(&error))?;
+    let freed = itsanas_store::apart::destroy(&node.store, &node.vault, now, now);
+    let freed = freed.map_err(|error| failed(&error))?;
     Ok(json!({ "freed": freed }).to_string())
 }
 

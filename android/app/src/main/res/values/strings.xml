@@ -350,6 +350,11 @@
     <string name="outside_not_there">It cannot go there.</string>
     <string name="unsaved_title">%1$s is not in your account yet</string>
     <string name="unsaved_text">%1$s It is kept on this phone and tried again when you open ITSaNAS.</string>
+    <string name="private_search_hint">Password of a hidden folder</string>
+    <string name="private_search_said">The search opens hidden folders. It searches no file.</string>
+    <string name="private_search_close">Search files again</string>
+    <string name="private_search_wait_s">Too many tries. Wait %1$d s before the next.</string>
+    <string name="private_search_wait_min">Too many tries. Wait %1$d min before the next.</string>
     <string name="private_open">Open the private folder %1$s</string>
     <string name="private_title">Private folders</string>
     <string name="private_move">Move to a private folder</string>

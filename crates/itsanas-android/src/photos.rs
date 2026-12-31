@@ -2,7 +2,8 @@
 //! that is on the phone, and the small pictures kept of them.
 
 use itsanas_cli::phone::{
-    bring_here, find, find_over, photos, private_choose, private_look, read_part, thumbs,
+    bring_here, find, find_over, photos, private_choose, private_look, private_search, read_part,
+    thumbs,
 };
 use itsanas_cli::shell::Failure;
 use jni::JNIEnv;
@@ -65,6 +66,18 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_privateLook(
     answer(&mut env, move || {
         let typed = typed?;
         with_node(|node| private_look(node, &typed))
+    })
+}
+
+/// What the search is for, files again when `files` ([`private_search`]).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_ngas_itsanas_Native_privateSearch(
+    mut env: JNIEnv,
+    _class: JClass,
+    files: jboolean,
+) -> jstring {
+    answer(&mut env, move || {
+        with_node(|node| private_search(&node.home, files != 0))
     })
 }
 

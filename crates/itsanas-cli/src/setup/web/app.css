@@ -347,6 +347,10 @@ nav[hidden] + main { grid-column: 1 / -1; }
   .field > label:not(.choice) { padding-top: 0; }
 }
 
+/* A password typed in a search. No field of the type "password": a browser would
+   offer to keep it. */
+.secret { -webkit-text-security: disc; }
+
 /* ---- Copy this account to a USB key: one row per drive ---- */
 .keys { list-style: none; padding: 0; margin: 12px 0 0; }
 .keys li {

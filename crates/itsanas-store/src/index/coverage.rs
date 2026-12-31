@@ -91,10 +91,11 @@ impl Index {
             let proved = proved && lately.is_some_and(|at| since(at.value()));
             if proved && since(last_seen) && since(value.value()) {
                 let row = roster.get(device.as_bytes().as_slice())?;
-                if row.is_some_and(|live| live.value() == 1) {
-                    proofs.met_own();
-                } else {
-                    proofs.met(super::owners::owner_in(&owners, &device)?);
+                match row.map(|live| live.value()) {
+                    Some(1) => proofs.met_own(),
+                    // Withdrawn: sold or stolen, its copy is nobody's to count.
+                    Some(_) => {}
+                    None => proofs.met(super::owners::owner_in(&owners, &device)?),
                 }
             }
         }
@@ -761,7 +762,7 @@ mod tests {
 
     /// THE LOSS: a stranger enrols a second machine, which costs nothing: both
     /// prove a chunk, the last real copy is let go of, and both throw it away.
-    /// Sabotage: count machines.
+    /// Sabotage: count machines; or one that was withdrawn.
     #[test]
     fn red_team_two_machines_of_one_stranger_are_one_copy() {
         let (_dir, index) = index();
@@ -785,5 +786,8 @@ mod tests {
         index.admit_member(&hosts[0], false).unwrap();
         index.admit_member(&hosts[1], false).unwrap();
         assert_eq!((evidence().proved, evidence().apart), (3, 1));
+        // Withdrawn, it is no copy at all, and no stranger's either.
+        index.admit_member(&hosts[1], true).unwrap();
+        assert_eq!((evidence().proved, evidence().apart), (2, 1));
     }
 }

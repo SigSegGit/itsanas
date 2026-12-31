@@ -6,12 +6,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use itsanas_crypto::folder::RandomId;
+use itsanas_crypto::folder::{FolderKey, RandomId};
 use itsanas_store::now_unix;
-use itsanas_store::private::id_text;
 use zeroize::Zeroizing;
 
-use super::{Door, Locked, Open, Result, all, check_password, tries, usage};
+use super::{Door, Locked, Open, Result, all, check_password, params, tries, usage};
 
 /// A folder nobody looks at closes after this.
 pub(crate) const IDLE: Duration = Duration::from_secs(5 * 60);
@@ -29,12 +28,24 @@ struct Kept {
     used: Instant,
 }
 
+/// Typed within this of its beginning, a word is one try: its password was
+/// tried in the middle of the typing.
+const TYPING: Duration = Duration::from_secs(30);
+
 /// What searches in `home` need: the hidden folders, and what opened none.
 struct Searched {
     home: PathBuf,
     hidden: Arc<Vec<Locked>>,
     read: Instant,
     wrong: HashSet<[u8; 32]>,
+    last: Option<Last>,
+}
+
+/// The last word that opened nothing.
+struct Last {
+    word: Zeroizing<String>,
+    at: Instant,
+    counted: tries::Counted,
 }
 
 static OPEN: Mutex<Vec<Kept>> = Mutex::new(Vec::new());
@@ -132,19 +143,20 @@ fn hidden(home: &Path, door: Door<'_>) -> Result<Arc<Vec<Locked>>> {
     folders.retain(Locked::is_hidden);
     let folders = Arc::new(folders);
     let mut searched = held(&SEARCHED);
-    let wrong = searched
+    let (wrong, last) = searched
         .iter()
         .position(|known| known.home == home)
         .map(|at| searched.swap_remove(at))
         // Another folder came, or another password: what was wrong may be it.
         .filter(|known| ids(&known.hidden) == ids(&folders))
-        .map(|known| known.wrong)
+        .map(|known| (known.wrong, known.last))
         .unwrap_or_default();
     searched.push(Searched {
         home: home.to_owned(),
         hidden: Arc::clone(&folders),
         read: Instant::now(),
         wrong,
+        last,
     });
     Ok(folders)
 }
@@ -163,47 +175,67 @@ fn ids(folders: &[Locked]) -> Vec<(RandomId, Vec<Vec<u8>>)> {
         .collect()
 }
 
-/// The hidden folders whose password is `typed`, opened. It is what a person
-/// types in a search: asked apart from the search and after it, it answers the
-/// same nothing whether there is no such folder, a wrong password, or too many.
-pub(crate) fn look(home: &Path, door: Door<'_>, typed: &str) -> Result<Vec<Arc<Open>>> {
+/// What [`Searched`] keeps of `home`, to `body`.
+fn searched<T>(home: &Path, body: impl FnOnce(&mut Searched) -> T) -> Option<T> {
+    let mut all = held(&SEARCHED);
+    all.iter_mut().find(|known| known.home == home).map(body)
+}
+
+/// The hidden folders whose password is `typed`, opened: several, when they have
+/// the same. Or how many seconds to wait first, which says nothing of what there
+/// is: it is counted the same with no hidden folder.
+pub(crate) fn look(
+    home: &Path,
+    door: Door<'_>,
+    typed: &str,
+) -> Result<std::result::Result<Vec<Arc<Open>>, u64>> {
     if check_password(typed).is_err() {
-        return Ok(Vec::new());
-    }
-    let folders = hidden(home, door)?;
-    if folders.is_empty() {
-        return Ok(Vec::new());
+        return Ok(Ok(Vec::new()));
     }
     let word = Zeroizing::new(*blake3::keyed_hash(secret()?, typed.as_bytes()).as_bytes());
-    let known = |body: &mut dyn FnMut(&mut Searched)| {
-        let mut searched = held(&SEARCHED);
-        searched
-            .iter_mut()
-            .filter(|known| known.home == home)
-            .for_each(body);
-    };
     let _one = held(&TRYING);
-    let mut before = false;
-    known(&mut |searched| before |= searched.wrong.contains(&*word));
-    if before || !tries::search(home, typed, folders.len() as u64, now_unix())? {
-        return Ok(Vec::new());
+    let folders = hidden(home, door)?;
+    if searched(home, |known| known.wrong.contains(&*word)) == Some(true) {
+        return Ok(Ok(Vec::new()));
     }
-    let mut found = Vec::new();
-    for folder in folders.iter() {
-        if let Some(open) = folder.open(typed) {
-            tries::found(home, typed, &folder.id)?;
-            found.push(keep(home, open));
-        }
+    // The beginning of this very word, tried while it was typed, was no try.
+    let begun = searched(home, |known| {
+        let longer =
+            |last: &mut Last| last.at.elapsed() < TYPING && typed.starts_with(last.word.as_str());
+        known.last.take_if(longer)
+    });
+    if let Some(begun) = begun.flatten() {
+        tries::give_back(home, begun.counted)?;
+    }
+    let counted = match tries::search(home, now_unix())? {
+        Ok(counted) => counted,
+        Err(wait) => return Ok(Err(wait)),
+    };
+    let found: Vec<_> = folders
+        .iter()
+        .filter_map(|folder| folder.open(typed))
+        .collect();
+    if folders.is_empty() {
+        // As long as with one: how soon the answer comes would tell.
+        let none = FolderKey::new([0; 16]).and_then(|key| key.lock(typed, params()));
+        none.map_err(usage)?;
     }
     if found.is_empty() {
-        known(&mut |searched| {
-            if searched.wrong.len() >= MOST_WRONG {
-                searched.wrong.clear();
+        searched(home, |known| {
+            if known.wrong.len() >= MOST_WRONG {
+                known.wrong.clear();
             }
-            searched.wrong.insert(*word);
+            known.wrong.insert(*word);
+            known.last = Some(Last {
+                word: Zeroizing::new(typed.to_owned()),
+                at: Instant::now(),
+                counted,
+            });
         });
+        return Ok(Ok(Vec::new()));
     }
-    Ok(found)
+    tries::give_back(home, counted)?;
+    Ok(Ok(found.into_iter().map(|open| keep(home, open)).collect()))
 }
 
 /// Under what [`look`] remembers what was typed: this process's own.
@@ -215,11 +247,4 @@ fn secret() -> Result<&'static [u8; 32]> {
     let mut fresh = [0; 32];
     getrandom::fill(&mut fresh).map_err(usage)?;
     Ok(SECRET.get_or_init(|| fresh))
-}
-
-/// What a search says of [`look`].
-pub(crate) fn found_json(found: &[Arc<Open>]) -> String {
-    let row =
-        |open: &Arc<Open>| serde_json::json!({ "id": id_text(open.id()), "title": open.title });
-    serde_json::json!({ "found": found.iter().map(row).collect::<Vec<_>>() }).to_string()
 }

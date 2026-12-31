@@ -56,7 +56,7 @@ fn a_file_freed_before_its_folder_was_always_here_comes_back() {
     sync(&small, &big, &Keeping::everything());
     assert!(here(), "it never came");
     itsanas_store::freed::add(small.store.root(), "Trip/map.bin").expect("freed");
-    note_a_second_holder(&small);
+    note_a_second_holder(&small, &big);
     assert_eq!(sync(&small, &big, &Keeping::everything()).released, 1);
     sync(&small, &big, &Keeping::everything());
     assert!(!here(), "a file freed by hand came back by itself");
@@ -100,7 +100,7 @@ fn a_folder_always_here_is_still_here_when_another_machine_renames_it() {
     rename("Apart/one.bin", "here/one.bin");
     rename("Apart/two.bin", "there/two.bin");
     sync(&small, &big, &tight());
-    note_a_second_holder(&small);
+    note_a_second_holder(&small, &big);
     sync(&small, &big, &tight());
     let always = itsanas_store::always::list(small.store.root());
     assert_eq!(always.iter().collect::<Vec<_>>(), ["Apart", "Oslo"]);
@@ -151,7 +151,7 @@ fn a_folder_always_here_never_brings_what_it_was_sorted_into() {
     itsanas_store::rename_over(&big.store, &big.vault, &moves).expect("rename");
     big.store.flush_segment().expect("flush");
     sync(&small, &big, &tight());
-    note_a_second_holder(&small);
+    note_a_second_holder(&small, &big);
     sync(&small, &big, &tight());
 
     let always = itsanas_store::always::list(small.store.root());

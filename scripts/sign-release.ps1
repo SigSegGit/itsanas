@@ -312,6 +312,9 @@ try {
     if ($LASTEXITCODE -ne 0) {
         Stop-Plain "what is about to be signed is not what the workflow built (the reason is just above): nothing was signed"
     }
+    # And the manifest itself, which is what the signature is of.
+    Invoke-ReleaseTool @('check', '--dir', $work, '--tag', $Tag)
+    if ($LASTEXITCODE -ne 0) { Stop-Plain 'the manifest does not match the files any more: nothing was signed' }
 
     if ($Unattended) {
         Invoke-WithPassphrase @('sign', $manifest, '--key', $Key)

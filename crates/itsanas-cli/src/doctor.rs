@@ -334,17 +334,15 @@ pub(crate) fn collect(node: &Node, grace: u64) -> Result<itsanas_store::GcReport
     let needed = itsanas_store::catalogue::chunks_not_held(&node.store, &node.vault)?;
     let mut report =
         (node.store).collect_garbage_but(std::time::Duration::from_secs(grace), &needed)?;
-    let until = itsanas_store::now_unix().saturating_sub(grace);
-    report.bytes_reclaimed += destroy_apart(node, until)?;
+    let now = itsanas_store::now_unix();
+    let until = now.saturating_sub(grace);
+    match itsanas_store::apart::destroy(&node.store, &node.vault, until, now) {
+        Ok(freed) => report.bytes_reclaimed += freed,
+        // The rest was collected; these wait for a log to be whole.
+        Err(itsanas_store::StoreError::LogsNotWhole) => {}
+        Err(error) => return Err(error.into()),
+    }
     Ok(report)
-}
-
-/// Destroy here what was set apart by `until` of files that went into a private
-/// folder; the bytes given back.
-pub(crate) fn destroy_apart(node: &Node, until: u64) -> Result<u64> {
-    let (store, vault) = (&node.store, &node.vault);
-    let needed = itsanas_store::apart::needed(store, vault)?;
-    Ok(store.destroy_apart(vault, until, &needed)?)
 }
 
 pub(crate) fn gc(home: &Path, grace: u64) -> Result<()> {

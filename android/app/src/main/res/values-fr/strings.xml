@@ -348,6 +348,11 @@
     <string name="outside_not_there">Il ne peut pas aller là.</string>
     <string name="unsaved_title">%1$s n\'est pas encore dans votre compte</string>
     <string name="unsaved_text">%1$s Il est gardé sur ce téléphone et réessayé à l\'ouverture d\'ITSaNAS.</string>
+    <string name="private_search_hint">Mot de passe d’un dossier masqué</string>
+    <string name="private_search_said">La recherche ouvre les dossiers masqués. Elle ne cherche aucun fichier.</string>
+    <string name="private_search_close">Chercher à nouveau des fichiers</string>
+    <string name="private_search_wait_s">Trop d’essais. Attendez %1$d s avant le prochain.</string>
+    <string name="private_search_wait_min">Trop d’essais. Attendez %1$d min avant le prochain.</string>
     <string name="private_open">Ouvrir le dossier privé %1$s</string>
     <string name="private_title">Dossiers privés</string>
     <string name="private_move">Déplacer dans un dossier privé</string>

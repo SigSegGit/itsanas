@@ -1,0 +1,18 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-coord",
+    "--test",
+    "coordinator",
+    "red_team_one_device"
+  ],
+  "defences": {
+    "coordinator: one key takes every connection": {
+      "file": "crates/itsanas-coord/src/server.rs",
+      "live": "            MAX_CONNECTIONS_PER_DEVICE,\n        );",
+      "dead": "            usize::MAX,\n        );"
+    }
+  }
+}

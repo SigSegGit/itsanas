@@ -5,7 +5,7 @@
 
   // What lies at `at`: its folders, then its files. The trash is one list.
   function level() {
-    const words = $('find').value.trim().toLowerCase();
+    const words = searched($('find')).trim().toLowerCase();
     const flat = inTrash || Boolean(words);
     const under = at ? at + '/' : '';
     const made = new Map();

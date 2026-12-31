@@ -84,7 +84,7 @@
     const album = openAlbum || (view === 'favourites' ? FAVOURITES : '');
     if (album) { rows = (albumOf(album) || { of: [] }).of.map(function (at) { return shots[at]; }); }
     if (view === 'films') { rows = shots.filter(function (shot) { return shot.film; }); }
-    const words = $('find').value.toLowerCase().split(/\s+/).filter(Boolean);
+    const words = searched($('find')).toLowerCase().split(/\s+/).filter(Boolean);
     if (words.length) {
       rows = rows.filter(function (shot) {
         const path = shot.path.toLowerCase();
@@ -278,7 +278,7 @@
   }
 
   function emptyText() {
-    if ($('find').value.trim()) { return t('No photo has these words in its name or its folders.'); }
+    if (searched($('find')).trim()) { return t('No photo has these words in its name or its folders.'); }
     if (openAlbum) { return t('This album is empty.'); }
     if (view === 'favourites') { return t('No favourite yet: open a photo and press the heart.'); }
     if (view === 'films') { return t('No film in this account yet.'); }
@@ -315,7 +315,7 @@
   function drawMemories(grid) {
     const strip = $('memories');
     strip.replaceChildren();
-    strip.hidden = !(grid && view === 'all' && !$('find').value.trim() && memories.length);
+    strip.hidden = !(grid && view === 'all' && !searched($('find')).trim() && memories.length);
     if (strip.hidden) { return; }
     memories.forEach(function (memory) {
       const years = memory[0];

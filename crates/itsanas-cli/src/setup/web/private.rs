@@ -20,7 +20,7 @@ use super::{
 use crate::desk::Ask;
 use crate::error::CliError;
 use crate::failure::{Answer, Failure};
-use crate::private::{self, Coming, File, Moved, Open, kept};
+use crate::private::{self, Coming, File, Moved, Open, kept, searching};
 use crate::setup::SecretPrompt;
 use crate::setup::secrets::{FolderPassword, Secret};
 
@@ -95,7 +95,14 @@ fn done(ctx: &Context, act: &str, form: &Form) -> Answer {
         "" => folders(ctx),
         "/look" => {
             let typed = need(form, "words")?;
-            Ok(kept::found_json(&kept::look(&ctx.home, &door, typed)?))
+            searching::typed(&ctx.home, &door, typed, now_unix())
+        }
+        "/search" => {
+            if let Some(private) = field(form, "private") {
+                let keep = field(form, "keep") == Some("true");
+                searching::choose(&ctx.home, private == "true", keep, now_unix())?;
+            }
+            Ok(searching::to_json(&ctx.home, now_unix()))
         }
         "/close" => {
             kept::close(&ctx.home, id_from(field(form, "id").unwrap_or("")).as_ref());

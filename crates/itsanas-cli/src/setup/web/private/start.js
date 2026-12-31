@@ -85,10 +85,7 @@
     setupFolders();
     setupFiles();
     setupClosing();
-    $('find').addEventListener('input', function () {
-      draw();
-      lookHidden($('find'), $('hidden-found'), function (id) { attempt(function () { return open(id); }); });
-    });
+    setupSearch($('find'), $('hidden-found'), function (id) { attempt(function () { return open(id); }); }, draw);
     attempt(async function () {
       waiting = (await call('/chosen')).chosen;
       if (asked) { await open(asked[1]); } else { await reload(); }

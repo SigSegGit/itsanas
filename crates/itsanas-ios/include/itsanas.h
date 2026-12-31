@@ -32,6 +32,7 @@ char *itsanas_find(const char *asked, bool again);
 void itsanas_find_over(void);
 /* A password typed in the search: {"found":[{"id","title"}]}. */
 char *itsanas_private_look(const char *typed);
+char *itsanas_private_search(bool files);
 char *itsanas_private_choose(const char *paths);
 /* crates/itsanas-cli/src/phone/sharing.rs says the JSON. */
 char *itsanas_shared(const char *asked);

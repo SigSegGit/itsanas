@@ -293,6 +293,11 @@ fn red_team_two_folders_of_one_title_are_told_apart_by_their_number() {
     assert!(named("autre chose").is_err());
 }
 
+/// What opens with `typed`; nothing when it has to wait.
+fn looked(home: &Path, door: Door<'_>, typed: &str) -> Result<Vec<std::sync::Arc<Open>>> {
+    kept::look(home, door, typed).map(std::result::Result::unwrap_or_default)
+}
+
 /// Typed in a search, the password of a hidden folder opens it; anything else
 /// says nothing, not that there is one. Sabotage: try the folders that are shown
 /// too; or answer why nothing was found.
@@ -302,10 +307,10 @@ fn red_team_a_hidden_folder_opens_by_its_password_typed_in_a_search() {
     let home = node.home.as_path();
     let door = |ask: &Ask| ask.look(&node);
     let nobody = |_: &Ask| -> Answer { panic!("too short to be one, and the account was read") };
-    assert!(kept::look(home, &nobody, "pho").expect("asked").is_empty());
+    assert!(looked(home, &nobody, "pho").expect("asked").is_empty());
     create(&door, "Montré", false, "le mot montré").expect("made");
     assert!(
-        kept::look(home, &door, "le mot montré")
+        looked(home, &door, "le mot montré")
             .expect("asked")
             .is_empty()
     );
@@ -314,11 +319,11 @@ fn red_team_a_hidden_folder_opens_by_its_password_typed_in_a_search() {
     kept::changed(home);
     for typed in ["vacances", "un mot bien lon", "un mot bien long "] {
         assert!(
-            kept::look(home, &door, typed).expect("asked").is_empty(),
+            looked(home, &door, typed).expect("asked").is_empty(),
             "{typed}"
         );
     }
-    let found = kept::look(home, &door, PASSWORD).expect("asked");
+    let found = looked(home, &door, PASSWORD).expect("asked");
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].title, "Caché");
     assert!(
@@ -329,47 +334,79 @@ fn red_team_a_hidden_folder_opens_by_its_password_typed_in_a_search() {
     assert!(kept::get(home, found[0].id()).is_err(), "closed, and open");
 }
 
-/// Who types at random soon tries nothing, even the right one; the same word
-/// again costs no try. Sabotage: `look` without `tries::search`.
+/// Who types at random waits longer and longer, whether there is a hidden folder
+/// or none; the same word again costs no try. Sabotage: `look` without
+/// `tries::search`; or that counts nothing when no folder is hidden.
 #[test]
 fn red_team_a_search_is_no_way_to_guess_a_password() {
+    let guessed = |hidden: bool| {
+        let (_dir, node) = node();
+        let home = node.home.as_path();
+        let door = |ask: &Ask| ask.look(&node);
+        if hidden {
+            create(&door, "Code", true, "4071").expect("made");
+            kept::close(home, None);
+        }
+        for _ in 0..50 {
+            let same = kept::look(home, &door, "1000").expect("asked");
+            assert!(same.expect("the same word is counted").is_empty());
+        }
+        for guess in 1001..1005 {
+            let tried = kept::look(home, &door, &guess.to_string()).expect("asked");
+            assert!(tried.expect("five are free").is_empty());
+        }
+        let wait = kept::look(home, &door, "4071").expect("asked").err();
+        wait.expect("guessed on")
+    };
+    let (with, without) = (guessed(true), guessed(false));
+    assert!((25..=30).contains(&with), "{with}");
+    assert!((25..=30).contains(&without), "the wait tells: {without}");
+}
+
+/// A password tried in the middle of the typing is one try with the whole of
+/// it. Sabotage: count each beginning.
+#[test]
+fn a_password_typed_slowly_is_one_try() {
     let (_dir, node) = node();
     let home = node.home.as_path();
     let door = |ask: &Ask| ask.look(&node);
     create(&door, "Caché", true, PASSWORD).expect("made");
     kept::close(home, None);
-    for _ in 0..50 {
-        assert!(
-            kept::look(home, &door, "le même mot encore")
-                .expect("asked")
-                .is_empty()
-        );
+    for end in 4..PASSWORD.len() {
+        let begun = kept::look(home, &door, &PASSWORD[..end]).expect("asked");
+        assert!(begun.expect("no wait").is_empty());
     }
-    assert_eq!(kept::look(home, &door, PASSWORD).expect("asked").len(), 1);
-    // A code of four digits is a password like another.
-    create(&door, "Code", true, "4071").expect("made");
+    assert_eq!(looked(home, &door, PASSWORD).expect("asked").len(), 1);
+}
+
+/// Two hidden folders with one password open together, and the second was made
+/// without a word on the first: refused, it would tell that password. Sabotage:
+/// stop at the first that opens.
+#[test]
+fn red_team_two_hidden_folders_with_one_password_open_together() {
+    let (_dir, node) = node();
+    let home = node.home.as_path();
+    let door = |ask: &Ask| ask.look(&node);
+    create(&door, "Un", true, "4071").expect("made");
+    create(&door, "Deux", true, "4071").expect("told apart");
+    create(&door, "Trois", true, "4072").expect("made");
     kept::close(home, None);
-    for guess in 0..25 {
-        let typed = format!("essai numéro {guess}");
-        assert!(kept::look(home, &door, &typed).expect("asked").is_empty());
-    }
-    assert!(
-        kept::look(home, &door, PASSWORD).expect("asked").is_empty(),
-        "guessed on"
-    );
-    let coded = kept::look(home, &door, "4071").expect("asked");
-    assert_eq!(coded[0].title, "Code", "words took the tries of a code");
-    for guess in 1000..1030 {
-        assert!(
-            kept::look(home, &door, &guess.to_string())
-                .expect("asked")
-                .is_empty()
-        );
-    }
+    let found = looked(home, &door, "4071").expect("asked");
+    let mut titles: Vec<_> = found.iter().map(|open| open.title.as_str()).collect();
+    titles.sort_unstable();
+    assert_eq!(titles, ["Deux", "Un"]);
+}
+
+/// Five wrong passwords of a folder in a row, and the right one waits too.
+/// Sabotage: `unlock` without `tries::begin`.
+#[test]
+fn red_team_a_folder_s_card_is_no_way_to_guess_its_password() {
+    let (_dir, node) = node();
+    let home = node.home.as_path();
+    let door = |ask: &Ask| ask.look(&node);
+    create(&door, "Montré", false, PASSWORD).expect("made");
     kept::close(home, None);
-    assert!(kept::look(home, &door, "4071").expect("asked").is_empty());
-    let (mut folders, _) = all(&door).expect("folders");
-    folders.retain(|folder| folder.open(PASSWORD).is_some());
+    let (folders, _) = all(&door).expect("folders");
     for _ in 0..5 {
         assert!(kept::unlock(home, &folders[0], "un autre mot").is_err());
     }

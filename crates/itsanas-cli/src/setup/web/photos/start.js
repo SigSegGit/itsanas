@@ -22,8 +22,7 @@
     });
     $('jump').addEventListener('change', jumpTo);
     let typing = 0;
-    $('find').addEventListener('input', function () {
-      lookHidden($('find'), $('hidden-found'), toPrivate);
+    setupSearch($('find'), $('hidden-found'), toPrivate, function () {
       clearTimeout(typing);
       typing = setTimeout(function () { chosen.clear(); draw(); }, 200);
     });

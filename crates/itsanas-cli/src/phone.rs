@@ -44,7 +44,7 @@ pub use deletes::{
     trash_list, trash_put, trash_put_folder, trash_put_from_outside, trash_put_many, trash_record,
     trash_restore_in, trash_rows, unix_now,
 };
-pub use hidden::{private_choose, private_look};
+pub use hidden::{private_choose, private_look, private_search};
 #[cfg(test)]
 pub(crate) use offload::provers;
 pub use offload::{PROOFS, offload_candidates, offload_done, offload_prove, offload_read};
