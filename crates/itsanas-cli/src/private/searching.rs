@@ -45,6 +45,11 @@ pub(crate) fn choose(home: &Path, private: bool, keep: bool, now: u64) -> Result
     Ok(())
 }
 
+/// The session is over in `home`: the account closed.
+pub(crate) fn ended(home: &Path) {
+    session(home, None);
+}
+
 /// What Settings shows of it: `{"private","keep"}`.
 pub(crate) fn to_json(home: &Path, now: u64) -> String {
     json!({ "private": is_private(home, now), "keep": home.join(KEPT).is_file() }).to_string()

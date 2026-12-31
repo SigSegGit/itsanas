@@ -225,7 +225,7 @@ fn close_unless_reopened(
         match itsanas_cli::account::lock_alone(slot, patience, || {}) {
             Ok(mut guard) => {
                 if opens.load(Ordering::SeqCst) == asked {
-                    *guard = None;
+                    itsanas_cli::phone::let_go(&mut guard);
                 }
                 break;
             }

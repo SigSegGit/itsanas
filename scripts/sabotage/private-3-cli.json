@@ -143,6 +143,16 @@
       "file": "crates/itsanas-cli/src/private/searching.rs",
       "live": "    if private && keep {",
       "dead": "    if private || keep {"
+    },
+    "a closed account leaves its folders open": {
+      "file": "crates/itsanas-cli/src/phone/hidden.rs",
+      "live": "        kept::close(&node.home, None);\n",
+      "dead": ""
+    },
+    "a closed account leaves its search private": {
+      "file": "crates/itsanas-cli/src/phone/hidden.rs",
+      "live": "        searching::ended(&node.home);\n",
+      "dead": ""
     }
   }
 }

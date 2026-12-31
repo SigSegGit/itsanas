@@ -44,7 +44,7 @@ pub use deletes::{
     trash_list, trash_put, trash_put_folder, trash_put_from_outside, trash_put_many, trash_record,
     trash_restore_in, trash_rows, unix_now,
 };
-pub use hidden::{private_choose, private_look, private_search};
+pub use hidden::{let_go, private_choose, private_look, private_search};
 #[cfg(test)]
 pub(crate) use offload::provers;
 pub use offload::{PROOFS, offload_candidates, offload_done, offload_prove, offload_read};
@@ -193,7 +193,7 @@ pub fn open_into(
         return Ok(describe(node));
     }
     // Another account's node, if any, is closed before this one opens.
-    *guard = None;
+    let_go(&mut guard);
     let node = network.pin(Node::open(home, passphrase)?)?;
     crate::shell::after_open(&node, now);
     let answer = describe(&node);

@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-30 — 3082 test functions across 59 binaries, 29 of them
-`#[ignore]`d, plus 2 doctests. 1682 are red-team tests.**
+**Last updated: 2026-12-30 — 3083 test functions across 59 binaries, 29 of them
+`#[ignore]`d, plus 2 doctests. 1683 are red-team tests.**
 
-**2798 of the 3082 tests have an entry of their own on this page** — an *entry*,
+**2799 of the 3083 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -190,7 +190,7 @@ guarantee and is not one.
 | `itsanas-folder` private folders (`tests/private.rs`) | 1 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 7 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 892 (3 `#[ignore]`d) |
+| `itsanas-cli` unit | 893 (3 `#[ignore]`d) |
 | `itsanas-android` unit | 38 |
 | `itsanas-ios` unit | 30 |
 | `itsanas-drive` unit | 41 |
@@ -240,7 +240,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 261 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 152 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 595 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 596 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -1917,7 +1917,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_the_only_copy_in_a_country_is_not_let_go`** | With copies kept in countries apart, a full host releases one only when its country has another. Sabotaged (`scripts/sabotage/countries.json`): red. |
 | **`red_team_a_choice_of_countries_holds_from_the_pull_that_brings_it`** | A choice made on another machine shuts out a host nobody asked about as soon as it is pulled, and "anywhere" lets it in again. Sabotaged (`scripts/sabotage/countries.json`): red. |
 
-# `itsanas-cli` — unit tests (892)
+# `itsanas-cli` — unit tests (893)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -3562,6 +3562,7 @@ uses it today: `itsanas daemon` prints the interval, the scope and the reason.
 | **`red_team_a_search_is_no_way_to_guess_a_password`** | On Private, the sixth password that opens nothing waits, the right one included, and as long with no hidden folder; the same one again costs no try. Sabotaged (`scripts/sabotage/private-3-cli.json`): red. |
 | `a_password_typed_slowly_is_one_try` | A password tried at each pause of the typing is one try, not one for each beginning. Sabotaged (`private-3-cli.json`): red. |
 | **`red_team_two_hidden_folders_with_one_password_open_together`** | A second hidden folder with the password of another is made without a word, and both open. Sabotaged (`private-3-cli.json`): red. |
+| **`red_team_closing_the_account_closes_its_private_folders_and_search`** | Closed on a phone, an account leaves no private folder open and no search on Private for whoever signs in next, unless Private was asked to stay. Sabotaged (`private-3-cli.json`): red. |
 | **`red_team_a_folder_s_card_is_no_way_to_guess_its_password`** | After five wrong passwords of a shown folder, the right one waits too. |
 | **`red_team_no_question_about_a_private_folder_is_written_with_its_secrets`** | Whatever was asked, no question written in the home holds a key, a name or a password, nor the words of a search. Sabotaged (`scripts/sabotage/private-3-cli.json`): red. |
 

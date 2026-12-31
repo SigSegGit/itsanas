@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.espresso.intent.Intents
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -31,6 +32,10 @@ class AlwaysTest {
     fun a_file_always_on_the_phone_says_so_and_is_among_the_recent_ones() {
         Flows.createAccount(compose, Flows.freshName())
         val name = Flows.addFile(compose)
+        // A small phone: the camera opened for a finger on the menu of a file.
+        val photo = compose.onNodeWithTag("files-photo").fetchSemanticsNode().boundsInRoot
+        val menu = compose.onAllNodesWithTag("file-more")[0].fetchSemanticsNode().boundsInRoot
+        assertTrue("the photo button lies over the menus of the files", photo.right <= menu.left)
         change()
         E2e.waitFor("a file kept always here does not say so") {
             compose.onAllNodesWithText(Flows.string(R.string.always_here), substring = true)
@@ -52,8 +57,7 @@ class AlwaysTest {
         Flows.waitNoTag(compose, "recent-at", "the recent files never closed")
 
         change()
-        Flows.click(compose, "file-more")
-        Flows.waitTag(compose, "file-free", "a file no longer always here cannot be freed")
+        Flows.menu(compose, "file-more", "file-free", "a file no longer always here cannot be freed")
     }
 
     /** The other way from what it is, from the menu of the file chosen. */

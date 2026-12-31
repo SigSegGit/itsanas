@@ -1,5 +1,7 @@
 //! Private folders, as the screens of a phone reach them: the rest is the page's.
 
+use std::sync::Arc;
+
 use itsanas_node::Node;
 use itsanas_store::now_unix;
 
@@ -28,6 +30,15 @@ pub fn private_search(home: &std::path::Path, files: bool) -> Answer {
         searching::choose(home, false, false, now_unix())?;
     }
     Ok(searching::to_json(home, now_unix()))
+}
+
+/// Close the account in `slot`: with it go its open private folders, and a
+/// search set to open them unless that was asked to stay.
+pub fn let_go(slot: &mut Option<Arc<Node>>) {
+    if let Some(node) = slot.take() {
+        kept::close(&node.home, None);
+        searching::ended(&node.home);
+    }
 }
 
 /// Remember `paths`, a JSON list, for the page of the private folders to move in

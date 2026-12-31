@@ -527,3 +527,25 @@ fn red_team_what_a_file_was_is_given_to_nobody_and_can_be_destroyed() {
         Some(&b"mine"[..])
     );
 }
+
+/// THE LEAK: the account closed on a phone, whose application stays in memory:
+/// its folders were open, and its search private, for whoever signed in next.
+/// Sabotage: let go of the node alone.
+#[test]
+fn red_team_closing_the_account_closes_its_private_folders_and_search() {
+    let (_dir, node) = node();
+    let home = node.home.clone();
+    let door = |ask: &Ask| ask.look(&node);
+    kept::keep(
+        &home,
+        create(&door, "Papiers", true, PASSWORD).expect("made"),
+    );
+    searching::choose(&home, true, false, now_unix()).expect("chosen");
+    assert_eq!(kept::open_here(&home).len(), 1, "fixture");
+    crate::phone::let_go(&mut Some(std::sync::Arc::new(node)));
+    assert!(kept::open_here(&home).is_empty(), "still open");
+    assert!(!searching::is_private(&home, now_unix()), "still private");
+    searching::choose(&home, true, true, now_unix()).expect("chosen");
+    searching::ended(&home);
+    assert!(searching::is_private(&home, now_unix()), "asked to stay");
+}

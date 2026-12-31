@@ -313,7 +313,7 @@ pub fn delete_account(slot: &crate::shell::Slot, home: &Path, confirm: &str, now
     tell_machines(node, &targets);
 
     // No withdrawal and no marker: the account has no devices left to free.
-    *guard = None;
+    crate::phone::let_go(&mut guard);
     erase_home(home, now)?;
     Ok(json!({ "deleted": true }).to_string())
 }

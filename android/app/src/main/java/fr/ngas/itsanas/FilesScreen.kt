@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -411,7 +412,9 @@ internal fun Files(
             )
         },
         floatingActionButton = {
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Side by side: one above the other, they lay over the menu of a file on a
+            // small phone, and the camera opened for a finger that wanted the menu.
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 SmallFloatingActionButton(camera, Modifier.testTag("files-photo")) {
                     Icon(Icons.Default.PhotoCamera, stringResource(R.string.files_photo))
                 }
@@ -545,7 +548,8 @@ internal fun Files(
                 }
             }
 
-            LazyColumn(Modifier.fillMaxSize()) {
+            // The last file goes up past the buttons.
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
                 items(if (searching || recent != null) emptyList() else shown.folders, key = { "folder:${it.path}" }) { folder ->
                     FolderRow(
                         folder,

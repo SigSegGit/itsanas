@@ -243,7 +243,7 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_close(
             itsanas_cli::account::ALONE_PATIENCE,
             itsanas_cli::shell::host_stop,
         )?;
-        *guard = None;
+        itsanas_cli::phone::let_go(&mut guard);
         Ok("{}".to_owned())
     })
 }
