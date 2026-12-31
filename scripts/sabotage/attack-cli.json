@@ -27,6 +27,11 @@
       "file": "crates/itsanas-cli/src/update.rs",
       "live": "seen.filter(|seen| *seen > updater.running)",
       "dead": "seen.filter(|_| false)"
+    },
+    "cli: the last copy of a freed file is not read": {
+      "file": "crates/itsanas-cli/src/backup.rs",
+      "live": "let there = std::fs::read(chunks.join(&name)).is_ok_and(|sealed| is_it(&sealed));\n        if there {\n            moved.kept",
+      "dead": "let there = std::fs::read(chunks.join(&name)).is_ok();\n        if there {\n            moved.kept"
     }
   }
 }

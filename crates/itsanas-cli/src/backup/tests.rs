@@ -457,7 +457,7 @@ fn red_team_a_list_of_what_waited_that_cannot_be_read_stays_on_the_drive() {
 /// THE LOSS: a machine that let go of a file refreshes the drive that has it:
 /// not a word said it was missing, and `--prune` took the drive's copy, of a
 /// file the account still has. Sabotage: `write_chunks` without
-/// `chunks_not_held`.
+/// `chunks_not_held`; or without reading the drive's.
 #[test]
 fn red_team_a_backup_from_a_machine_that_freed_a_file_keeps_the_drives_copy() {
     let base = tempfile::tempdir().expect("temp dir");
@@ -494,4 +494,10 @@ fn red_team_a_backup_from_a_machine_that_freed_a_file_keeps_the_drives_copy() {
     let new = base.path().join("new");
     let moved = export(&laptop, &new).expect("second copy");
     assert_eq!(moved.left_out, chunks.len(), "{moved:?}");
+
+    // Nor is one spoilt on the drive said to be there.
+    let spoilt = copy.join("chunks").join(chunks[0].to_hex());
+    std::fs::write(&spoilt, b"").expect("spoilt");
+    let moved = export(&laptop, &copy).expect("refresh");
+    assert_eq!(moved.left_out, 1, "{moved:?}");
 }
