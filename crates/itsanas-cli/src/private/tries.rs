@@ -148,8 +148,9 @@ mod tests {
                 Ok(_) => tried += 1,
                 Err(wait) => now += wait,
             }
+            assert!(tried < 90, "far too many");
         }
-        assert!((72..90).contains(&tried), "{tried}");
+        assert!(tried >= 72, "{tried}");
         // A person who mistyped is free again the next day.
         let later = now + 86_400;
         for _ in 0..5 {
