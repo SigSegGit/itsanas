@@ -347,13 +347,13 @@ fn red_team_a_search_is_no_way_to_guess_a_password() {
             create(&door, "Code", true, "4071").expect("made");
             kept::close(home, None);
         }
-        for _ in 0..50 {
-            let same = kept::look(home, &door, "1000").expect("asked");
-            assert!(same.expect("the same word is counted").is_empty());
-        }
-        for guess in 1001..1005 {
+        for guess in 1000..1005 {
             let tried = kept::look(home, &door, &guess.to_string()).expect("asked");
             assert!(tried.expect("five are free").is_empty());
+        }
+        for again in 1000..1005 {
+            let same = kept::look(home, &door, &again.to_string()).expect("asked");
+            assert!(same.expect("the same word is counted").is_empty());
         }
         let wait = kept::look(home, &door, "4071").expect("asked").err();
         wait.expect("guessed on")

@@ -208,3 +208,22 @@ fn red_team_nothing_is_destroyed_that_a_version_not_taken_yet_is_made_of() {
         "{refused:?}"
     );
 }
+
+/// What a file only listed here is made of is not set apart for a moment and
+/// taken back: a crash between the two would leave its copies uncounted, and a
+/// host be told to let go of them. Sabotage: set apart what is needed too.
+#[test]
+fn what_a_listed_file_is_made_of_is_never_set_apart_even_for_a_moment() {
+    let (_one, store, vault) = machine();
+    let (_two, other, _) = machine_of(2);
+    let was = store.write_file("a.txt", b"the same bytes").expect("write");
+    other.write_file("b.txt", b"the same bytes").expect("write");
+    other.flush_segment().expect("flush");
+    for segment in other.segments().expect("segments") {
+        vault.put_segment(&segment).expect("put");
+    }
+    went(&store, "a.txt");
+    keep_apart(&store, &vault, 50).expect("apart");
+    assert_eq!(store.times_set_apart(), 0);
+    assert!(!store.is_apart(&was.chunks[0]).expect("read"));
+}

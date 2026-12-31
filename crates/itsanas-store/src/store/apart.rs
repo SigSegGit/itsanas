@@ -68,6 +68,12 @@ impl Store {
         Ok(())
     }
 
+    /// How many times something was set apart in this run.
+    #[cfg(test)]
+    pub(crate) fn times_set_apart(&self) -> u64 {
+        self.apart_state().news
+    }
+
     pub(crate) fn no_more_apart(&self, wanted: &BTreeSet<ChunkId>, now: u64) -> Result<()> {
         let _guard = self.writing()?;
         self.index.no_more_apart(
