@@ -6,6 +6,20 @@
 # in everyday words; no command, no version number, no name of a technique.
 # A version without its text is not released.
 
+[0.1.40]
+en ITSaNAS comes as a container for a NAS, with the steps for Synology, QNAP, Unraid and OpenMediaVault.
+en A machine with no screen, like a NAS, takes its settings from your phone or computer: what it offers, and a pause.
+en Settings can keep a recovery copy of your account, so a new machine joins with your username and passphrase.
+en On a phone, a press on a file is kept when the list changes under your finger.
+fr ITSaNAS existe en conteneur pour un NAS, avec les étapes pour Synology, QNAP, Unraid et OpenMediaVault.
+fr Une machine sans écran, comme un NAS, se règle depuis votre téléphone ou ordinateur : espace offert et pause.
+fr Les réglages gardent une copie de secours du compte : une machine neuve le rejoint avec nom et phrase de passe.
+fr Sur un téléphone, un appui sur un fichier est gardé même si la liste change sous le doigt.
+zh ITSaNAS 提供适用于 NAS 的容器，并附有 Synology、QNAP、Unraid 和 OpenMediaVault 的步骤。
+zh 像 NAS 这样没有屏幕的设备，可以从您的手机或电脑设置：提供的空间，以及暂停。
+zh 可在设置中保留账户的恢复副本：新设备用用户名和密码短语即可加入。
+zh 在手机上，即使列表在手指下发生变化，对文件的点按也会保留。
+
 [0.1.39]
 en When another of your machines changes many files at once, this one tells you, and one press puts them back.
 en Going back in time can undo what one machine did, and leave alone what the others wrote.
