@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-30 — 3084 test functions across 59 binaries, 29 of them
-`#[ignore]`d, plus 2 doctests. 1684 are red-team tests.**
+**Last updated: 2026-12-30 — 3085 test functions across 59 binaries, 29 of them
+`#[ignore]`d, plus 2 doctests. 1685 are red-team tests.**
 
-**2800 of the 3084 tests have an entry of their own on this page** — an *entry*,
+**2801 of the 3085 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -190,7 +190,7 @@ guarantee and is not one.
 | `itsanas-folder` private folders (`tests/private.rs`) | 1 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 7 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 893 (3 `#[ignore]`d) |
+| `itsanas-cli` unit | 894 (3 `#[ignore]`d) |
 | `itsanas-android` unit | 38 |
 | `itsanas-ios` unit | 30 |
 | `itsanas-drive` unit | 41 |
@@ -240,7 +240,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 261 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 152 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 596 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 597 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -1917,7 +1917,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_the_only_copy_in_a_country_is_not_let_go`** | With copies kept in countries apart, a full host releases one only when its country has another. Sabotaged (`scripts/sabotage/countries.json`): red. |
 | **`red_team_a_choice_of_countries_holds_from_the_pull_that_brings_it`** | A choice made on another machine shuts out a host nobody asked about as soon as it is pulled, and "anywhere" lets it in again. Sabotaged (`scripts/sabotage/countries.json`): red. |
 
-# `itsanas-cli` — unit tests (893)
+# `itsanas-cli` — unit tests (894)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2693,6 +2693,7 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | **`red_team_a_withdrawal_reaches_a_machine_that_reads_no_coordinator`** | HANDOVER §9: the laptop withdraws the old phone, the old phone still presents its live claim to the laptop, and the VM, with no coordinator, learns the withdrawal from the laptop at its next round: revoked in its roster, its chain no longer applied. Sabotaged (the withdrawal not kept on the laptop; the live claim replacing it there): red both. |
 | **`red_team_what_a_machine_wrote_before_it_was_withdrawn_reaches_every_other`** | A machine sends two files and a delete, and is withdrawn: the delete is applied by the machine that withdrew it, a computer set up afterwards has the file left and not the deleted one, and one that had only listed the file opens it. Sabotaged (`scripts/sabotage/audit-4-hour.json`): red. |
 | **`red_team_what_a_machine_writes_after_it_was_withdrawn_reaches_no_other`** | Withdrawn, a machine that writes on is refused by its siblings; its longer log, put in a vault all the same, is applied and listed up to where it was withdrawn, and a delete signed after hides nothing. Sabotaged (`scripts/sabotage/audit-4-hour.json`): red. |
+| **`red_team_a_forged_end_takes_the_place_of_no_true_one`** | A withdrawn machine that kept the account's key signs 32 false ends of its own log: those the log held here refutes are dropped, the true one stays, and a machine set up later has every file it wrote before. Sabotaged (`scripts/sabotage/withdrawals.json`): red. |
 | **`red_team_the_farthest_end_any_machine_had_read_is_where_a_log_stops`** | The machine that withdraws had read one file and another machine two: both have the two once they meet, and so does one set up later. Sabotaged (`scripts/sabotage/audit-4-hour.json`): red. |
 | **`red_team_a_machine_withdrawn_by_an_earlier_version_has_its_files_back`** | A withdrawal that says nothing of where the log ends, with entries pushed after it: at its next opening the machine that had applied the log says how far, a computer set up later has the files, and nothing written after comes. Sabotaged (`scripts/sabotage/audit-4-hour.json`): red. |
 | **`red_team_what_a_lost_machine_had_said_it_wrote_is_still_waited_for`** | A lost machine had said its log was two segments long and sent the second to a machine that was off: once that one is met, the second is read, and the third, written after, is not. Sabotaged (`scripts/sabotage/audit-4-hour.json`): red. |

@@ -219,6 +219,49 @@ fn red_team_the_farthest_end_any_machine_had_read_is_where_a_log_stops() {
     });
 }
 
+/// THE ATTACK: the withdrawn machine kept the account's key. It signs many ends
+/// for its own log, as far as the true one and farther, and they took its
+/// place: a machine set up later refused the whole log, and had none of its
+/// files. Sabotage: keep the ends the log refutes.
+#[test]
+fn red_team_a_forged_end_takes_the_place_of_no_true_one() {
+    with_directory(|coordinator, _| {
+        let (account, old) = Account::new(coordinator);
+        for name in ["one.jpg", "two.jpg", "three.jpg"] {
+            write(&old, name);
+        }
+        let mut desk = account.machine("desk");
+        meets(&mut desk, &old);
+        withdraws(&desk, &old);
+        let claim = itsanas_coord::claim::NodeClaim {
+            owner: old.store.owner(),
+            device: old.store.device_id(),
+            pledged_bytes: 0,
+            issued_unix: unix_now(),
+            revoked: true,
+        };
+        let forged = |length, from: u8| {
+            (from..from + 16).map(move |at| itsanas_crypto::LogEnd {
+                length,
+                last: itsanas_crypto::ObjectId::from_bytes([at; 32]),
+            })
+        };
+        for ends in [forged(3, 239).collect::<Vec<_>>(), forged(2, 200).collect()] {
+            let mut bytes = postcard::to_stdvec(&claim.clone().sign(&old.user)).expect("encode");
+            let said = itsanas_crypto::SignedEnds::sign(&old.user, claim.device, ends);
+            bytes.extend(postcard::to_stdvec(&said).expect("encode"));
+            desk.admit_roster(&[bytes]).expect("heard");
+        }
+        let admitted = desk.store.admitted(&desk.vault, &claim.device);
+        assert_eq!(admitted.expect("read"), 3, "the true end is lost");
+        let mut later = account.machine("later");
+        meets(&mut later, &desk);
+        for name in ["one.jpg", "two.jpg", "three.jpg"] {
+            assert!(holds(&later, name), "{name}");
+        }
+    });
+}
+
 /// Released versions withdrew without saying where the log ended. A machine that
 /// had applied it says so at its next start, as far as it had: not what was
 /// pushed to it since. Sabotage: say nothing of a log withdrawn before; or

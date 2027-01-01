@@ -27,6 +27,11 @@
       "file": "crates/itsanas-node/src/owners/book.rs",
       "live": "            let why = self.withdrawn(&mut book, claim, bytes);\n            drop(book);\n",
       "dead": "            book.remove(&caller);\n            let why = WITHDRAWN.to_owned();\n            drop(book);\n"
+    },
+    "withdrawn 39: an end the log refutes is kept": {
+      "file": "crates/itsanas-store/src/store/withdrawn.rs",
+      "live": "                Some(at) => vault.segment_at(self.owner(), *device, at)? == Some(end.last),",
+      "dead": "                Some(at) => at < u64::MAX,"
     }
   }
 }
