@@ -124,6 +124,23 @@ pub const DEFAULT_PLEDGE_BYTES: u64 = 0;
 /// loopback with an explicit override.
 pub const DEFAULT_LISTEN: &str = "0.0.0.0:9797";
 
+/// Whether the account's other machines may look after this one
+/// ([`crate::places::tending`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tended {
+    /// Nothing another machine asks changes this one.
+    #[default]
+    Refused,
+    /// A person let them, here.
+    Allowed,
+}
+
+impl From<bool> for Tended {
+    fn from(on: bool) -> Self {
+        if on { Self::Allowed } else { Self::Refused }
+    }
+}
+
 /// A node's non-secret settings.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
@@ -252,6 +269,10 @@ pub struct Config {
     /// it is, now (`answer_locate = on`): off until chosen here, and only
     /// while `locate` is not off ([`crate::places::asks`]).
     pub answer_locate: bool,
+    /// Whether the account's other machines may change what this one offers
+    /// and pause it (`tended = on`): off until chosen here
+    /// ([`crate::places::tending`]).
+    pub tended: Tended,
     /// The country this machine is in (`country = auto`, `off` or `PT`), said
     /// to members who chose the countries of their copies; only one that
     /// offers space says it.
@@ -298,6 +319,7 @@ impl Default for Config {
             zone: ZoneChoice::Auto,
             locate: Locate::Off,
             answer_locate: false,
+            tended: Tended::Refused,
             country: CountryChoice::Auto,
             coordinators: None,
             reserve: true,

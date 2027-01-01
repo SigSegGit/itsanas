@@ -4,7 +4,11 @@
 
 use itsanas_release::Version;
 
-use super::{Context, asked, http::Response, ok_json};
+use super::{
+    Context, asked,
+    http::{Request, Response},
+    json, ok_json,
+};
 use crate::desk::Ask;
 
 pub(super) fn news_view(ctx: &Context) -> Response {
@@ -15,6 +19,14 @@ pub(super) fn news_view(ctx: &Context) -> Response {
 pub(super) fn news_seen(ctx: &Context) -> Response {
     crate::news::note(&ctx.home, Version::running(), false);
     news_view(ctx)
+}
+
+/// Change another machine of the account, or let the others change this one.
+pub(super) fn tend(ctx: &Context, request: &Request) -> Response {
+    match json::parse_form(&request.body) {
+        Ok(form) => asked(ctx, &Ask::of_form("tend.save", form)),
+        Err(why) => Response::refuse(400, &why),
+    }
 }
 
 pub(super) fn machines_view(ctx: &Context) -> Response {

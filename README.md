@@ -15,6 +15,7 @@ A prototype: keep another copy of anything you put in it (below).
 | **Windows PC** | Open the **[latest release](https://github.com/SigSegGit/itsanas/releases/latest)**, click the **Windows** link at the top (`ITSaNAS-<version>-Windows-Setup.exe`) and open it. If Windows says it protected your PC: **More info**, then **Run anyway**. |
 | **Mac** | Open **Terminal** (Applications, Utilities) and paste: `curl -fsSL https://raw.githubusercontent.com/SigSegGit/itsanas/main/install/get.sh \| sh` |
 | **Linux** | In a terminal: `curl -fsSL https://raw.githubusercontent.com/SigSegGit/itsanas/main/install/get.sh \| sh` |
+| **NAS** (OpenMediaVault, Synology, Unraid, TrueNAS, QNAP, CasaOS…) | One file to fill in and paste in its Docker or compose page, nothing to compile: **[install/nas](install/nas/README.md)**. |
 | **iPhone** | Not downloadable yet: it is built on a Mac ([docs/IOS.md](docs/IOS.md)). |
 
 Each one ends on the setup page, which asks the rest. Every file of a release
@@ -72,7 +73,7 @@ reboots — and your data stays in sync.
 > account, put back to a date; a folder shared by two accounts; and one look at
 > what each machine keeps. How to do each: [docs/QUICKSTART.md](docs/QUICKSTART.md).
 >
-> 3096 tests, 1696 of them red-team — a red-team test **passes when the attack
+> 3112 tests, 1705 of them red-team — a red-team test **passes when the attack
 > fails**. See [docs/TESTING.md](docs/TESTING.md), which lists every one of them
 > with the property it establishes.
 >

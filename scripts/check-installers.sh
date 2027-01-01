@@ -62,7 +62,7 @@ fi
 # The checks, one file per concern, run in this order in this shell: they
 # share `say`, `bad`, `failed` and the variables one sets for the next.
 # CHECK_INSTALLERS_PARTS runs some of them alone (a sabotage plan, a quick look).
-for part in ${CHECK_INSTALLERS_PARTS:-parse undo script-text refusals nightly throwaway-homes accents trays release}; do
+for part in ${CHECK_INSTALLERS_PARTS:-parse undo script-text refusals nightly throwaway-homes accents trays release nas}; do
     # shellcheck source=/dev/null
     . "scripts/check-installers/$part.sh"
 done

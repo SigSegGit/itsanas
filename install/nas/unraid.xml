@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<!-- Unraid's own form for the image: install/nas/README.md says where it goes. -->
+<Container version="2">
+  <Name>itsanas</Name>
+  <Repository>ghcr.io/sigseggit/itsanas:latest</Repository>
+  <Registry>https://github.com/SigSegGit/itsanas/pkgs/container/itsanas</Registry>
+  <Network>host</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/SigSegGit/itsanas/issues</Support>
+  <Project>https://github.com/SigSegGit/itsanas</Project>
+  <Overview>Your files on your machines, with encrypted copies at other members. A prototype: keep another copy of anything that matters. Make the account on a phone or a computer first.</Overview>
+  <Category>Backup: Cloud: Status:Beta</Category>
+  <ExtraParams>--stop-timeout=60 --restart=unless-stopped</ExtraParams>
+  <Config Name="Keys and hosted data" Target="/data" Default="/mnt/user/appdata/itsanas" Mode="rw" Description="This machine's keys, and what it holds for others. Its disk is the one the offer is measured on." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/itsanas</Config>
+  <Config Name="Your files" Target="/files" Default="/mnt/user/ITSaNAS" Mode="rw" Description="The folder kept in step with your other machines." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/ITSaNAS</Config>
+  <Config Name="Account" Target="ITSANAS_USERNAME" Default="" Mode="" Description="The name of your account." Type="Variable" Display="always" Required="true" Mask="false"></Config>
+  <Config Name="Passphrase" Target="ITSANAS_PASSPHRASE" Default="" Mode="" Description="The passphrase of your account." Type="Variable" Display="always" Required="true" Mask="true"></Config>
+  <Config Name="Space offered" Target="ITSANAS_OFFER" Default="500G" Mode="" Description="What you offer to other members." Type="Variable" Display="always" Required="false" Mask="false">500G</Config>
+  <Config Name="Mailed code" Target="ITSANAS_EMAIL_CODE" Default="" Mode="" Description="Only if your account has an email address: the code mailed there." Type="Variable" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="The user your files belong to." Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Its group." Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
+  <Config Name="UMASK" Target="UMASK" Default="022" Mode="" Description="002 lets the whole group change the files." Type="Variable" Display="advanced" Required="false" Mask="false">022</Config>
+</Container>

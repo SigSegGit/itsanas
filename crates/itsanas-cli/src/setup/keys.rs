@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use itsanas_node::node::Identity;
+use itsanas_node::{coordinator::set_escrow_as, node::Identity};
 
 use super::{SecretPrompt, ServiceControl, forgot, sign};
 use crate::{
@@ -42,6 +42,43 @@ pub(crate) fn show_words(home: &Path, prompt: &mut dyn SecretPrompt) -> Result<S
     let phrase = Identity::recovery_phrase(home, &passphrase)?;
     prompt.show_words(phrase.as_str())?;
     Ok("The 24 words were shown in the window. Nothing was kept anywhere new.".to_owned())
+}
+
+/// Keep a recovery copy of the account at its coordinator, sealed under the
+/// passphrase of this machine, or take it back (`keep` false).
+///
+/// With it a machine joins from the account's name and that passphrase alone,
+/// which is what a machine with no screen has. Beside the daemon: the keystore
+/// and the configuration, never the store.
+pub(crate) fn recovery_copy(
+    home: &Path,
+    prompt: &mut dyn SecretPrompt,
+    keep: bool,
+) -> Result<String> {
+    if !Node::exists(home) {
+        return Err(CliError::NoNode(home.to_path_buf()));
+    }
+    let why = if keep {
+        "to keep a recovery copy"
+    } else {
+        "to take its recovery copy back"
+    };
+    let passphrase = prompt.passphrase(&sign::account_purpose(home, why))?;
+    let secrets = Identity::secrets(home, &passphrase)?;
+    let identity = Identity::open(home, &passphrase)?;
+    let sealed = keep.then_some(passphrase.as_str());
+    set_escrow_as(
+        &identity.config,
+        &identity.device,
+        sealed,
+        secrets.as_bytes(),
+    )?;
+    Ok(if keep {
+        "The recovery copy is kept. Another machine joins with the account's name and this passphrase."
+    } else {
+        "The recovery copy is removed. Another machine joins with the 24 words."
+    }
+    .to_owned())
 }
 
 /// Change the passphrase of this machine's keystore: the current one is asked

@@ -1,0 +1,12 @@
+    // The French table goes on: looking after another machine (app/tend.js).
+    'Let my other machines change what this one offers, and pause it': 'Laisser mes autres machines changer ce que celle-ci offre, et la mettre en pause',
+    'For a machine with no screen, such as a NAS. They can delete and read nothing this way.': 'Pour une machine sans écran, comme un NAS. Elles ne peuvent rien supprimer ni lire ainsi.',
+    'Space it offers, in GB': 'Espace qu’elle offre, en Go',
+    'Pause for 8 hours': 'Mettre en pause 8 heures',
+    'Syncing is paused there.': 'La synchronisation y est en pause.',
+    'Asked: it does it the next time the two meet, within 24 hours.': 'Demandé : elle le fera à leur prochaine rencontre, dans les 24 heures.',
+    'Done, as you asked.': 'C’est fait, comme demandé.',
+    'Not changed: its disk can offer {size} at most.': 'Inchangé : son disque peut offrir {size} au plus.',
+    'Not changed: for the files it keeps, it must offer at least {size}.': 'Inchangé : pour les fichiers qu’elle garde, elle doit offrir au moins {size}.',
+    'It could not do what you asked.': 'Elle n’a pas pu faire ce que vous demandiez.',
+    'that machine does not let your other machines change it, or its clock is ahead': 'cette machine ne laisse pas vos autres machines la changer, ou son horloge avance',

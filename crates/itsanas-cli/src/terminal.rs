@@ -73,6 +73,7 @@ fn is_done_here(command: &Command) -> Option<bool> {
             what: DeviceCommand::List,
         }
         | Command::Locate { action: None }
+        | Command::Tend { action: None }
         | Command::Peer {
             action: PeerAction::List,
         }
@@ -101,6 +102,7 @@ fn is_done_here(command: &Command) -> Option<bool> {
         ),
         Command::Pledge { .. }
         | Command::Locate { .. }
+        | Command::Tend { .. }
         | Command::Peer { .. }
         | Command::Folder {
             path: Some(_),
@@ -226,6 +228,7 @@ fn on(node: &Node, config: &mut Config, command: Command) -> Result<()> {
         } => crate::rewind::preview(node, &when, &folder, &by),
         Command::Device { .. } => crate::device_command::list(node),
         Command::Locate { action } => crate::locating::on(node, config, action.as_ref()),
+        Command::Tend { action } => crate::tending::on(node, config, action.as_ref()),
         Command::Peer { action } => crate::syncing::peer(node, config, action),
         Command::Space {
             pledge,

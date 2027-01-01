@@ -1,0 +1,29 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "red_team_a_recovery_copy",
+    "a_container_is_told"
+  ],
+  "defences": {
+    "recovery copy: said kept and never sent": {
+      "file": "crates/itsanas-cli/src/setup/keys.rs",
+      "live": "    set_escrow_as(\n        &identity.config,\n        &identity.device,\n        sealed,\n        secrets.as_bytes(),\n    )?;",
+      "dead": "    let _ = (set_escrow_as, &identity, sealed, secrets.as_bytes());"
+    },
+    "recovery copy: removing it keeps it": {
+      "file": "crates/itsanas-cli/src/setup/keys.rs",
+      "live": "    let sealed = keep.then_some(passphrase.as_str());",
+      "dead": "    let sealed = Some(passphrase.as_str());"
+    },
+    "recovery copy: a container is told to update itself": {
+      "file": "crates/itsanas-cli/src/update.rs",
+      "live": "    if image {\n        \"pull this",
+      "dead": "    if image && false {\n        \"pull this"
+    }
+  }
+}

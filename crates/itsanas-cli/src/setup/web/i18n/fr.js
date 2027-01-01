@@ -67,8 +67,7 @@ window.I18N = {
       'Un compte existant : la fenêtre demande vos 24 mots, sauf si le réseau garde votre copie de secours.',
     'Then it asks for a passphrase that unlocks this machine.': 'Puis elle demande une phrase de passe qui déverrouille cette machine.',
     'Joining the network': 'Rejoindre le réseau',
-    'ITSaNAS joins the network by itself: there is nothing to type here.':
-      'ITSaNAS rejoint le réseau tout seul : il n’y a rien à taper ici.',
+    'ITSaNAS joins the network by itself: there is nothing to type here.': 'ITSaNAS rejoint le réseau tout seul : il n’y a rien à taper ici.',
     'Invitation code (only for a private network that asks for one)': 'Code d’invitation (seulement pour un réseau privé qui en demande un)',
     'Advanced': 'Avancé',
     'Coordinator address': 'Adresse du coordinateur',
@@ -80,8 +79,7 @@ window.I18N = {
     'Folder': 'Dossier',
     'Browse…': 'Parcourir…',
     'It is created if it does not exist. Files you put in it are synced.': 'Il est créé s’il n’existe pas. Les fichiers que vous y mettez sont synchronisés.',
-    'Start ITSaNAS when I log in, with an icon near the clock (recommended)':
-      'Démarrer ITSaNAS à l’ouverture de session, avec une icône près de l’horloge (recommandé)',
+    'Start ITSaNAS when I log in, with an icon near the clock (recommended)': 'Démarrer ITSaNAS à l’ouverture de session, avec une icône près de l’horloge (recommandé)',
     'Space you offer': 'Espace offert',
     'Choose how much of this disk other members may use for their copies. It is what earns room for your own files on theirs.':
       'Choisissez combien de ce disque les autres membres peuvent utiliser pour leurs copies. C’est ce qui vous donne de la place pour vos fichiers chez eux.',
@@ -212,32 +210,22 @@ window.I18N = {
     'How much of this disk other members may use for their copies: it is what earns room for your own files on theirs.':
       'Combien de ce disque les autres membres peuvent utiliser pour leurs copies : c’est ce qui vous donne de la place pour vos fichiers chez eux.',
     'Folder and space': 'Dossier et espace',
-    'Disks':
-      'Disques',
+    'Disks': 'Disques',
     'These are done by ITSaNAS running in the background, so it must be running. Nothing here asks for your passphrase.':
       'C’est ITSaNAS en arrière-plan qui s’en charge : il doit être lancé. Rien ici ne demande votre phrase secrète.',
-    'Space for others is kept in:':
-      'L’espace pour les autres est gardé dans :',
-    'Move it to another disk':
-      'Le déplacer sur un autre disque',
-    'Move':
-      'Déplacer',
-    'That disk also holds the ITSaNAS data of this machine (less safe)':
-      'Ce disque contient aussi les données ITSaNAS de cette machine (moins sûr)',
+    'Space for others is kept in:': 'L’espace pour les autres est gardé dans :',
+    'Move it to another disk': 'Le déplacer sur un autre disque',
+    'Move': 'Déplacer',
+    'That disk also holds the ITSaNAS data of this machine (less safe)': 'Ce disque contient aussi les données ITSaNAS de cette machine (moins sûr)',
     'It is copied, checked, then used. The old copy stays until you delete it.':
       'Il est copié, vérifié, puis utilisé. L’ancienne copie reste jusqu’à ce que vous la supprimiez.',
-    'Backup to a drive you keep apart':
-      'Sauvegarde sur un disque gardé à part',
-    'Back up':
-      'Sauvegarder',
-    'Restore from it':
-      'Restaurer depuis celle-ci',
+    'Backup to a drive you keep apart': 'Sauvegarde sur un disque gardé à part',
+    'Back up': 'Sauvegarder',
+    'Restore from it': 'Restaurer depuis celle-ci',
     'Sealed: without your 24 words it opens for nobody. On a new machine, set it up with your account first, then restore here.':
       'Scellée : sans vos 24 mots, elle ne s’ouvre pour personne. Sur une nouvelle machine, installez-la d’abord avec votre compte, puis restaurez ici.',
-    'Put a portable ITSaNAS on a drive':
-      'Mettre un ITSaNAS portable sur un disque',
-    'Write it':
-      'L’écrire',
+    'Put a portable ITSaNAS on a drive': 'Mettre un ITSaNAS portable sur un disque',
+    'Write it': 'L’écrire',
     'The program only, for every system (Windows, Mac, Linux), and no account: its first start on the drive sets one up or signs in. To carry this account with its files, use “Copy this account to a USB key”.':
       'Le programme seul, pour tous les systèmes (Windows, Mac, Linux), sans compte : son premier lancement sur le disque en crée un ou s’y connecte. Pour emporter ce compte avec ses fichiers, utilisez « Copier ce compte sur une clé USB ».',
     'Press Save to use it.': 'Appuyez sur Enregistrer pour l’utiliser.',
@@ -513,6 +501,13 @@ window.I18N = {
       'Une fenêtre demande votre phrase de passe, puis affiche vos 24 mots.',
     'The 24 words were shown in the window. Nothing was kept anywhere new.':
       'Les 24 mots ont été affichés dans la fenêtre. Rien n’a été conservé ailleurs.',
+    'My recovery copy': 'Ma copie de récupération',
+    'With it, a new machine joins your account with its name and your passphrase, without the 24 words: what a NAS needs. The network keeps it sealed under your passphrase, so choose a long one. Changing the passphrase later does not change the copy: keep it again.': 'Avec elle, une nouvelle machine rejoint votre compte avec son nom et votre phrase de passe, sans les 24 mots : c’est ce qu’il faut à un NAS. Le réseau la garde scellée par votre phrase de passe : choisissez-en une longue. Changer de phrase de passe plus tard ne change pas la copie : gardez-la de nouveau.',
+    'Keep a recovery copy': 'Garder une copie de récupération',
+    'Remove it': 'La retirer',
+    'A window asks for your passphrase.': 'Une fenêtre demande votre phrase de passe.',
+    'The recovery copy is kept. Another machine joins with the account\'s name and this passphrase.': 'La copie de récupération est gardée. Une autre machine rejoint le compte avec son nom et cette phrase de passe.',
+    'The recovery copy is removed. Another machine joins with the 24 words.': 'La copie de récupération est retirée. Une autre machine rejoint le compte avec les 24 mots.',
     'My passphrase': 'Ma phrase de passe',
     'A window asks for the current passphrase, then for a new one. Your keys and your files stay.':
       'Une fenêtre demande la phrase de passe actuelle, puis une nouvelle. Vos clés et vos fichiers restent.',

@@ -137,6 +137,7 @@ const APP_JS: &str = concat!(
     include_str!("app/activity.js"),
     include_str!("app/rewind.js"),
     include_str!("app/proof.js"),
+    include_str!("app/tend.js"),
     include_str!("app/update.js"),
     include_str!("app/account.js"),
     include_str!("app/usb.js"),
@@ -149,12 +150,14 @@ const I18N_JS: &str = concat!(
     include_str!("i18n/fr-history.js"),
     include_str!("i18n/fr-photos.js"),
     include_str!("i18n/fr-private.js"),
+    include_str!("i18n/fr-tend.js"),
     include_str!("i18n/fr-invite.js"),
     include_str!("i18n/fr-market.js"),
     include_str!("i18n/zh.js"),
     include_str!("i18n/zh-history.js"),
     include_str!("i18n/zh-invite.js"),
     include_str!("i18n/zh-private.js"),
+    include_str!("i18n/zh-tend.js"),
     include_str!("i18n/zh-photos.js"),
 );
 /// The project's icon (docs/assets), in the header and as the favicon.

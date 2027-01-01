@@ -701,6 +701,56 @@ fn the_page_lists_the_duplicates_with_the_space_they_take() {
     assert_eq!(shown["removed"]["copies"], 1, "{shown}");
 }
 
+/// "My machines" shows how the NAS of the account stands, asks it for another
+/// offer, and says the ask waits; one that lets nobody is refused, and a
+/// phone cannot say it lets the others. Sabotage: leave the route out.
+#[test]
+fn my_machines_ask_a_nas_to_offer_more_and_say_it_waits() {
+    use itsanas_node::places::tending::Stands;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let home = dir.path().join("node");
+    let (node, phrase) = itsanas_node::Node::create(&home, PASSPHRASE, "camille").expect("create");
+    let nas =
+        itsanas_node::Node::restore(&dir.path().join("nas"), PASSPHRASE, "camille", &phrase.0)
+            .expect("restore");
+    let now = itsanas_discover::now_unix();
+    node.admit_roster(&[nas.claim_bytes(now)]).expect("admit");
+    let id = nas.store.device_id().to_string();
+    let stands = Stands {
+        allows: true,
+        offer: 1 << 30,
+        paused_until: None,
+    };
+    nas.say_stands(stands, None).expect("say");
+    node.take_places(&nas.place_rows().expect("rows"))
+        .expect("take");
+    let heard = Heard::default();
+    let page = phone_page(&home, dir.path(), node, &heard);
+    let read = |reply: &Reply| -> serde_json::Value {
+        assert_eq!(reply.status, 200, "{}", reply.body);
+        serde_json::from_str(&reply.body).expect("JSON")
+    };
+    let shown = read(&page.api("GET", "/api/machines", ""));
+    assert_eq!(shown["tending"][&id]["offer"], 1 << 30, "{shown}");
+    assert_eq!(shown["tended"], false);
+    let shown = read(&page.api("POST", "/api/tend", &format!("device={id}&offerGb=2")));
+    assert_eq!(
+        shown["tending"][&id]["waits"]["offer"],
+        2_u64 << 30,
+        "{shown}"
+    );
+    for wrong in ["device=abcd&offerGb=2", "offerGb=2", "offerGb=lots"] {
+        let said = page.api("POST", "/api/tend", wrong);
+        assert!(
+            said.status == 400 || said.status == 409,
+            "{wrong}: {}",
+            said.status
+        );
+    }
+    // No daemon of a phone would do it.
+    assert_ne!(page.api("POST", "/api/tend", "allow=on").status, 200);
+}
+
 /// "Ask where it is now" asks another machine of the account and the list
 /// says the ask waits beside it; this machine, a stranger and no machine are
 /// refused. The answer switch needs a position given first. Sabotage: leave

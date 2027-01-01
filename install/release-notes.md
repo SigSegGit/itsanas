@@ -4,6 +4,7 @@
 - **Windows PC**: [ITSaNAS-{version}-Windows-Setup.exe](https://github.com/SigSegGit/itsanas/releases/download/{tag}/ITSaNAS-{version}-Windows-Setup.exe), then open it.
 - **Mac** and **Linux**: no file to download; open Terminal and paste
   `curl -fsSL https://raw.githubusercontent.com/SigSegGit/itsanas/main/install/get.sh | sh`
+- **NAS** (OpenMediaVault, Synology, Unraid, TrueNAS, QNAP, CasaOS…): the image `ghcr.io/sigseggit/itsanas:{version}`; [what to fill in](https://github.com/SigSegGit/itsanas/blob/main/install/nas/README.md).
 - **iPhone**: not offered here; see [docs/IOS.md](https://github.com/SigSegGit/itsanas/blob/main/docs/IOS.md).
 
 Every file is named `ITSaNAS-<version>-<platform>`. The others below (`-Windows-x64.exe`, `-macOS-…`, `-Linux-…`) are the bare programs the installers and the automatic updates fetch: leave them.

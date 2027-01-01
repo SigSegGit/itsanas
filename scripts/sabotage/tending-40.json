@@ -1,0 +1,76 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "tend",
+    "my_machines"
+  ],
+  "defences": {
+    "tend: a machine that refuses obeys": {
+      "file": "crates/itsanas-node/src/places/tending.rs",
+      "live": "        if self.config.tended == Choice::Refused {",
+      "dead": "        if self.config.tended == Choice::Refused && now == 0 {"
+    },
+    "tend: a wish from anyone": {
+      "file": "crates/itsanas-node/src/places/tending.rs",
+      "live": "            && self.places_of(&wish.asker)?\n",
+      "dead": ""
+    },
+    "tend: a wish is obeyed again": {
+      "file": "crates/itsanas-node/src/places/tending.rs",
+      "live": ".is_none_or(|last| last.made_unix < self.made_unix)",
+      "dead": ".is_none_or(|last| last.made_unix < u64::MAX)"
+    },
+    "tend: a wish dated ahead": {
+      "file": "crates/itsanas-node/src/places/tending.rs",
+      "live": "        self.made_unix <= now.saturating_add(SKEW)",
+      "dead": "        self.made_unix.min(now) <= now.saturating_add(SKEW)"
+    },
+    "tend: what was refused waits": {
+      "file": "crates/itsanas-node/src/places/tending.rs",
+      "live": "                    .max(itsanas_discover::now_unix()),",
+      "dead": "                    .max(0),"
+    },
+    "tend: a pause as long as asked": {
+      "file": "crates/itsanas-cli/src/tending.rs",
+      "live": "        let seconds = seconds.clamp(MIN_PAUSE.as_secs(), LONGEST_PAUSE);\n",
+      "dead": ""
+    },
+    "tend: the person's pause cut short": {
+      "file": "crates/itsanas-cli/src/tending.rs",
+      "live": "        if longer {",
+      "dead": "        if longer && now == 0 {"
+    },
+    "tend: the daemon looks at no wish": {
+      "file": "crates/itsanas-cli/src/desk/tended.rs",
+      "live": "        crate::tending::obey(node, now).unwrap_or_else(|why| {",
+      "dead": "        crate::tending::obey(node, 0).unwrap_or_else(|why| {"
+    },
+    "tend: said done though nothing was kept": {
+      "file": "crates/itsanas-cli/src/tending.rs",
+      "live": "        keep(&config, &path)?;",
+      "dead": "        let _ = keep(&config, &path);"
+    },
+    "tend: less is refused on a full disk": {
+      "file": "crates/itsanas-cli/src/tending.rs",
+      "live": "    if bytes > config.pledge_bytes {",
+      "dead": "    if bytes < u64::MAX {"
+    },
+    "tend: a wish nobody holds is said to wait": {
+      "file": "crates/itsanas-node/src/places/tending.rs",
+      "live": "        if !wish.holds(now, &known) {",
+      "dead": "        if !wish.holds(now, &known) && now == 0 {"
+    },
+    "tend: a phone says it lets the others": {
+      "file": "crates/itsanas-cli/src/setup/web/routing.rs",
+      "live": "                features.advanced || field(&form, \"allow\").is_none(),",
+      "dead": "                true,"
+    }
+  }
+}

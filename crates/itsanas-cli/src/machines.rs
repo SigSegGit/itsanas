@@ -167,6 +167,8 @@ pub fn to_json(node: &Node, now: u64) -> Result<Value, Failure> {
         .collect();
     Ok(json!({
         "machines": machines,
+        "tended": node.config.tended == itsanas_node::config::Tended::Allowed,
+        "tending": crate::tending::to_json(node, now)?,
         "together": together,
         "copies": (coverage.live_chunks > 0).then(|| json!({
             "have": coverage.complete_elsewhere,

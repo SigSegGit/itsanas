@@ -26,7 +26,7 @@ use super::{
     inviting,
     json::{self, field, object, quote},
     lock, media,
-    news::{machines_view, news_seen, news_view},
+    news::{machines_view, news_seen, news_view, tend},
     ok_json, photos,
     places::{name_save, places, places_ask, places_save},
     preferences::{choose_language, choose_theme, page_html},
@@ -37,7 +37,7 @@ use super::{
         host_setting, hosting_save, hosting_values, keep_save, machine_save, peers_change,
         peers_list, steer,
     },
-    setup_run::{start_forgot, start_passphrase, start_run, start_words},
+    setup_run::{keep_copy, start_forgot, start_passphrase, start_run, start_words},
     sharing::{shared_save, shared_view},
     state::{check_name, free_space, plan_json, space_default, state_json, suggest},
     usb::{copy_state, key_check, keys, start_copy},
@@ -177,11 +177,9 @@ pub(super) fn api(ctx: &Arc<Context>, request: &Request) -> Response {
         ("POST", "/api/copies") if ctx.mode == Mode::Settings => copies_save(ctx, request),
         ("GET", "/api/places") if ctx.mode == Mode::Settings => places(ctx),
         ("POST", "/api/places") if ctx.mode == Mode::Settings => places_save(ctx, request),
-        ("POST", "/api/names") if ctx.mode == Mode::Settings => name_save(ctx, request),
-        ("POST", "/api/places/ask") if ctx.mode == Mode::Settings => places_ask(ctx, request),
         ("GET", "/api/news") if ctx.mode == Mode::Settings => news_view(ctx),
         ("POST", "/api/news") if ctx.mode == Mode::Settings => news_seen(ctx),
-        ("GET", "/api/machines") if ctx.mode == Mode::Settings => machines_view(ctx),
+        (_, path) if of_machines(path) => about_machines(ctx, request),
         ("GET", "/api/holdings") if ctx.mode == Mode::Settings => holdings_view(ctx),
         ("GET", "/api/market") if ctx.mode == Mode::Settings => market_view(ctx),
         ("POST", "/api/market") if ctx.mode == Mode::Settings => market_save(ctx, request),
@@ -208,6 +206,8 @@ pub(super) fn api(ctx: &Arc<Context>, request: &Request) -> Response {
         ("POST", "/api/space-default") => space_default(ctx),
         ("POST", "/api/forgot") if ctx.mode == Mode::Settings => start_forgot(ctx),
         ("POST", "/api/words") if ctx.mode == Mode::Settings => start_words(ctx),
+        ("POST", "/api/recovery-copy") if ctx.mode == Mode::Settings => keep_copy(ctx, true),
+        ("POST", "/api/recovery-copy-off") if ctx.mode == Mode::Settings => keep_copy(ctx, false),
         ("POST", "/api/passphrase") if ctx.mode == Mode::Settings => start_passphrase(ctx),
         ("GET", "/api/devices") => devices_list(ctx),
         ("POST", "/api/withdraw") => withdraw_device(ctx, request),
@@ -255,6 +255,31 @@ fn own(ctx: &Arc<Context>, request: &Request) -> Response {
         photos::api(ctx, request)
     } else {
         private::api(ctx, request)
+    }
+}
+
+/// Whether `path` is about the machines of the account.
+fn of_machines(path: &str) -> bool {
+    [
+        "/api/machines",
+        "/api/tend",
+        "/api/names",
+        "/api/places/ask",
+    ]
+    .contains(&path)
+}
+
+/// The machines of the account, and looking after one from another.
+fn about_machines(ctx: &Context, request: &Request) -> Response {
+    if ctx.mode != Mode::Settings {
+        return Response::refuse(404, "no such action");
+    }
+    match (request.method.as_str(), request.path.as_str()) {
+        ("GET", "/api/machines") => machines_view(ctx),
+        ("POST", "/api/tend") => tend(ctx, request),
+        ("POST", "/api/names") => name_save(ctx, request),
+        ("POST", "/api/places/ask") => places_ask(ctx, request),
+        _ => Response::refuse(404, "no such action"),
     }
 }
 
@@ -312,6 +337,14 @@ pub(super) fn gate(features: Features, path: &str, request: &Request) -> Option<
             features.remove_account,
             "way to remove or delete the account from here",
         ),
+        // Done beside a computer's rounds; a phone asks it of the others.
+        "/api/tend" => {
+            let form = json::parse_form(&request.body).unwrap_or_default();
+            (
+                features.advanced || field(&form, "allow").is_none(),
+                "machine without a screen to look after",
+            )
+        }
         // Sync now stays: it is what a phone's own button does.
         "/api/control" => {
             let form = json::parse_form(&request.body).unwrap_or_default();

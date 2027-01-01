@@ -45,6 +45,8 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Read back from other machines · `/api/proof` (in My machines: how many files the last weekly proof fetched from the others, opened and compared, and a button to do it now) | ✅ | ✅ | ✅ | ✅ |
 | Many files rewritten or gone at once in the synced folder: held, said by the icon and the page, and kept or put back as they were on one answer · `/api/held` | ✅ | ✅ | ✅ | ⬜ a phone sends its folders one way: nothing of the account is written over by them |
 | Many files changed on another machine: one of the account that edits or deletes many files within an hour: named by the icon and the page, a notification on the phone, and what it did undone on one answer · `/api/held` | ✅ | ✅ | ✅ | ✅ |
+| My machines: change what another machine of the account offers, or pause it, from here · `/api/tend` (one that allows it, such as a NAS; done when the two meet, and what became of it said) | ✅ | ✅ | ✅ | ✅ |
+| My machines: let the others change this one (the switch of this machine; `itsanas tend allow on` with no screen) | ✅ | ✅ | ✅ | ⬜ a phone has its screen in the hand |
 | Where my machines are: ask another machine where it is now · `/api/places/ask` (the button beside each machine, the ask shown pending) | ✅ | ✅ | ✅ | ✅ |
 | Where my machines are: give a machine a name, the same on every machine of the account · `/api/names` | ✅ | ✅ | ✅ | ✅ |
 | Where my machines are: disconnect a machine · `/api/withdraw` | ✅ | ✅ | ✅ | ✅ |
@@ -80,7 +82,7 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Disks · `/api/disk` | ✅ | ✅ | ✅ | ⬜ a phone has one app-private store: no vault to move, no backup drive, no portable copy |
 | Copy this account to a USB key · `/api/keys` · `/api/copy-to-key` | ✅ | ✅ | ✅ | ⬜ a phone cannot write a program for another system onto a key |
 | Appearance · `/api/theme` | ✅ | ✅ | ✅ | ✅ |
-| Security · `/api/host` · `/api/forgot` · `/api/words` · `/api/passphrase` | ✅ | ✅ | ✅ | ✅ |
+| Security · `/api/host` · `/api/forgot` · `/api/words` · `/api/passphrase` · `/api/recovery-copy` · `/api/recovery-copy-off` | ✅ | ✅ | ✅ | ✅ |
 | Email address · `/api/email` (bound with the code mailed there, or removed, once the person proved who they are) | ✅ | ✅ | ✅ | ✅ |
 | At setup, the code mailed to the account's address when it is recovered with its passphrase · `/api/recovery-code` | ✅ | ✅ | ✅ | ✅ |
 | Devices of this account · `/api/devices` · `/api/withdraw` | ✅ | ✅ | ✅ | ✅ |
@@ -186,6 +188,9 @@ app, or it is not done there.
 | `itsanas locate` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas locate ask` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas locate answer` | ✅ | ✅ | ✅ | ✅ |
+| `itsanas tend` | ✅ | ✅ | ✅ | ✅ |
+| `itsanas tend allow` | ✅ | ✅ | ✅ | ✅ |
+| `itsanas tend set` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas room` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas market` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas country` | ✅ | ✅ | ✅ | ✅ |

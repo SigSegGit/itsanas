@@ -42,6 +42,13 @@ pub(crate) fn command(check_only: bool, plain: Option<usize>, home: Option<&Path
     if check_only {
         return look(&updater);
     }
+    // Replaced here, the program would come back old with the next container.
+    if super::of_an_image() {
+        return Err(CliError::Usage(format!(
+            "not in a container: {}",
+            super::how(true)
+        )));
+    }
     let drive = crate::portable::refresh::drive_of(&updater.exe, home)?;
     if let Some(root) = &drive {
         crate::portable::refresh::not_in_use(root)?;
@@ -202,8 +209,10 @@ fn look(updater: &Updater<'_>) -> Result<()> {
         Found::NotFromRelease(why) => println!("{why}"),
         Found::UpToDate(version) => println!("{version} is up to date"),
         Found::Available(manifest) => println!(
-            "update available: {} (this is {}); `itsanas update` installs it",
-            manifest.version, updater.running
+            "update available: {} (this is {}); {}",
+            manifest.version,
+            updater.running,
+            super::how(super::of_an_image())
         ),
     }
     Ok(())

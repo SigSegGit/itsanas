@@ -1,0 +1,29 @@
+# ITSaNAS on a NAS. Change the lines marked <--, and nothing else.
+# What each NAS calls them: install/nas/README.md.
+services:
+  itsanas:
+    image: ghcr.io/sigseggit/itsanas:latest
+    container_name: itsanas
+    restart: unless-stopped
+    # The NAS's own network: machines at home find each other by it, and the
+    # router opens its door by itself where it can.
+    network_mode: host
+    # Time to finish writing before it is stopped.
+    stop_grace_period: 60s
+    environment:
+      ITSANAS_USERNAME: "my-account" # <-- your account, made on a phone or a computer
+      ITSANAS_PASSPHRASE: "my passphrase" # <-- its passphrase
+      ITSANAS_OFFER: "500G" # <-- the space offered to others, on the disk of /data
+      ITSANAS_EMAIL_CODE: "" # the code mailed to you, if your account has an address
+      PUID: "1000" # <-- the NAS user your files belong to
+      PGID: "1000" # <-- and its group
+      UMASK: "022" # "002" lets that whole group change the files
+    volumes:
+      - /path/to/appdata/itsanas:/data # <-- keys, and what you hold for others: the big disk
+      - /path/to/share/ITSaNAS:/files # <-- your files
+    mem_limit: 1g
+    cap_drop: [ALL]
+    # To take the user above, and give it the two directories.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID, SETPCAP]
+    security_opt:
+      - no-new-privileges:true

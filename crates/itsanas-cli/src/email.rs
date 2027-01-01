@@ -6,8 +6,43 @@ use std::path::Path;
 
 use itsanas_node::coordinator;
 
-use crate::cli::EmailAction;
+use clap::Subcommand;
+
 use crate::{CliError, Result, open};
+
+/// What `itsanas email` does; with none, it shows the address bound.
+#[derive(Debug, Subcommand)]
+pub(crate) enum EmailAction {
+    /// Bind ADDRESS to the account: the coordinator mails a code, and once
+    /// it comes back a recovery from the passphrase also needs a mailed code.
+    Set { address: String },
+    /// Give back the code `set` had mailed.
+    Confirm { code: String },
+    /// Let the address go: a recovery from the passphrase needs no code.
+    Remove,
+    /// Have the coordinator mail the account name bound to ADDRESS, for a
+    /// machine with no account yet.
+    Remind {
+        address: String,
+        /// The coordinator, host:port.
+        #[arg(long)]
+        coordinator: String,
+        /// The device that coordinator must prove itself to be.
+        #[arg(long)]
+        device: Option<String>,
+    },
+    /// Have the coordinator mail the code that restoring USERNAME needs, if
+    /// its account has an address: for a machine with no terminal to ask in.
+    Code {
+        username: String,
+        /// The coordinator, host:port, when it is not the usual one.
+        #[arg(long)]
+        coordinator: Option<String>,
+        /// The device that coordinator must prove itself to be.
+        #[arg(long, requires = "coordinator")]
+        device: Option<String>,
+    },
+}
 
 /// Where a recovery reads the mailed code when there is no terminal.
 pub const EMAIL_CODE_ENV: &str = "ITSANAS_EMAIL_CODE";
@@ -41,6 +76,16 @@ pub(crate) fn email_command(home: &Path, action: Option<EmailAction>) -> Result<
                 .transpose()?;
             coordinator::remind_username(&at, expect, &address)?;
             println!("If an account's verified address is {address}, its name was mailed there.");
+            Ok(())
+        }
+        Some(EmailAction::Code {
+            username,
+            coordinator: at,
+            device,
+        }) => {
+            let at = at.unwrap_or_else(|| coordinator::DEFAULT_COORDINATOR.to_owned());
+            let device = device.or_else(|| coordinator::pinned_for(&at).map(str::to_owned));
+            println!("{}", mail_recovery_code(&at, device.as_deref(), &username)?);
             Ok(())
         }
     }
@@ -165,7 +210,8 @@ fn read_code(prompt: &str) -> Result<String> {
 mod tests {
     use clap::Parser as _;
 
-    use crate::cli::{Command, EmailAction};
+    use super::EmailAction;
+    use crate::cli::Command;
 
     fn parsed(args: &[&str]) -> Option<EmailAction> {
         match crate::Cli::try_parse_from(args).expect("parses").command {
@@ -187,6 +233,11 @@ mod tests {
         assert!(matches!(
             parsed(&["itsanas", "email", "confirm", "01234567"]),
             Some(EmailAction::Confirm { code }) if code == "01234567"
+        ));
+        assert!(matches!(
+            parsed(&["itsanas", "email", "code", "camille"]),
+            Some(EmailAction::Code { username, coordinator: None, device: None })
+                if username == "camille"
         ));
         assert!(matches!(
             parsed(&["itsanas", "email", "remove"]),

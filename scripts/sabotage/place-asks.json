@@ -70,8 +70,8 @@
     },
     "the page has the ask route": {
       "file": "crates/itsanas-cli/src/setup/web/routing.rs",
-      "live": "(\"POST\", \"/api/places/ask\") if ctx.mode == Mode::Settings =>",
-      "dead": "(\"POST\", \"/api/places/ask\") if ctx.mode == Mode::Setup =>"
+      "live": "(\"POST\", \"/api/places/ask\") =>",
+      "dead": "(\"PUT\", \"/api/places/ask\") =>"
     },
     "the command asks only a machine of the account": {
       "file": "crates/itsanas-cli/src/locating/ask.rs",

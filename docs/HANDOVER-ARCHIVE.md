@@ -12,6 +12,16 @@ both.
 ---
 
 
+## 2027-01-01 — what §0 said of 0.1.39
+
+- **0.1.38 is published (#544)**; #545 builds the phone application in the release workflow.
+- **In flight, 0.1.39:** what one machine did undone alone (`itsanas_store::changed_by`, `rewind --by`) and said
+  when it is many files (`elsewhere.rs`, plan `by-machine-39.json`); a verified address kept until the new code is
+  given (`directory/email.rs`, `email-39.json`); forged ends of a withdrawn log (`store/withdrawn.rs`,
+  `withdrawals.json`); what reaches a machine from outside (`doors-39.json`): an end only named holds the log
+  once, mails bounded by network, a machine enrolled by itself only, an unknown network called after a yes, a
+  received file marked on Windows, silent connections that make room on the page; the iPhone's home in no backup.
+
 ## 2027-01-01 — what §0 said of 0.1.37 and 0.1.38
 
 - **0.1.37 is published (2026-12-30, #542)**; the fleet takes it by itself.

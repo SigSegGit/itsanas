@@ -30,7 +30,8 @@
 //! Another machine of the account may ask this one where it is now
 //! ([`asks`]); it answers only if a person allowed it here. What a person
 //! calls the machines travels the same way ([`names`]), and the version each
-//! runs ([`versions`]).
+//! runs ([`versions`]), and what one machine asks another to change
+//! ([`tending`]).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -46,6 +47,7 @@ use crate::node::Node;
 
 pub mod asks;
 pub mod names;
+pub mod tending;
 pub mod totals;
 pub mod versions;
 
@@ -407,6 +409,8 @@ impl Node {
         rows.extend(self.version_rows(room)?);
         let room = MAX_RELAYED_ROWS.saturating_sub(rows.len());
         rows.extend(self.total_rows(room)?);
+        let room = MAX_RELAYED_ROWS.saturating_sub(rows.len());
+        rows.extend(self.tending_rows(room, itsanas_discover::now_unix())?);
         Ok(rows)
     }
 
@@ -428,6 +432,7 @@ impl Node {
         self.take_names(rows)?;
         self.take_versions(rows)?;
         self.take_totals(rows)?;
+        self.take_tending(rows, now)?;
         self.answer_typed(now)
     }
 

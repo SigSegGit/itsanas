@@ -16,6 +16,11 @@ fn code_in(mail: &Mail) -> String {
 fn run_to_the_end(page: &Page, form: &str) -> Phase {
     let started = page.api("POST", "/api/run", form);
     assert_eq!(started.status, 202, "{}", started.body);
+    ended(page)
+}
+
+/// How what runs on the page ends.
+fn ended(page: &Page) -> Phase {
     let end = Instant::now() + Duration::from_secs(120);
     loop {
         let phase = super::super::lock(&page.ctx.run).phase;
@@ -68,6 +73,52 @@ fn red_team_a_phone_recovers_an_account_with_the_code_mailed_to_it_on_its_own_ne
         let node = crate::node::Node::open(&home, PASSPHRASE).expect("the account is not here");
         assert_eq!(node.store.owner(), first.store.owner());
         assert_eq!(node.config.coordinator, Some(at.to_string()));
+    });
+}
+
+/// A machine with no screen joins with the account's name and its passphrase,
+/// which needs a recovery copy: until 0.1.39 a page could use one and no page
+/// could keep one. Kept from Settings beside a daemon that holds the store,
+/// then taken back; a mistyped passphrase does neither. Sabotages: say it is
+/// kept and send nothing; take back what was not proven.
+#[test]
+fn red_team_a_recovery_copy_is_kept_and_taken_back_only_by_who_has_the_passphrase() {
+    with_mail(|at, _| {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let home = dir.path().join("laptop");
+        // Held open to the end, as a daemon does.
+        let (first, _) = member(&home, at, "camille", None, None);
+        crate::node::Node::change_passphrase(&home, crate::testing::PASSPHRASE, PASSPHRASE)
+            .expect("the passphrase the page's person types");
+        let pinned = coordinator::parse_device(&coordinator_keys().device_id().to_hex());
+        let opens = || {
+            let pinned = Some(pinned.as_ref().copied().expect("device"));
+            let sealed = coordinator::fetch_container(&at.to_string(), pinned, "camille", "");
+            coordinator::open_container(&sealed.expect("an answer"), PASSPHRASE).is_ok()
+        };
+        let page = Page::start(&home, dir.path(), Mode::Settings, &Seen::default());
+        let job = |route: &str| {
+            assert_eq!(page.api("POST", route, "").status, 202);
+            ended(&page)
+        };
+        assert!(!opens(), "a copy nobody asked for");
+        let kept = job("/api/recovery-copy");
+        let said = page.api("GET", "/api/state", "").body;
+        assert_eq!(kept, Phase::Done, "{said}");
+        assert!(opens(), "said to be kept, and nothing opens");
+
+        for route in ["/api/recovery-copy-off", "/api/recovery-copy"] {
+            let (state, _) =
+                native_windows::mistaken_job(&home, dir.path(), route, &Seen::default());
+            assert!(state.contains("\"phase\":\"failed\""), "{route}: {state}");
+            assert!(
+                opens(),
+                "{route}: somebody without the passphrase changed it"
+            );
+        }
+        assert_eq!(job("/api/recovery-copy-off"), Phase::Done);
+        assert!(!opens(), "said to be removed, and it still opens");
+        drop(first);
     });
 }
 

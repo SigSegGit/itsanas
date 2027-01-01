@@ -278,6 +278,11 @@
         <div class="controls"><button type="button" id="st-proof-go">Read a few files back now</button></div>
         <p id="st-machines-together" class="help"></p>
         <ul id="st-machines" class="devices"></ul>
+        <div class="field" data-feature="advanced">
+          <label class="choice"><input type="checkbox" id="st-tended"> Let my other machines change what this one offers, and pause it</label>
+          <p class="help">For a machine with no screen, such as a NAS. They can delete and read nothing this way.</p>
+          <p id="st-tended-said" class="said" role="status" aria-live="polite"></p>
+        </div>
       </section>
       </details>
 
@@ -1004,6 +1009,13 @@
           <p class="help">A window asks for the current passphrase, then for a new one. Your keys and your files stay.</p>
           <div class="controls"><button type="button" id="st-passphrase">Change my passphrase</button></div>
           <p id="st-passphrase-said" class="said" role="status" aria-live="polite"></p>
+        </div>
+        <div class="field">
+          <span class="label">My recovery copy</span>
+          <p class="help">With it, a new machine joins your account with its name and your passphrase, without the 24 words: what a NAS needs. The network keeps it sealed under your passphrase, so choose a long one. Changing the passphrase later does not change the copy: keep it again.</p>
+          <div class="controls"><button type="button" id="st-copy">Keep a recovery copy</button><button type="button" id="st-copy-remove">Remove it</button></div>
+          <p id="st-copy-said" class="said" role="status" aria-live="polite"></p>
+          <p id="st-copy-remove-said" class="said" role="status" aria-live="polite"></p>
         </div>
         <div class="field" data-feature="forgot_in_settings">
           <span class="label">I forgot my passphrase</span>

@@ -610,6 +610,23 @@ was on says so once, by a notification; the account's other machines say it
 themselves (`unseen`), for a week: past it the machine is resting, named calmly
 with the way to withdraw it, and no icon stays orange over it.
 
+### A machine with no screen, looked after from another one
+
+Off until a person turns it on, on the machine itself (`itsanas tend allow on`,
+Settings → My machines; the NAS image turns it on at its first start). The
+account's other machines then change what it offers and pause it
+(`itsanas_node::places::tending`), and nothing else: no wish deletes, reads,
+disconnects or moves anything.
+
+- **The way.** Two more rows in the list below, sealed and signed the same way, so
+  no port is opened and no page served on the house's network, and it works from
+  elsewhere. The machine does what is asked when the two next meet, or through a
+  third one of the account, and answers in its own row.
+- **Once.** A wish holds a day, and its answer carries its date: none up to that
+  date is done again. The switch turned off ends those that wait.
+- **A pause ends.** Within a day: a paused machine dials nobody, and one nobody can
+  dial would never hear that it should resume.
+
 ### Where the account's machines are
 
 Off until a person turns it on, on the machine itself (`itsanas locate`, Settings

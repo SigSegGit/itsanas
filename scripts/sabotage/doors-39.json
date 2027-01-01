@@ -51,7 +51,8 @@
     "door 39: a received file bears no mark": {
       "file": "crates/itsanas-folder/src/disk.rs",
       "live": "if cfg!(windows) && received {",
-      "dead": "if false && received {"
+      "dead": "if false && received {",
+      "only": "win"
     },
     "door 39: a machine is enrolled by any other": {
       "file": "crates/itsanas-coord/src/service.rs",

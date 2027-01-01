@@ -3,9 +3,10 @@
 
 use itsanas_coord::protocol::{Request, Response};
 use itsanas_coord::server::CoordClient;
-use itsanas_crypto::{DeviceId, KdfParams, Keystore};
+use itsanas_crypto::{DeviceId, DeviceKeys, KdfParams, Keystore};
 
-use super::dial;
+use super::dial_as;
+use crate::config::Config;
 use crate::node::{ESCROW_LABEL, Node};
 use crate::{NodeError as CliError, Result};
 
@@ -16,12 +17,27 @@ use crate::{NodeError as CliError, Result};
 /// **different label**, so a copy of one cannot be substituted for the other.
 /// The coordinator holds opaque bytes and never sees a passphrase.
 pub fn set_escrow(node: &Node, passphrase: Option<&str>, secrets: &[u8]) -> Result<()> {
+    set_escrow_as(&node.config, &node.device, passphrase, secrets)
+}
+
+/// [`set_escrow`] for a caller that has the keys but not the store, which the
+/// daemon holds.
+///
+/// # Errors
+///
+/// If sealing fails, or the coordinator cannot be reached or refuses.
+pub fn set_escrow_as(
+    config: &Config,
+    device: &DeviceKeys,
+    passphrase: Option<&str>,
+    secrets: &[u8],
+) -> Result<()> {
     let blob = match passphrase {
         Some(passphrase) => Some(recovery_container(passphrase, secrets)?),
         None => None,
     };
 
-    let mut client = dial(node)?;
+    let mut client = dial_as(config, device)?;
     match client.ask(&Request::PutEscrow { blob })? {
         Response::Done => Ok(()),
         Response::Refused(why) => Err(CliError::Usage(why)),

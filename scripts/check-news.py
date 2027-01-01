@@ -11,7 +11,8 @@ Refused: no entry for the workspace version (the ones up to LAST_WITHOUT were
 released before there was any news); an entry with a language missing, a
 different number of lines from one language to another, fewer than three or
 more than six; a line longer than LONGEST, or one that holds a word of the
-trade.
+trade; an iPhone application that says it is another version, as it did from
+0.1.26 to 0.1.39.
 """
 
 import io
@@ -21,6 +22,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NEWS = 'crates/itsanas-cli/src/news.txt'
+IPHONE = 'ios/project.yml'
 LANGUAGES = ('en', 'fr', 'zh')
 LAST_WITHOUT = (0, 1, 31)
 LONGEST = 120
@@ -86,7 +88,16 @@ def judge(version, text):
     return problems
 
 
+def judge_iphone(version, project):
+    """What the iPhone application says it is, which iOS shows in its settings."""
+    said = re.findall(r'(?m)^\s*MARKETING_VERSION:\s*"([^"]*)"', project)
+    return [] if said == [named(version)] else ['MARKETING_VERSION is %s, not %s' % (said, named(version))]
+
+
 def self_check():
+    project = '    MARKETING_VERSION: "0.2.0"\n'
+    assert judge_iphone((0, 2, 0), project) == []
+    assert judge_iphone((0, 2, 1), project) and judge_iphone((0, 2, 0), '')
     good = '[0.2.0]\n' + ''.join('%s a line\n' % language * 3 for language in LANGUAGES)
     assert judge((0, 2, 0), good) == [], judge((0, 2, 0), good)
     assert judge((0, 1, 31), '') == []
@@ -114,7 +125,11 @@ def main():
         problems = judge(version, handle.read())
     for problem in problems:
         print('check-news: %s: %s' % (NEWS, problem))
-    if problems:
+    with io.open(os.path.join(ROOT, IPHONE), encoding='utf-8') as handle:
+        stale = judge_iphone(version, handle.read())
+    for problem in stale:
+        print('check-news: %s: %s' % (IPHONE, problem))
+    if problems or stale:
         return 1
     print('check-news: the news reads in %d languages; version %s may be released' % (len(LANGUAGES), named(version)))
     return 0
