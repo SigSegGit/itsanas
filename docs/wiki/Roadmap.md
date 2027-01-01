@@ -7,7 +7,7 @@ Everything on this page that is a status is **redrawn from
 page behind. To change a status, change it there.
 
 <!-- GENERATED:stats -->
-**3085 tests, 1685 of them red-team** (a red-team test passes when the attack fails) · **11/16 milestones done**
+**3088 tests, 1688 of them red-team** (a red-team test passes when the attack fails) · **11/16 milestones done**
 <!-- /GENERATED:stats -->
 
 ## Progress

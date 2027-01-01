@@ -40,6 +40,13 @@ const LATELY: &str = "changed-lately";
 const TRY_AGAIN: u64 = 600;
 const GIVE_UP: u64 = 7 * 86_400;
 
+/// Whether `changed` files of `all`, within an hour, are too many to be somebody
+/// at work.
+#[must_use]
+pub const fn is_a_rush(changed: usize, all: usize) -> bool {
+    changed > CHANGES_ALWAYS_ALLOWED && (changed * 4 > all || changed > CHANGES_NEVER_ALLOWED)
+}
+
 /// An answer that comes while a pass writes what it holds is not lost.
 static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -505,11 +512,8 @@ impl Folder {
         held.sent.extend(lately.recent.keys().cloned());
         let too_many = |held: &Held| {
             let all = held.changed();
-            !held.rewritten.is_empty()
-                && all > CHANGES_ALWAYS_ALLOWED
-                && (all * 4 > ledger.len()
-                    || all > CHANGES_NEVER_ALLOWED
-                    || !before.rewritten.is_empty())
+            let goes_on = all > CHANGES_ALWAYS_ALLOWED && !before.rewritten.is_empty();
+            !held.rewritten.is_empty() && (goes_on || is_a_rush(all, ledger.len()))
         };
         if now >= lately.allowed_until && !self.changes_go() {
             let new = new_names(&vanished, on_disk, ledger);

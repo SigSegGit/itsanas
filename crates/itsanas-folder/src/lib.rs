@@ -53,7 +53,7 @@ pub use decision::{Decision, decide};
 pub use error::{FolderError, Result};
 pub use report::{LINES_IN_A_LOG, ReconcileReport};
 pub use rush::{
-    Answer, CHANGES_ALWAYS_ALLOWED, DELETIONS_ALWAYS_ALLOWED, Held, Undoing, made_from,
+    Answer, CHANGES_ALWAYS_ALLOWED, DELETIONS_ALWAYS_ALLOWED, Held, Undoing, is_a_rush, made_from,
 };
 pub use scan::{DiskFile, STAGING_DIR};
 pub use watch::{Change, Watcher};

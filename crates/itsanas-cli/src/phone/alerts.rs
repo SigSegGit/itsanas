@@ -1,5 +1,5 @@
 //! The phone's own notification for a promise to others it no longer keeps:
-//! its vault refuses writes, its disk no longer holds its pledge, or its disk
+//! another machine that changed many files at once, its vault refuses writes, its disk no longer holds its pledge, or its disk
 //! is nearly full. Said when it starts, and again every 12 hours while it
 //! lasts; the line on the Files screen alone went unseen (field report
 //! 2026-12-06).
@@ -18,7 +18,9 @@ pub const REMIND_AFTER: u64 = 12 * 3600;
 
 /// What is wrong now, the worst first, or `None`.
 fn kind(node: &Node) -> Option<&'static str> {
-    if crate::vault_refuses(node).is_some() {
+    if crate::elsewhere::waiting(&node.home).is_some() {
+        Some("changed")
+    } else if crate::vault_refuses(node).is_some() {
         Some("unwritable")
     } else if itsanas_node::pledges::pledge_that_fits(&node.home).is_some() {
         Some("short")

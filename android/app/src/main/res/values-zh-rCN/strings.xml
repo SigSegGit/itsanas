@@ -66,6 +66,7 @@
     <string name="not_synced_days">已有 %1$d 天未与你的任何设备同步。请检查此手机是否联网，以及你的其他设备是否开机。</string>
     <string name="machines_failing">未通过存储检查的设备：%1$d 台。它们保存的内容不再算作你文件的副本。</string>
     <string name="pledge_short">这部手机已没有空间容纳它向账户其他机器承诺的内容。请释放空间，或在设置中降低承诺。</string>
+    <string name="alert_changed">您账户中的另一台设备修改或删除了许多文件。打开 ITSaNAS 的“设置”查看并撤销。</string>
     <string name="alert_low_disk">这部手机快满了：它自己的写入接下来会失败。请释放空间。</string>
     <string name="alert_title">ITSaNAS 需要你处理</string>
     <string name="alert_channel">需要处理的问题</string>

@@ -89,6 +89,26 @@
     });
   }
 
+  // Another machine changed many files: they are here, and can be undone.
+  function renderRush(rush) {
+    $('st-rush').hidden = !rush;
+    if (!rush) { return; }
+    $('st-rush-text').textContent = t('{name} edited or deleted {n} files of the account since {when}. If nobody did this on purpose, a program there is damaging them, or somebody else holds it.')
+      .replace('{n}', rush.count)
+      .replace('{when}', new Date(rush.since * 1000).toLocaleString(document.documentElement.lang || 'en', { dateStyle: 'medium', timeStyle: 'short' }))
+      .replace('{name}', function () { return rush.name; });
+    $('st-rush-undo').onclick = function () { rewindTo(rush.since, '', { id: rush.by, name: rush.name }); };
+  }
+  async function rushMeant() {
+    try {
+      await api('POST', '/api/held', { answer: 'meant' });
+      $('st-rush').hidden = true;
+      $('st-said').textContent = t('Noted: these changes stay.');
+    } catch (e) {
+      $('st-said').textContent = e.message;
+    }
+  }
+
   async function answerHeld(answer) {
     const asked = answer === 'undo'
       ? N('Put these files back as they were, on every machine? What they are now stays a version of each.')
@@ -189,6 +209,7 @@
     renderAlert(settings, status);
     renderLeft(settings.left);
     renderHeld(settings.held, settings.undoing);
+    renderRush(settings.rush);
     showUsage(settings.usage);
     $('pause').hidden = settings.paused;
     $('pause-for').hidden = settings.paused;

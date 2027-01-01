@@ -509,6 +509,11 @@ pub(crate) enum Command {
         /// Also put in the trash the files added since.
         #[arg(long)]
         added_too: bool,
+        /// Only what this machine of the account did, by its name or its id,
+        /// counted from when this machine heard of it: what the others did
+        /// since stays.
+        #[arg(long, default_value = "", hide_default_value = true)]
+        by: String,
     },
     /// List which machine added, edited, moved or deleted what, and when.
     Activity {

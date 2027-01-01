@@ -1,4 +1,22 @@
     // The Chinese table goes on: who changed what, and what new keys kept.
+    'Many files changed on another machine':
+      '另一台设备上有许多文件被更改',
+    'If that machine was stolen, first withdraw it in Machines. Every file as it was before is still in the account.':
+      '如果那台设备被盗，请先在“设备”中将其移除。每个文件之前的样子仍在账户中。',
+    'See what it did, and undo it':
+      '查看它做了什么，并撤销',
+    'It was meant':
+      '这是有意的',
+    'Changed by':
+      '更改者',
+    'any machine':
+      '任何设备',
+    'One machine alone: what it did is undone, and what the others did since stays. Counted from when this machine heard of it.':
+      '仅一台设备：撤销它所做的更改，其他设备之后所做的保留。从本机得知时算起。',
+    '{name} edited or deleted {n} files of the account since {when}. If nobody did this on purpose, a program there is damaging them, or somebody else holds it.':
+      '自 {when} 起，{name} 修改或删除了账户中的 {n} 个文件。如果不是有人有意为之，可能是那里的程序正在损坏文件，或设备在他人手中。',
+    'Noted: these changes stay.':
+      '已记下：这些更改保留。',
     'Always on this machine, whatever the limit':
       '始终保留在此机器上，不受限制影响',
     'A file or a folder of the account, as the Files screen names it: it opens here with no other machine up. What comes into the folder later is kept too.':

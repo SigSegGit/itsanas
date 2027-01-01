@@ -680,6 +680,13 @@ fn begin(node: &Node) {
     local(node).carried().round();
     hold_the_pledge(node);
     crate::locating::keep_current(node);
+    // What the rounds before brought, and what was pushed here since.
+    if let Err(error) = crate::elsewhere::look(node, itsanas_discover::now_unix()) {
+        println!(
+            "what the other machines changed could not be read ({})",
+            error.message()
+        );
+    }
     if let Err(error) = refresh_rooms(node, false) {
         println!("the room between accounts could not be read ({error})");
     }

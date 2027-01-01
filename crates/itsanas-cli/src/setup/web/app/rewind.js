@@ -2,8 +2,23 @@
   // first, then the change, asked again until nothing is left to do.
   let rewindShown = null;
   function rewindDate() { $('st-rewind-date-field').hidden = $('st-rewind-when').value !== ''; }
-  // Shown at `at`, from another section.
-  function rewindTo(at, folder) {
+  // The machines whose changes can be looked at alone, `by` the one chosen.
+  function rewindMachines(machines, by) {
+    const list = $('st-rewind-by');
+    const any = list.options[0];
+    list.replaceChildren(any);
+    machines.forEach(function (one) {
+      const option = document.createElement('option');
+      option.value = one.id;
+      option.textContent = one.name;
+      list.append(option);
+    });
+    list.value = by;
+    $('st-rewind-by-field').hidden = machines.length < 2 && !by;
+  }
+  // Shown at `at`, from another section; `only` is the machine to look at alone.
+  function rewindTo(at, folder, only) {
+    rewindMachines(only ? [only] : [], only ? only.id : '');
     const local = new Date(at * 1000 - new Date(at * 1000).getTimezoneOffset() * 60000);
     $('st-rewind-when').value = '';
     $('st-rewind-date').value = local.toISOString().slice(0, 19);
@@ -17,7 +32,7 @@
   function rewindAsks() {
     const ago = $('st-rewind-when').value;
     const at = ago ? Date.now() / 1000 - Number(ago) : new Date($('st-rewind-date').value).getTime() / 1000;
-    return at ? { at: Math.floor(at), folder: $('st-rewind-folder').value.trim() } : null;
+    return at ? { at: Math.floor(at), folder: $('st-rewind-folder').value.trim(), by: $('st-rewind-by').value } : null;
   }
   async function rewind(go) {
     const line = $('st-rewind-said');
@@ -80,5 +95,6 @@
     $('st-rewind-said').textContent = said.join(' ');
     $('st-rewind-added-field').hidden = !reply.added;
     $('st-rewind-go').hidden = !total;
+    rewindMachines(reply.machines, asks.by);
     rewindShown = asks;
   }

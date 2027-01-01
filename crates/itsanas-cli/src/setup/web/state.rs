@@ -309,6 +309,12 @@ fn held_json(home: &Path) -> String {
     ])
 }
 
+/// Another machine that changed many files at once, until somebody answers.
+fn rush_json(home: &Path) -> String {
+    crate::elsewhere::waiting(home)
+        .map_or_else(|| "null".to_owned(), |rush| rush.to_json().to_string())
+}
+
 /// What Settings shows: the tray's one word, and what can be changed.
 pub(super) fn settings_json(home: &Path) -> String {
     let running = Node::exists(home) && itsanas_store::Store::is_locked(Node::store_path(home));
@@ -328,6 +334,7 @@ pub(super) fn settings_json(home: &Path) -> String {
         ("status_age", status_age(&brief)),
         ("left", left_json(home, running)),
         ("held", held_json(home)),
+        ("rush", rush_json(home)),
         (
             "undoing",
             itsanas_folder::Undoing::waiting(&Node::store_path(home)).to_string(),

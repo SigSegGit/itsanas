@@ -398,7 +398,8 @@ pub(super) fn disk_job(ctx: &Context, request: &Request) -> Response {
 }
 
 /// `POST /api/held`: what a person says about the many files a folder pass
-/// held, `apply` or `undo`; the daemon is asked for a pass now.
+/// held, `apply` or `undo`; the daemon is asked for a pass now. Or `meant`, about
+/// those another machine changed ([`crate::elsewhere`]).
 pub(super) fn held(ctx: &Context, request: &Request) -> Response {
     let form = match json::parse_form(&request.body) {
         Ok(form) => form,
@@ -407,7 +408,13 @@ pub(super) fn held(ctx: &Context, request: &Request) -> Response {
     let answer = match field(&form, "answer") {
         Some("apply") => itsanas_folder::Answer::Apply,
         Some("undo") => itsanas_folder::Answer::Undo,
-        _ => return Response::refuse(400, "Say apply or undo."),
+        Some("meant") => {
+            return match crate::elsewhere::answered(&ctx.home, itsanas_discover::now_unix()) {
+                Ok(_) => ok_json("{}".to_owned()),
+                Err(error) => Response::refuse(500, &error.to_string()),
+            };
+        }
+        _ => return Response::refuse(400, "Say apply, undo or meant."),
     };
     match itsanas_folder::Held::answer(&crate::node::Node::store_path(&ctx.home), answer) {
         Ok(true) => {

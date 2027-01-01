@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-30 — 3085 test functions across 59 binaries, 29 of them
-`#[ignore]`d, plus 2 doctests. 1685 are red-team tests.**
+**Last updated: 2026-12-30 — 3088 test functions across 59 binaries, 29 of them
+`#[ignore]`d, plus 2 doctests. 1688 are red-team tests.**
 
-**2801 of the 3085 tests have an entry of their own on this page** — an *entry*,
+**2804 of the 3088 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 20 |
 | `itsanas-tls` unit | 31 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 396 |
+| `itsanas-store` unit | 397 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 64 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -190,7 +190,7 @@ guarantee and is not one.
 | `itsanas-folder` private folders (`tests/private.rs`) | 1 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 7 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 894 (3 `#[ignore]`d) |
+| `itsanas-cli` unit | 896 (3 `#[ignore]`d) |
 | `itsanas-android` unit | 38 |
 | `itsanas-ios` unit | 30 |
 | `itsanas-drive` unit | 41 |
@@ -238,7 +238,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `placement-audit` | where copies go, audits, reliability, release | 76 |
 | `ledger` | what several coordinators agree on | 93 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
-| `peers-sync` | two nodes over sockets, logs and convergence | 261 |
+| `peers-sync` | two nodes over sockets, logs and convergence | 262 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 152 |
 | `local-control` | setup, secrets, the control socket, the daemon, updates | 597 |
 
@@ -512,7 +512,7 @@ The proxy the tests of a poor network put between two real nodes.
 
 ---
 
-# `itsanas-store` — unit tests (348, plus the 48 vault tests below)
+# `itsanas-store` — unit tests (349, plus the 48 vault tests below)
 
 | Test | What it proves |
 | --- | --- |
@@ -990,10 +990,11 @@ Two machines filling and deleting them apart: `albums` in `phone/`. Plan `script
 | **`red_team_copies_that_cannot_be_named_from_here_hold_up_no_other`** | Two thousand copies whose content is on another machine fill no batch: the one after them is settled at once. Sabotaged (`scripts/sabotage/core-36.json`): red. |
 | **`red_team_a_machine_that_holds_the_copy_alone_keeps_the_content`** | A machine that has the copy and not its file has the file afterwards, from the same chunks. Sabotaged (`scripts/sabotage/core-36.json`): red. |
 
-## `rewind` — a folder as it was at a time (`catalogue/`) (4)
+## `rewind` — a folder as it was at a time (`catalogue/`) (5)
 
 | Test | What it proves |
 | --- | --- |
+| **`red_team_what_one_machine_did_is_undone_and_nothing_of_the_others`** | A machine rewrites and deletes files and dates it all earlier: what came of its log since is undone, edits and deletes, and what another machine wrote after it, or beside it, stays. Sabotaged (`scripts/sabotage/by-machine-39.json`): red. |
 | **`red_team_a_folder_goes_back_whole_and_forward_again`** | Whatever became of the files of a folder (edited, deleted, moved, added, in the trash then or now), it is as it was at the time asked, dates included, and nothing outside it moved; going back to just before undoes that. Sabotaged (`scripts/sabotage/rewind.json`): red. |
 | **`red_team_a_version_whose_content_is_gone_is_not_written_back`** | A file whose content of then nobody here holds is left as it is and said, never written as a file that opens nowhere. Sabotaged (`scripts/sabotage/rewind.json`): red. |
 | **`red_team_a_move_half_undone_is_undone_by_the_next_call`** | Cut once the old names are back, going on takes the new ones away all the same. Sabotaged (a file written again since is not counted as gone) |
@@ -1917,7 +1918,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_the_only_copy_in_a_country_is_not_let_go`** | With copies kept in countries apart, a full host releases one only when its country has another. Sabotaged (`scripts/sabotage/countries.json`): red. |
 | **`red_team_a_choice_of_countries_holds_from_the_pull_that_brings_it`** | A choice made on another machine shuts out a host nobody asked about as soon as it is pulled, and "anywhere" lets it in again. Sabotaged (`scripts/sabotage/countries.json`): red. |
 
-# `itsanas-cli` — unit tests (894)
+# `itsanas-cli` — unit tests (896)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2847,6 +2848,8 @@ Two accounts on real nodes, met by hand. Plan: `scripts/sabotage/albums-36.json`
 
 | Test | What it proves |
 | --- | --- |
+| **`red_team_a_machine_that_rewrites_the_account_is_said_and_undone`** | Thirty files rewritten by another machine are said once, with its name and since when; going back on them is the answer, a later rush is said again, and files it brought in are not one. Sabotaged (`scripts/sabotage/by-machine-39.json`): red. |
+| **`red_team_an_edit_that_sets_the_first_version_aside_is_no_move`** | A file written over as if never heard of leaves its first version under another name: it counts as edited, and a folder renamed does not. Sabotaged (`scripts/sabotage/by-machine-39.json`): red. |
 | **`red_team_going_back_leaves_what_is_shared_and_what_is_new`** | The whole account goes back but for the folders shared with another, which go back named, and the files added since, which go when asked; a time before everything is refused. Sabotaged (`scripts/sabotage/rewind.json`): red. |
 | `a_moment_is_how_long_ago_or_a_date` | `2h`, `2026-05-01` and `2026-05-01 14:30` are read; a date that is none, one to come and a word are refused. |
 

@@ -135,7 +135,7 @@ pub use catalogue::apart;
 pub use catalogue::compared;
 pub use catalogue::dating::date_known;
 pub use catalogue::private;
-pub use catalogue::rewind::{self, Changed, Rewind, changed_since, go_back};
+pub use catalogue::rewind::{self, Changed, Rewind, changed_by, changed_since, go_back, named_by};
 pub use catalogue::sample::sample;
 pub use catalogue::taking_over::{TakenOver, take_over};
 pub use catalogue::{

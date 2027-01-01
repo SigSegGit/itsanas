@@ -18,6 +18,7 @@
     $('st-contribute-save').addEventListener('click', saveContribute);
     $('st-contribute').addEventListener('change', function () { $('st-contribute-fields').disabled = !$('st-contribute').checked; });
     $('st-held-undo').addEventListener('click', function () { answerHeld('undo'); });
+    $('st-rush-meant').addEventListener('click', rushMeant);
     $('st-held-apply').addEventListener('click', function () { answerHeld('apply'); });
     $('st-alert-fit').addEventListener('click', lowerToFit);
     $('signout').addEventListener('click', signOut);
@@ -86,6 +87,7 @@
     $('st-activity-days').addEventListener('change', activity);
     $('st-activity-folder').addEventListener('change', activity);
     $('st-rewind-when').addEventListener('change', rewindDate);
+    $('st-rewind-by').addEventListener('change', function () { rewind(false); });
     $('st-rewind-look').addEventListener('click', function () { rewind(false); });
     $('st-rewind-go').addEventListener('click', function () { rewind(true); });
     $('st-places-save').addEventListener('click', function () { places({ choice: $('st-places-choice').value }); });

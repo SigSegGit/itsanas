@@ -82,6 +82,7 @@ mod coverage;
 mod device_command;
 mod doctor;
 mod drive_commands;
+mod elsewhere;
 mod email;
 mod fetching;
 mod files;
@@ -612,8 +613,9 @@ fn across_accounts(home: &Path, command: Command) -> Result<()> {
             when,
             folder,
             added_too,
+            by,
             ..
-        } => rewind::apply(home, &when, &folder, added_too),
+        } => rewind::apply(home, &when, (&folder, &by), added_too),
         _ => unreachable!("only the sections of Settings about files and accounts are sent here"),
     }
 }

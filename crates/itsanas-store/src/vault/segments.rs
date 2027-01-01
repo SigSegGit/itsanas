@@ -224,11 +224,26 @@ impl Vault {
         &self,
         owner: UserId,
         device: DeviceId,
+        visit: impl FnMut(SegmentEnvelope) -> bool,
+    ) -> Result<()> {
+        self.each_segment_from(owner, device, 0, visit)
+    }
+
+    /// [`Self::each_segment`] from the one at `first`, counted from 0.
+    ///
+    /// # Errors
+    ///
+    /// If the vault cannot be read.
+    pub fn each_segment_from(
+        &self,
+        owner: UserId,
+        device: DeviceId,
+        first: u64,
         mut visit: impl FnMut(SegmentEnvelope) -> bool,
     ) -> Result<()> {
         let txn = self.db.begin_read()?;
         let table = txn.open_table(SEGMENTS)?;
-        let start = segment_key(owner, device, 0);
+        let start = segment_key(owner, device, first);
         let end = segment_key(owner, device, u64::MAX);
         for row in table.range(start.as_slice()..=end.as_slice())? {
             if !visit(SegmentEnvelope::decode(row?.1.value())?) {

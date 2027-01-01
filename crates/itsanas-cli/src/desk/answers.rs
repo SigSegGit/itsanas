@@ -214,10 +214,12 @@ impl Ask {
         let folder = self.field("folder").unwrap_or("");
         let at = self.need("at")?.parse().ok().filter(|at| *at < now);
         let at = at.ok_or_else(|| usage("Choose a moment in the past."))?;
+        let by = self.field("by").unwrap_or("");
+        let wanted = crate::rewind::Wanted { folder, at, by };
         if self.what == "rewind" {
-            return Ok(crate::rewind::to_json(node, folder, at)?.to_string());
+            return Ok(crate::rewind::to_json(node, wanted)?.to_string());
         }
-        Ok(crate::rewind::go(node, folder, at, self.is("added"))?.to_string())
+        Ok(crate::rewind::go(node, wanted, self.is("added"))?.to_string())
     }
 
     /// The copies of one file (`keep`, its path), the shots of one burst
