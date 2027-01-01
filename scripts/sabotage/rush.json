@@ -49,8 +49,8 @@
     },
     "held stays held as the folder grows": {
       "file": "crates/itsanas-folder/src/rush.rs",
-      "live": "                    || !before.rewritten.is_empty())",
-      "dead": "                    || (!before.rewritten.is_empty() && false))"
+      "live": "&& !before.rewritten.is_empty();",
+      "dead": "&& !before.rewritten.is_empty() && false;"
     },
     "a deep pass finds what kept its dates": {
       "file": "crates/itsanas-folder/src/rush.rs",

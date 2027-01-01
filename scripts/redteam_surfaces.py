@@ -257,6 +257,7 @@ SURFACES = [
         'itsanas-cli/src/deleting.rs',
         'itsanas-cli/src/duplicates.rs',
         'itsanas-cli/src/rewind.rs',
+        'itsanas-cli/src/elsewhere.rs',
         'itsanas-cli/src/importing/tests.rs',
         'itsanas-cli/src/proof/',
         'itsanas-store/src/bursts.rs',

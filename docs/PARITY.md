@@ -44,7 +44,7 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Go back to a date · `/api/rewind` (a folder or the whole account as it was: what was edited, deleted, moved and added since, by every machine or by one alone, then put back on one press, what was added left alone unless asked, folders shared with another account left alone unless named) | ✅ | ✅ | ✅ | ✅ |
 | Read back from other machines · `/api/proof` (in My machines: how many files the last weekly proof fetched from the others, opened and compared, and a button to do it now) | ✅ | ✅ | ✅ | ✅ |
 | Many files rewritten or gone at once in the synced folder: held, said by the icon and the page, and kept or put back as they were on one answer · `/api/held` | ✅ | ✅ | ✅ | ⬜ a phone sends its folders one way: nothing of the account is written over by them |
-| Another machine of the account that edits or deletes many files within an hour: named by the icon and the page, a notification on the phone, and what it did undone on one answer · `/api/held` | ✅ | ✅ | ✅ | ✅ |
+| Many files changed on another machine: one of the account that edits or deletes many files within an hour: named by the icon and the page, a notification on the phone, and what it did undone on one answer · `/api/held` | ✅ | ✅ | ✅ | ✅ |
 | Where my machines are: ask another machine where it is now · `/api/places/ask` (the button beside each machine, the ask shown pending) | ✅ | ✅ | ✅ | ✅ |
 | Where my machines are: give a machine a name, the same on every machine of the account · `/api/names` | ✅ | ✅ | ✅ | ✅ |
 | Where my machines are: disconnect a machine · `/api/withdraw` | ✅ | ✅ | ✅ | ✅ |
