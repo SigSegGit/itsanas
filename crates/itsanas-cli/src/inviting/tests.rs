@@ -223,6 +223,11 @@ fn red_team_an_invitation_that_does_not_fit_changes_nothing_and_calls_nobody() {
         assert_eq!(look(&elsewhere, reader, now)["state"], "elsewhere");
         assert_eq!(look(&link, reader, now)["state"], "ok");
         assert!(is_for(&elsewhere, Some(&only)).is_err() && is_for(&link, Some(&only)).is_ok());
+        // Before any choice, one nobody here knows waits for a yes.
+        let nobody = Reader::default();
+        assert_eq!(look(&elsewhere, nobody, now)["state"], "unasked");
+        assert!(told(&elsewhere, now).is_ok_and(|said| said.contains("once you say yes")));
+        assert!(checked(&link, nobody, now).is_ok());
         assert!(
             trap.accept().is_err(),
             "a link made this machine call another"

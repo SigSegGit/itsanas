@@ -28,6 +28,15 @@ const WINDOWS_RESERVED: [&str; 22] = [
     "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
 ];
 
+/// Whether `path` holds a character that turns the writing around, so that
+/// `invoice\u{202E}fdp.exe` reads as a PDF. A file of the account's own may; one
+/// another account names is refused.
+#[must_use]
+pub fn is_disguised(path: &str) -> bool {
+    path.chars()
+        .any(|one| matches!(one, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'))
+}
+
 /// Check that `path` is a safe, canonical, relative logical path.
 ///
 /// Accepted: `notes.txt`, `work/reports/q3.pdf`, `Ünïcode ok.txt`.

@@ -12,11 +12,14 @@
 //! each purpose has its own share of the day ([`DAILY`]), an account is mailed
 //! at most [`PER_ACCOUNT_DAILY`] times a day and never twice within
 //! [`ACCOUNT_SPACING_SECS`], and an address at most [`PER_ADDRESS_DAILY`]
-//! times a day, so nobody can bury a third party's inbox under codes. The
-//! server adds a budget per caller address on the messages that mail
+//! times a day, so nobody can bury a third party's inbox under codes. What one
+//! network asks for is bounded too ([`PER_ASKER_DAILY`], [`PER_BLOCK_DAILY`]),
+//! or a few accounts made in one place would spend a purpose's whole share.
+//! The server adds a budget per caller address on the messages that mail
 //! (`server::names`).
 
 use std::collections::HashMap;
+use std::net::IpAddr;
 use std::sync::Mutex;
 use std::sync::PoisonError;
 use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
@@ -24,6 +27,7 @@ use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
 use itsanas_crypto::UserId;
 
 use crate::protocol::MAX_WIRE_EMAIL;
+use crate::server::names::{address_key, block_key};
 
 /// One message for the sender thread.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,6 +67,12 @@ pub const ACCOUNT_SPACING_SECS: u64 = 60;
 /// Messages one address is sent a day.
 pub const PER_ADDRESS_DAILY: u32 = 3;
 
+/// Messages a day asked for from one IPv4 address, or one IPv6 /64.
+pub const PER_ASKER_DAILY: u32 = 10;
+
+/// Messages a day asked for from one IPv6 /48, which one subscriber can hold.
+pub const PER_BLOCK_DAILY: u32 = 20;
+
 /// Messages waiting for the sender at most; past it a request is refused.
 pub const QUEUE: usize = 64;
 
@@ -76,6 +86,7 @@ struct Counts {
     sent: [u32; 4],
     accounts: HashMap<UserId, (u64, u32)>,
     addresses: HashMap<String, u32>,
+    askers: HashMap<String, u32>,
 }
 
 /// The queue the sender thread reads, and the day's budget.
@@ -89,8 +100,8 @@ pub struct Outbox {
 /// Why a message was not queued.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Held {
-    /// The day's share of this purpose, or the account's or the address's, is
-    /// spent, or the account was mailed a moment ago.
+    /// The day's share of this purpose, or the account's, the address's or the
+    /// asker's, is spent, or the account was mailed a moment ago.
     Budget,
     /// The sender is behind.
     Queue,
@@ -119,7 +130,8 @@ impl Outbox {
         self
     }
 
-    /// Queue `mail` to `account`, if the budgets allow it at `now`.
+    /// Queue `mail` to `account`, if the budgets allow it at `now`, for whoever
+    /// asked `from` there.
     ///
     /// # Errors
     ///
@@ -130,6 +142,7 @@ impl Outbox {
         account: UserId,
         mail: Mail,
         now: u64,
+        from: Option<IpAddr>,
     ) -> Result<(), Held> {
         let mut counts = self.counts.lock().unwrap_or_else(PoisonError::into_inner);
         if counts.day != now / DAY {
@@ -140,10 +153,15 @@ impl Outbox {
         }
         let folded = one_mailbox(&mail.to);
         let (last, today) = counts.accounts.get(&account).copied().unwrap_or((0, 0));
+        let asker = from.map(|from| (address_key(from), PER_ASKER_DAILY));
+        let block = from.and_then(block_key).map(|key| (key, PER_BLOCK_DAILY));
+        let askers: Vec<(String, u32)> = asker.into_iter().chain(block).collect();
+        let over = |(key, most): &(String, u32)| counts.askers.get(key).is_some_and(|n| n >= most);
         let spent = counts.sent[purpose as usize] >= DAILY[purpose as usize]
             || today >= PER_ACCOUNT_DAILY
             || (today > 0 && now < last.saturating_add(self.spacing))
-            || counts.addresses.get(&folded).copied().unwrap_or(0) >= PER_ADDRESS_DAILY;
+            || counts.addresses.get(&folded).copied().unwrap_or(0) >= PER_ADDRESS_DAILY
+            || askers.iter().any(over);
         if spent && purpose != Purpose::Changed {
             return Err(Held::Budget);
         }
@@ -154,6 +172,9 @@ impl Outbox {
         counts.sent[purpose as usize] += 1;
         counts.accounts.insert(account, (now, today + 1));
         *counts.addresses.entry(folded).or_insert(0) += 1;
+        for (key, _) in askers {
+            *counts.askers.entry(key).or_insert(0) += 1;
+        }
         Ok(())
     }
 }
@@ -233,12 +254,40 @@ mod tests {
             )
         };
         let sent = (0..20).filter(|n| {
-            let verify = outbox.send(Purpose::Verify, account(*n), mail(&to(*n)), 1000);
+            let verify = outbox.send(Purpose::Verify, account(*n), mail(&to(*n)), 1000, None);
             verify.is_ok()
         });
         assert_eq!(sent.count(), PER_ADDRESS_DAILY as usize);
-        let other = outbox.send(Purpose::Verify, account(99), mail("bobby@a.example"), 1000);
+        let other = outbox.send(
+            Purpose::Verify,
+            account(99),
+            mail("bobby@a.example"),
+            1000,
+            None,
+        );
         assert_eq!(other, Ok(()));
+    }
+
+    /// THE ATTACK: accounts made in one place, each mailed a code or two, spend
+    /// the day's share of everybody. Sabotage: count no asker, or each address
+    /// of an IPv6 network apart.
+    #[test]
+    fn red_team_one_network_does_not_spend_the_days_mail() {
+        let mailed = |from: &dyn Fn(u8) -> String| {
+            let (outbox, _sent) = Outbox::new();
+            let sent = (0..40).filter(|n| {
+                let to = mail(&format!("x{n}@a.example"));
+                let from = from(*n).parse().ok();
+                let asked = outbox.send(Purpose::Verify, account(*n), to, 1000, from);
+                asked.is_ok()
+            });
+            sent.count()
+        };
+        let (asker, block) = (PER_ASKER_DAILY as usize, PER_BLOCK_DAILY as usize);
+        assert_eq!(mailed(&|_| "192.0.2.7".to_owned()), asker);
+        assert_eq!(mailed(&|n| format!("2001:db8:1:1::{n}")), asker);
+        assert_eq!(mailed(&|n| format!("2001:db8:1:{n}::1")), block);
+        assert_eq!(mailed(&|n| format!("192.0.2.{n}")), 40);
     }
 
     #[test]
@@ -251,18 +300,30 @@ mod tests {
             let byte = u8::try_from(n).unwrap();
             let to = format!("x{n}@a.example");
             assert_eq!(
-                outbox.send(Purpose::Recover, account(byte), mail(&to), 1000),
+                outbox.send(Purpose::Recover, account(byte), mail(&to), 1000, None),
                 Ok(())
             );
             let _ = receiver.try_recv();
         }
         assert_eq!(
-            outbox.send(Purpose::Recover, account(250), mail("late@a.example"), 1000),
+            outbox.send(
+                Purpose::Recover,
+                account(250),
+                mail("late@a.example"),
+                1000,
+                None
+            ),
             Err(Held::Budget),
             "the recovery share is spent"
         );
         assert_eq!(
-            outbox.send(Purpose::Verify, account(251), mail("new@a.example"), 1000),
+            outbox.send(
+                Purpose::Verify,
+                account(251),
+                mail("new@a.example"),
+                1000,
+                None
+            ),
             Ok(()),
             "a verification still goes out: the recovery share is not the day's"
         );
@@ -273,11 +334,11 @@ mod tests {
         let (outbox, receiver) = Outbox::new();
         let one = account(1);
         assert_eq!(
-            outbox.send(Purpose::Recover, one, mail("a@b.example"), 1000),
+            outbox.send(Purpose::Recover, one, mail("a@b.example"), 1000, None),
             Ok(())
         );
         assert_eq!(
-            outbox.send(Purpose::Recover, one, mail("a@b.example"), 1030),
+            outbox.send(Purpose::Recover, one, mail("a@b.example"), 1030, None),
             Err(Held::Budget),
             "a second code within the minute"
         );
@@ -287,18 +348,24 @@ mod tests {
             let _ = receiver.try_recv();
             assert!(
                 outbox
-                    .send(Purpose::Verify, one, mail(&format!("{at}@b.example")), at)
+                    .send(
+                        Purpose::Verify,
+                        one,
+                        mail(&format!("{at}@b.example")),
+                        at,
+                        None
+                    )
                     .is_ok()
             );
         }
         at += ACCOUNT_SPACING_SECS;
         assert_eq!(
-            outbox.send(Purpose::Remind, one, mail("z@b.example"), at),
+            outbox.send(Purpose::Remind, one, mail("z@b.example"), at, None),
             Err(Held::Budget),
             "the account's day is spent, whatever the purpose"
         );
         assert_eq!(
-            outbox.send(Purpose::Remind, one, mail("z@b.example"), at + DAY),
+            outbox.send(Purpose::Remind, one, mail("z@b.example"), at + DAY, None),
             Ok(()),
             "the next day gives it back"
         );
@@ -316,7 +383,8 @@ mod tests {
                         Purpose::Verify,
                         account(n),
                         mail("Victim@Mail.example"),
-                        1000
+                        1000,
+                        None
                     )
                     .is_ok()
             );
@@ -327,7 +395,8 @@ mod tests {
                 Purpose::Verify,
                 account(9),
                 mail("victim@mail.example"),
-                1000
+                1000,
+                None
             ),
             Err(Held::Budget),
             "the fourth, under another spelling of the same address"
@@ -345,13 +414,20 @@ mod tests {
                         Purpose::Recover,
                         account(byte),
                         mail(&format!("{n}@q.example")),
-                        5
+                        5,
+                        None
                     )
                     .is_ok()
             );
         }
         assert_eq!(
-            outbox.send(Purpose::Recover, account(200), mail("late@q.example"), 5),
+            outbox.send(
+                Purpose::Recover,
+                account(200),
+                mail("late@q.example"),
+                5,
+                None
+            ),
             Err(Held::Queue)
         );
     }
@@ -365,7 +441,13 @@ mod tests {
             let mut bytes = [0u8; 32];
             bytes[..4].copy_from_slice(&n.to_le_bytes());
             let to = format!("{n}@flood.example");
-            let _ = outbox.send(Purpose::Recover, UserId::from_bytes(bytes), mail(&to), 1000);
+            let _ = outbox.send(
+                Purpose::Recover,
+                UserId::from_bytes(bytes),
+                mail(&to),
+                1000,
+                None,
+            );
             let _ = receiver.try_recv();
         }
         let counts = outbox.counts.lock().unwrap();

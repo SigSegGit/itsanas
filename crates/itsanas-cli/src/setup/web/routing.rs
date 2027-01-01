@@ -70,10 +70,12 @@ pub(super) fn handle(ctx: &Arc<Context>, mut stream: TcpStream) {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(READ_TIMEOUT));
     let _ = stream.set_write_timeout(Some(READ_TIMEOUT));
+    let number = ctx.is_read(&stream);
     let read = http::read_request(&mut Deadline {
         stream: &stream,
         until,
     });
+    ctx.was_read(number);
     let response = match read {
         Ok(request) if request.path.starts_with("/media/") => {
             return media::serve(ctx, &request, &mut stream);

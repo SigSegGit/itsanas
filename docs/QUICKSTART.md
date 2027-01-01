@@ -601,7 +601,8 @@ again and goes on. The same is behind **Photos** in Settings.
 
 `itsanas activity` lists which machine added, edited, moved or deleted what
 these last seven days (`--days 30`, or a folder: `itsanas activity Documents`).
-What was deleted by mistake comes back with `itsanas rewind`.
+What was deleted by mistake comes back with `itsanas rewind`;
+`--by MACHINE` undoes what that machine alone did since the date.
 
 ## When it syncs, and how much
 

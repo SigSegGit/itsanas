@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-30 — 3088 test functions across 59 binaries, 29 of them
-`#[ignore]`d, plus 2 doctests. 1688 are red-team tests.**
+**Last updated: 2026-12-30 — 3093 test functions across 59 binaries, 29 of them
+`#[ignore]`d, plus 2 doctests. 1693 are red-team tests.**
 
-**2804 of the 3088 tests have an entry of their own on this page** — an *entry*,
+**2809 of the 3093 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 20 |
 | `itsanas-tls` unit | 31 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 397 |
+| `itsanas-store` unit | 398 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 64 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -175,8 +175,8 @@ guarantee and is not one.
 | `itsanas-ledger` unit | 5 |
 | `itsanas-ledger` agreement (`tests/agreement.rs`) | 10 |
 | `itsanas-ledger` book (`tests/book/main.rs`) | 63 |
-| `itsanas-coord` unit | 238 (1 `#[ignore]`d) |
-| `itsanas-coord` integration (`tests/coordinator/main.rs`) | 43 |
+| `itsanas-coord` unit | 239 (1 `#[ignore]`d) |
+| `itsanas-coord` integration (`tests/coordinator/main.rs`) | 44 |
 | `itsanas-coordinator` unit | 7 |
 | `itsanas-coordinator` crash (`tests/crash.rs`) | 2 |
 | `itsanas-discover` unit | 52 |
@@ -187,10 +187,10 @@ guarantee and is not one.
 | `itsanas-folder` names that differ by case (`tests/case.rs`) | 6 |
 | `itsanas-folder` what cannot be read (`tests/unreadable.rs`) | 5 |
 | `itsanas-folder` copies no log names (`tests/leftovers.rs`) | 1 |
-| `itsanas-folder` private folders (`tests/private.rs`) | 1 |
+| `itsanas-folder` private folders (`tests/private.rs`) | 2 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 7 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 896 (3 `#[ignore]`d) |
+| `itsanas-cli` unit | 897 (3 `#[ignore]`d) |
 | `itsanas-android` unit | 38 |
 | `itsanas-ios` unit | 30 |
 | `itsanas-drive` unit | 41 |
@@ -233,14 +233,14 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `wire` | peer and coordinator framing, versions, verb numbering | 16 |
 | `tls` | handshakes, session limits | 9 |
 | `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 115 |
-| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 161 |
+| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 163 |
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 172 |
 | `placement-audit` | where copies go, audits, reliability, release | 76 |
 | `ledger` | what several coordinators agree on | 93 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
-| `peers-sync` | two nodes over sockets, logs and convergence | 262 |
-| `local-store` | the index, packs, folders, the virtual drive, crash | 152 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 599 |
+| `peers-sync` | two nodes over sockets, logs and convergence | 263 |
+| `local-store` | the index, packs, folders, the virtual drive, crash | 153 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 600 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -512,7 +512,7 @@ The proxy the tests of a poor network put between two real nodes.
 
 ---
 
-# `itsanas-store` — unit tests (349, plus the 48 vault tests below)
+# `itsanas-store` — unit tests (350, plus the 48 vault tests below)
 
 | Test | What it proves |
 | --- | --- |
@@ -1164,6 +1164,7 @@ Full path from plaintext to disk and back. `tests/store/`.
 | **`red_team_what_a_power_cut_left_half_written_is_not_taken_for_present`** | The chunks a crash left without a row are each opened once at the next start: one half written, with zeros or with what the disk had there, is not taken for present, and the file saved again is stored. Sabotaged (look at none of them) (`scripts/sabotage/audit-4-core.json`): red. |
 | **`red_team_what_waits_for_a_machine_that_is_gone_is_sealed_in_the_end`** | A change that waits for this machine's log to be compared is sealed an hour after it was made once another machine was met, and three days after where this machine is known to have signed more; with nobody met its age does not count. Sabotaged (wait for ever) (`scripts/sabotage/audit-4-core.json`): red. |
 | **`red_team_a_machine_that_meets_nobody_goes_on_after_a_day`** | A store that knows other machines and meets none seals nothing and empties no trash for 24 hours from its first start, counted over restarts, then does both at every start. Compared since, it is held for a day again; a disk seen to have been put back waits longer. Sabotaged (hold again at each start; keep the date once compared) (`scripts/sabotage/audit-4-core.json`): red. |
+| **`red_team_an_end_only_named_holds_the_log_an_hour_and_once`** | A machine of the account that names an end nobody has holds the log for an hour, and not again. Sabotaged (`scripts/sabotage/doors-39.json`): red. |
 | **`red_team_a_wait_dated_by_a_clock_that_was_wrong_begins_again`** | A wait dated from before the clock was set, or in the future, begins again at the next start. Sabotaged (go by the date as it is) (`scripts/sabotage/audit-4-core.json`): red. |
 | **`red_team_a_withdrawn_machine_is_not_waited_for_on_a_disk_put_back`** | On a disk put back, every member was heard and a withdrawn machine is still recorded as holding pieces: the log goes on. Sabotaged (wait for all who hold something) (`scripts/sabotage/audit-4-core.json`): red. |
 | **`red_team_a_version_that_counts_this_machine_ahead_ends_no_file`** | A machine that holds the account's key writes a version, or a delete, that names a number of this one still to come: the next edit made here is newer, and is applied on every machine. Sabotaged (`attack-store.json`): red. |
@@ -1918,7 +1919,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_the_only_copy_in_a_country_is_not_let_go`** | With copies kept in countries apart, a full host releases one only when its country has another. Sabotaged (`scripts/sabotage/countries.json`): red. |
 | **`red_team_a_choice_of_countries_holds_from_the_pull_that_brings_it`** | A choice made on another machine shuts out a host nobody asked about as soon as it is pulled, and "anywhere" lets it in again. Sabotaged (`scripts/sabotage/countries.json`): red. |
 
-# `itsanas-cli` — unit tests (896)
+# `itsanas-cli` — unit tests (897)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2318,6 +2319,7 @@ and 375 px (no horizontal scroll), which CI does not run.
 | `the_api_refuses_a_missing_or_wrong_token` | /api/state, /api/plan and /api/run with no token, a token one digit off, or the right token beside a wrong one are 403; the right token is 200; Sabotaged (token check forced true): red. |
 | `a_cross_origin_request_is_refused_and_no_cors_header_is_sent` | A POST with a valid token from Origin evil.example, null, another local port, or Sec-Fetch-Site cross-site is 403; the page's own origin is answered with no Access-Control-* header; Sabotaged (Origin check skipped): red. |
 | `oversized_requests_are_refused_without_being_read_whole` | A head one byte over 16 KiB that never ends gets 431, and a body announced at 64 KiB+1 or 10 MB that is never sent gets 413, both before the read timeout, so neither is waited for or read whole; Sabotaged (head limit raised; body limit removed): red. |
+| **`red_team_connections_taken_again_and_again_leave_the_page_answering`** | A program that holds every connection in silence, and takes another as soon as one ends, does not keep the page from its answers: the oldest one that said nothing makes room. Sabotaged (`scripts/sabotage/doors-39.json`): red. |
 | **`red_team_connections_dripping_bytes_cannot_starve_the_page`** | Sixteen connections each sending one byte every 2 s (under the per-read timeout) are dropped at the 10 s connection deadline, and the person's next API call is answered; Sabotaged (per-read timeout only): red. |
 | `every_response_says_no_store_and_forbids_framing` | The 200 page/js/css, 404, 403 (Host), 403 (token), 200 API and 431 answers all carry no-store, a CSP with script-src 'self' and frame-ancestors 'none', X-Frame-Options DENY, nosniff, no-referrer and Connection: close; Sabotaged (Cache-Control max-age=60): red. |
 | `while_a_window_is_open_the_page_is_told_so_and_a_closed_window_says_what_to_do` | While a stand-in window blocks, /api/state says running and waiting on the 24 words, and a second /api/run is 409; once the window closes, the state says failed with a remedy, waiting is cleared and no keystore was written; Sabotaged (waiting never set): red. |
@@ -2783,7 +2785,7 @@ Plan: `scripts/sabotage/sort-and-send-once.json`.
 |---|---|
 | **`red_team_an_invitation_accepted_ends_with_copies_at_the_inviters`** | From the link to the copies: accepted (pressed twice, and on a second machine of the account), the next round shows it to a machine of the inviter, the one after keeps the files there, the list says who, and ending it ends the room. Sabotaged (`scripts/sabotage/invite-36.json`: nothing shown at the rounds): red. |
 | `an_older_machine_of_the_inviter_leaves_the_invitation_waiting` | A machine of the inviter at the protocol before is not asked: the invitation waits, and the list says that machine is older. |
-| **`red_team_an_invitation_that_does_not_fit_changes_nothing_and_calls_nobody`** | One's own, one that is over, one whose name is another account's or nobody's, one cut, and one of another network, whose machine is not even called: said, and nothing is changed. Sabotaged (`scripts/sabotage/invite-36.json`: another network called before it is compared): red. |
+| **`red_team_an_invitation_that_does_not_fit_changes_nothing_and_calls_nobody`** | One's own, one that is over, one whose name is another account's or nobody's, one cut, and one of another network, whose machine is not even called: said, and nothing is changed. Before any network is chosen, one nobody here knows is called only after a yes. Sabotaged (`scripts/sabotage/invite-36.json`: another network called before it is compared): red. |
 | **`red_team_an_invitation_nobody_could_honour_is_not_made`** | No invitation of no room, for no time or over a year, or by an account whose machines offer nothing; at most 32 wait. Sabotaged (`scripts/sabotage/invite-36.json`: nine times as many): red. |
 | **`red_team_an_invitation_is_taken_back_by_its_code_and_never_by_its_place`** | The code a list shows ends that invitation, another made since or not; a place in the list ends none. Sabotaged (`scripts/sabotage/invite-36.json`): red. |
 
@@ -3676,7 +3678,7 @@ passphrase handling is one too many.
 | **`red_team_a_device_unconfirmed_or_withdrawn_is_told_nothing`** | A device with a claim nobody confirmed, and one its account withdrew, read nothing. Sabotaged (any account that calls): red. |
 | **`red_team_a_yes_about_a_device_is_asked_again_before_it_reads_on`** | Withdrawn while the host holds an answer about it, a device reads nothing once that answer is five minutes old; with the coordinator out of reach it is asked once, and the answer lasts its two hours. Sabotaged (the answer held to): red. |
 | **`red_team_a_peer_that_lies_about_a_file_gets_none_of_it_written`** | Other bytes, too many, pieces without end, a list that goes round: nothing is written, no more is kept on the way than the size said, the session ends, and an honest one after it finishes. Sabotaged (more bytes than said taken; the order of a list not looked at): red. |
-| **`red_team_a_row_whose_path_is_not_in_the_folder_writes_nothing`** | Rows that name a way out of the folder or the account's own files write nothing. |
+| **`red_team_a_row_whose_path_is_not_in_the_folder_writes_nothing`** | Rows that name a way out of the folder or the account's own files, or whose letters turn the writing around to hide an extension, write nothing. |
 | `what_is_told_of_an_often_edited_file_is_bounded` | The longest past told is one a peer reads. |
 
 ## `sharing::invited` — the secret of an invitation, shown (`sharing/tests/`) (6)
@@ -4650,7 +4652,7 @@ Six bands of time zones, said by each machine of itself: a preference, never a f
 | `a_silent_unproven_or_absent_host_is_no_different_band` | A host that says no band, or that never passed an audit, covers none; one of another band not seen lately is not waited for. |
 | `a_copy_the_choice_is_kept_by_is_not_one_to_let_go` | The only copy of a band is needed while its loss would leave fewer bands than asked; a doubled one is not. |
 
-# `itsanas-folder` — unit tests (46)
+# `itsanas-folder` — unit tests (47)
 
 ## `steady` — a file taken while it is still being written (1)
 
@@ -4724,6 +4726,7 @@ destructive if wrong.
 | Test | What it proves |
 | --- | --- |
 | **`a_brand_new_device_downloads_everything_and_deletes_nothing`** | The catastrophe. An empty folder on a device that has never synced must produce downloads, not a mass deletion. |
+| **`red_team_a_file_of_another_account_is_marked_as_come_from_elsewhere`** | On Windows, a file written from a folder another account shares bears the mark of what was downloaded, one of this account does not, and a deep pass sees no edit. Sabotaged (`scripts/sabotage/doors-39.json`): red. |
 | **`red_team_what_this_disk_spoilt_is_taken_again_from_the_folder`** | The only copy of a chunk goes bad on this disk while the file is whole in the folder: the next pass takes it again from there. Sabotaged (ask the other machines alone) (`scripts/sabotage/audit-4-core.json`): red. |
 | **`red_team_one_file_that_cannot_be_read_stops_no_other`** | A file with a lost chunk that opens and cannot be read is named by the pass; another is taken again from the folder, and a new file enters the account. Sabotaged (end the pass there) (`scripts/sabotage/audit-4-core.json`): red. |
 | **`a_file_over_the_budget_is_refused_left_on_disk_and_blocks_nothing_else`** | A file the account has no room for lands in the report's failures with the numbers, twice in a row, while a small file beside it is imported; the refused file is untouched on disk and no deletion is held. Refused must never read as deleted, or a quota would cost somebody the original. |
@@ -5090,6 +5093,7 @@ two numbers made `itsanas-coord` look eight short.
 | **`red_team_a_coordinator_trickled_by_the_path_is_given_up_at_the_deadline`** | A path that lets a byte through every 100 ms never trips a per-read timeout; a client with no deadline on the whole session (a daemon's round, a recovery) waited as long as the path dripped. Now it gives up at its budget. Sabotaged (each read given the full per-read timeout): red, the client still waiting at 30 s. |
 | `a_connection_cut_by_the_path_fails_at_once_and_the_next_dial_answers` | A censor resets a connection it dislikes (a zero-linger close, an RST): the client says so in under five seconds, not after a timeout, and the next dial works. |
 | **`red_team_an_unenrolled_device_cannot_overwrite_someone_elses_escrow`** | Replacing a member's container with one whose passphrase you chose would either take their account or — quieter — destroy their ability to recover, discovered on the day they needed it. |
+| **`red_team_a_machine_is_enrolled_by_itself_only`** | A claim on a machine never seen, sent from another one's connection, is refused, and its owner enrols it after. Sabotaged (`scripts/sabotage/doors-39.json`): red. |
 | **`red_team_a_device_cannot_publish_an_address_for_a_device_it_does_not_own`** | Announcing somebody else's device at an address you control black-holes their machines. TLS pinning stops data being exposed; nothing else stops the denial of service. |
 | **`red_team_a_name_cannot_be_taken_over_by_a_different_key`** | A username pointing at the wrong key sends everyone looking that member up to an impostor. |
 | **`red_team_an_oversized_username_is_refused_before_the_directory_sees_it`** | Nothing downstream has to be robust against a caller-chosen length. |
@@ -5424,6 +5428,7 @@ Three messages only: the code that verifies an address, the code a recovery need
 
 | Test | What it proves |
 | --- | --- |
+| **`red_team_one_network_does_not_spend_the_days_mail`** | Accounts that ask from one address, one IPv6 /64 or one /48 are mailed 10, 10 and 20 messages a day; forty networks have one each. Sabotaged (`scripts/sabotage/doors-39.json`): red. |
 | **`red_team_recovery_codes_asked_in_a_loop_leave_the_verifications_their_share`** | Recovery codes for as many accounts as the `Recover` share of the day holds are all queued; the next is held (`Held::Budget`), and a verification for a new account still goes out, because each purpose has its own share (`DAILY`). |
 | **`red_team_one_account_is_not_mailed_twice_in_a_minute_nor_past_its_day`** | One account: a second message 30 seconds after the first is held; one every `ACCOUNT_SPACING_SECS` goes out until `PER_ACCOUNT_DAILY`, after which any purpose is held; a day later it is given back. |
 | **`red_team_a_third_partys_address_takes_three_codes_a_day_at_most`** | Three verification codes to one address from three accounts go out; a fourth from another account, the same address spelt in other letter case, is held (`PER_ADDRESS_DAILY`), so nobody buries a stranger's inbox. |
@@ -5542,7 +5547,7 @@ Work not released; its tests are listed here when it is.
 | `an_account_deleted_at_one_is_deleted_at_all` | Registered at one and deleted at another, the account is gone from all three, and each says it was deleted. |
 | **`red_team_a_stranger_is_no_coordinator`** | A device with no seat is refused the state and cannot join; who the coordinators are is told to anybody. Sabotaged (`scripts/sabotage/many-coordinators.json`: a stranger answered as a coordinator): red. |
 
-# `itsanas-coord` — claims, directory, accounting (76)
+# `itsanas-coord` — claims, directory, accounting (78)
 
 Catalogued by property rather than test by test: the crate is a library with no
 server yet, and what matters is which rule each group of tests pins down.

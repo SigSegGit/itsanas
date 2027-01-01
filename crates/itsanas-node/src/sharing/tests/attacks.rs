@@ -221,6 +221,7 @@ fn red_team_a_row_whose_path_is_not_in_the_folder_writes_nothing() {
         ".itsanas/../../../../.itsanas/account/direct.apply.1.0.0",
         "nul",
         "a\\b",
+        "invoice\u{202E}fdp.exe",
     ] {
         let report = bob.node.take_shared(
             alice.id(),

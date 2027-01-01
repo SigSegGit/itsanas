@@ -54,3 +54,22 @@ fn red_team_a_private_file_is_not_written_into_the_synced_folder() {
         assert!(node.store.stat(&path).unwrap().is_some(), "deleted");
     }
 }
+
+/// THE ATTACK: a program shared by another account, run with no question asked,
+/// as one made here. Sabotage: write it with no mark.
+#[test]
+fn red_team_a_file_of_another_account_is_marked_as_come_from_elsewhere() {
+    let node = node();
+    let (theirs, mine) = ("Shared/bob/tools/run.exe", "tools/run.exe");
+    for path in [theirs, mine] {
+        node.store.write_file(path, b"MZ").unwrap();
+    }
+    node.folder.reconcile(&node.store, false).unwrap();
+    let read = |path: &str| std::fs::read(node.folder.root().join(path));
+    assert_eq!(read(theirs).unwrap(), b"MZ");
+    let mark = |path: &str| read(&format!("{path}:Zone.Identifier")).ok();
+    assert_eq!(mark(theirs).is_some(), cfg!(windows));
+    assert_eq!(mark(mine), None);
+    let again = node.folder.reconcile(&node.store, true).unwrap();
+    assert!(!again.changed_anything(), "the mark is an edit: {again:?}");
+}

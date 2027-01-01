@@ -82,8 +82,9 @@ pub(crate) use self::features::this_program;
 pub(crate) use self::preferences::{saved_language, saved_theme};
 
 use std::{
+    collections::VecDeque,
     fmt::Write as _,
-    net::{TcpListener, TcpStream},
+    net::{Shutdown, TcpListener, TcpStream},
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
@@ -237,6 +238,8 @@ struct Context {
     last_action: Mutex<Instant>,
     quit: AtomicBool,
     live: AtomicUsize,
+    /// Those of them whose request has not all come yet, the oldest first.
+    unread: Mutex<VecDeque<(u64, TcpStream)>>,
     /// The language chosen in the page's list: read from the node's home,
     /// set by POST /api/language.
     language: Mutex<Option<&'static str>>,
@@ -318,6 +321,7 @@ impl Server {
                 last_action: Mutex::new(Instant::now()),
                 quit: AtomicBool::new(false),
                 live: AtomicUsize::new(0),
+                unread: Mutex::default(),
                 language: Mutex::new(saved_language(home)),
                 theme: Mutex::new(saved_theme(home)),
                 programs: Mutex::new(None),
@@ -363,9 +367,12 @@ impl Server {
     }
 
     fn dispatch(&self, stream: TcpStream) {
-        // Beyond the cap a connection is closed unanswered: a flood from a
-        // local process gets nothing, the person's page retries its poll.
-        if self.ctx.live.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS {
+        // Beyond the cap the oldest that has not said what it wants makes room:
+        // a local process that takes them all, over and over, would keep the
+        // person's page unanswered. With none of those, this one is closed, and
+        // the page retries its poll.
+        let full = self.ctx.live.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS;
+        if full && !self.ctx.cut_an_unread_one() {
             self.ctx.live.fetch_sub(1, Ordering::SeqCst);
             return;
         }
@@ -379,6 +386,27 @@ impl Server {
         if spawned.is_err() {
             self.ctx.live.fetch_sub(1, Ordering::SeqCst);
         }
+    }
+}
+
+impl Context {
+    /// Note `stream` as one whose request is being read: its number for
+    /// [`Self::was_read`].
+    fn is_read(&self, stream: &TcpStream) -> Option<u64> {
+        let mut unread = lock(&self.unread);
+        let number = unread.back().map_or(0, |(last, _)| last + 1);
+        unread.push_back((number, stream.try_clone().ok()?));
+        Some(number)
+    }
+
+    fn was_read(&self, number: Option<u64>) {
+        lock(&self.unread).retain(|(one, _)| Some(*one) != number);
+    }
+
+    /// Cut the oldest connection still being read: whether there was one.
+    fn cut_an_unread_one(&self) -> bool {
+        let oldest = lock(&self.unread).pop_front();
+        oldest.is_some_and(|(_, stream)| stream.shutdown(Shutdown::Both).is_ok())
     }
 }
 

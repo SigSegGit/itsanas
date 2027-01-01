@@ -240,6 +240,56 @@ fn oversized_requests_are_refused_without_being_read_whole() {
     }
 }
 
+/// THE ATTACK: a program on this machine takes every connection, says nothing,
+/// and takes another as soon as one ends. Sabotage: close the new one.
+#[test]
+fn red_team_connections_taken_again_and_again_leave_the_page_answering() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let dir = tempfile::tempdir().expect("tempdir");
+    let home = dir.path().join("node");
+    let page = Page::start(&home, dir.path(), Mode::Setup, &Seen::default());
+    let (stop, port) = (Arc::new(AtomicBool::new(false)), page.port());
+    let silent: Vec<_> = (0..super::MAX_CONNECTIONS)
+        .map(|_| {
+            let stop = Arc::clone(&stop);
+            std::thread::spawn(move || {
+                while !stop.load(Ordering::SeqCst) {
+                    let Ok(mut stream) = TcpStream::connect(("127.0.0.1", port)) else {
+                        continue;
+                    };
+                    let _ = stream.set_read_timeout(Some(Duration::from_millis(300)));
+                    while !stop.load(Ordering::SeqCst) {
+                        match stream.read(&mut [0; 1]) {
+                            Err(error) if is_late(&error) => {}
+                            _ => break,
+                        }
+                    }
+                }
+            })
+        })
+        .collect();
+    std::thread::sleep(Duration::from_secs(1));
+    let asked = Instant::now();
+    let replies: Vec<u16> = (0..5)
+        .map(|_| page.api("GET", "/api/state", "").status)
+        .collect();
+    stop.store(true, Ordering::SeqCst);
+    for one in silent {
+        let _ = one.join();
+    }
+    assert_eq!(replies, [200; 5]);
+    assert!(
+        asked.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        asked.elapsed()
+    );
+}
+
+fn is_late(error: &std::io::Error) -> bool {
+    use std::io::ErrorKind::{TimedOut, WouldBlock};
+    matches!(error.kind(), TimedOut | WouldBlock)
+}
+
 #[test]
 fn red_team_connections_dripping_bytes_cannot_starve_the_page() {
     use std::sync::atomic::{AtomicBool, Ordering};

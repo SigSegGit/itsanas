@@ -11,8 +11,8 @@ contract.
 <!-- ITSANAS-STATE
 NEXT: 8.32
 TITLE: The gate before opening: aged accounts on the fleet, the ageing test, the second audit (§8 32)
-WRITTEN-AT: 2026-12-31
-BASE: 3b7140d0
+WRITTEN-AT: 2027-01-01
+BASE: ad2e85eb
 -->
 
 Read this section, then §8. Nothing else is needed to continue. The block
@@ -20,19 +20,15 @@ above names the next step and `scripts/check-handover.py` keeps it honest;
 whether CI is green and whether a PR is open are facts for `git` and `gh`,
 never for this file.
 
-**State now (2026-12-30).** Older: [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md). `news.txt`'s `[version]` must be the one released.
+**State now (2027-01-01).** Older: [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md). `news.txt`'s `[version]` must be the one released.
 
-- **0.1.37 is published (2026-12-30, #542)**; the fleet takes it by itself.
-- **In flight, 0.1.38 (#544):** what is always here (`itsanas_store::always`, ranked first by
-  `itsanas_policy::keeping`), what takes the space (`sizes.rs`, `kinds.rs`), the files that came last on a
-  phone (`phone/recent.rs`), files moved together and folders renamed or deleted from a phone
-  (`catalogue/moving.rs`, `Moving.kt`), a folder sorted and a file's details on a phone (`Listing.kt`,
-  `Listing.swift`); the account in Android's file picker (`Documents.kt`, `Saving.kt`, `phone/reading.rs`, plan
-  `outside.json`), folders made before they hold a file (`itsanas_store::made`), several files added, saved out and a
-  delete undone (`FileGestures.kt`), and one way to ask for a fingerprint (`Biometric.ask`). Merged as #543, not published; added to it since (plan `copies-38.json`): a copy the other machine got by itself recorded at the next round (`sweep.rs::restamp_new`), files and folders copied on a phone (`copy_into`), the rest of a folder's menu, a photo taken (`Camera.kt`), shown (`FilesViewer.kt`), the icon's shortcuts, invitations opened by a click (`service/links.rs`). `sabotage.yml` runs the plans a pull request changes, and all of them weekly. Plan `scripts/sabotage/always.json`.
-  Private folders ([PRIVATE-FOLDERS.md](PRIVATE-FOLDERS.md), plans `private-*.json`): `itsanas_crypto::folder` seals,
-  `itsanas_store::private` keeps, `private.rs` and `setup/web/private.rs` open, the daemon never holds a folder's key;
-  what a file was before it went in is set apart (`catalogue/apart.rs`). A search tries a password only when set to Private (`private/searching.rs`, `private/tries.rs`). The fixes of the attack pass: plans `attack-*.json`.
+- **0.1.38 is published (#544)**; #545 builds the phone application in the release workflow.
+- **In flight, 0.1.39:** what one machine did undone alone (`itsanas_store::changed_by`, `rewind --by`) and said
+  when it is many files (`elsewhere.rs`, plan `by-machine-39.json`); a verified address kept until the new code is
+  given (`directory/email.rs`, `email-39.json`); forged ends of a withdrawn log (`store/withdrawn.rs`,
+  `withdrawals.json`); what reaches a machine from outside (`doors-39.json`): an end only named holds the log an
+  hour, mails bounded by network, a machine enrolled by itself only, an unknown network called after a yes, a
+  received file marked on Windows, silent connections that make room on the page; the iPhone's home in no backup.
 - **Last passes:** those of 2026-12-24 to 27 are in the archive. Rodin on the roadmap, 2026-12-22 (#526). Two red teams on the 0.1.36 diff, 2026-12-28 (fifteen defects: thirteen fixed, two in §9), one on the 0.1.37 diff (four, all fixed). Three on the 0.1.38 diff, 2026-12-30 (thirteen, then eleven, then six in the fixes, all fixed), one on what was added to it (six, all fixed), and one on the private folders (eleven, all fixed); then a pass by nine readers who have the code and want to break it, 2026-12-30, whose findings are fixed here or in the owner's private notes, and a red team on those fixes; a last one on the finished diff, 2026-12-31 (ten, fixed). Rodin on the state of things, 2026-12-30. Next: Rodin after ten merged pull requests.
 - **Waits for people:** Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and

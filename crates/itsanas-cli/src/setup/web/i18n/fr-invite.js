@@ -28,6 +28,7 @@
     'The network of this invitation cannot be asked who made it. Try again in a moment.': 'Le réseau de cette invitation ne peut pas dire qui l’a faite. Réessayez dans un moment.',
     '{name} invites you, and gives you {size} on their machines for your copies.': '{name} vous invite et vous donne {size} sur ses machines pour vos copies.',
     '{name} invites you.': '{name} vous invite.',
+    'It is asked who made this invitation once you say yes.': 'Qui a fait cette invitation est demandé à ce réseau une fois que vous dites oui.',
     'Their network is {where}, not the usual one: go on only if you know {name}.': 'Son réseau est {where}, pas celui d’habitude : ne continuez que si vous connaissez {name}.',
     '{name} invites you to ITSaNAS, with {size} of room on their machines for copies of your files. Only you can read them.': '{name} vous invite sur ITSaNAS, avec {size} d’espace sur ses machines pour des copies de vos fichiers. Vous seul pouvez les lire.',
     'Install it on Windows or Android from:': 'Installez-le sur Windows ou Android depuis :',

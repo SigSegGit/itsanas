@@ -28,6 +28,7 @@
     'The network of this invitation cannot be asked who made it. Try again in a moment.': '暂时无法向此邀请的网络查询是谁创建的。请稍后再试。',
     '{name} invites you, and gives you {size} on their machines for your copies.': '{name} 邀请您，并在其机器上给您 {size} 存放副本。',
     '{name} invites you.': '{name} 邀请您。',
+    'It is asked who made this invitation once you say yes.': '您同意后，才会向该网络询问是谁发出的邀请。',
     'Their network is {where}, not the usual one: go on only if you know {name}.': '对方的网络是 {where}，不是常用的网络：仅在您认识 {name} 时继续。',
     '{name} invites you to ITSaNAS, with {size} of room on their machines for copies of your files. Only you can read them.': '{name} 邀请您使用 ITSaNAS，并在其机器上给您 {size} 空间存放您文件的副本。只有您能读取它们。',
     'Install it on Windows or Android from:': '在 Windows 或 Android 上从此处安装：',

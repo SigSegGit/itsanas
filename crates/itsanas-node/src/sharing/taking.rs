@@ -420,6 +420,7 @@ impl Node {
 fn nameable(said: &SharedSaid) -> bool {
     !said.name.contains('/')
         && !said.folder.contains('/')
+        && !path::is_disguised(&said.folder)
         && path::validate(&place_for(&said.name, &said.folder)).is_ok()
 }
 
@@ -525,7 +526,8 @@ impl Taking<'_> {
     }
 
     fn weigh(&self, row: &SharedRow, todo: &mut Todo) {
-        let Some(here) = self.share.path_here(&row.path) else {
+        let here = self.share.path_here(&row.path);
+        let Some(here) = here.filter(|_| !path::is_disguised(&row.path)) else {
             todo.unheld += u64::from(row.now.is_some());
             return;
         };

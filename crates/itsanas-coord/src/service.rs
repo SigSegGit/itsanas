@@ -442,7 +442,21 @@ impl<'a> CoordService<'a> {
                 })
             }
 
-            Request::Claim(signed) => Ok(self.change(&Fact::Claim(signed.clone()), now_unix)),
+            Request::Claim(signed) => {
+                // A machine enrols itself, and nobody else enrols it: an
+                // account that claimed one it only knew of barred it from here
+                // for good. The account may still withdraw any of its own.
+                let claim = &signed.claim;
+                if !claim.revoked
+                    && claim.device != caller
+                    && self.directory.claim_for(claim.device)?.is_none()
+                {
+                    return Ok(Response::Refused(
+                        "a device may only enrol itself".to_owned(),
+                    ));
+                }
+                Ok(self.change(&Fact::Claim(signed.clone()), now_unix))
+            }
 
             Request::Announce(signed) => {
                 // A device may only announce itself. Without this a node could

@@ -112,6 +112,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         Background.register()
         // In clear, of a share the app ended before the end of.
         try? FileManager.default.removeItem(at: AppDelegate.out)
+        Core.keepHere()
         let window = UIWindow(frame: UIScreen.main.bounds)
         window.rootViewController = UINavigationController(rootViewController: AppDelegate.first())
         window.makeKeyAndVisible()

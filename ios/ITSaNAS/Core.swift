@@ -12,10 +12,20 @@ struct CoreError: LocalizedError {
 /// `{"ok": "<answer>"}` or `{"error": "<sentence>"}`, freed here once.
 enum Core {
     /// Where the account lives: the app's own Application Support folder,
-    /// which iOS backs up with the phone unless told otherwise.
+    /// which iOS backs up with the phone unless told otherwise ([keepHere]).
     static var home: String {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return base.appendingPathComponent("itsanas", isDirectory: true).path
+    }
+
+    /// The account's keys go in no backup of the phone: from one, its passphrase
+    /// could be tried at leisure, and a second phone made from it would be the
+    /// same machine twice. Said at each launch, as a logout makes the folder anew.
+    static func keepHere() {
+        var folder = URL(fileURLWithPath: home, isDirectory: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? folder.setResourceValues(values)
     }
 
     /// Unwrap an envelope into the answer text, or throw its sentence.
@@ -223,6 +233,7 @@ enum Core {
 
     static func pageStart(mode: String) throws -> URL {
         try FileManager.default.createDirectory(atPath: home, withIntermediateDirectories: true)
+        keepHere()
         let text = try take(itsanas_page_start(home, mode, biometricAvailable))
         guard let url = URL(string: text) else { throw CoreError(message: "the page gave no address") }
         return url

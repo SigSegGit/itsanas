@@ -19,6 +19,18 @@ pub(crate) struct Seen {
     modified: Option<SystemTime>,
 }
 
+/// Mark `file`, not written yet, as Windows marks what came from elsewhere when
+/// `path` is in a folder another account shares: a program in it is asked about
+/// before it runs. A disk that has no such marks goes without.
+fn mark_received(path: &str, file: &Path) {
+    let received = path.split('/').next() == Some(itsanas_store::sharing::SHARED_WITH_ME);
+    if cfg!(windows) && received {
+        let mut mark = file.as_os_str().to_owned();
+        mark.push(":Zone.Identifier");
+        let _ = std::fs::write(mark, "[ZoneTransfer]\r\nZoneId=3\r\n");
+    }
+}
+
 impl Seen {
     fn of(metadata: &std::fs::Metadata) -> Self {
         Self {
@@ -166,6 +178,8 @@ impl Folder {
         let temporary = self.staging_path()?;
         let file = std::fs::File::create(&temporary)
             .map_err(|error| FolderError::io(temporary.clone(), error))?;
+
+        mark_received(path, &temporary);
 
         let produced = {
             let mut writer = std::io::BufWriter::new(&file);
