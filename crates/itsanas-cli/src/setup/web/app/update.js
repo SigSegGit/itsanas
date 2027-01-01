@@ -72,7 +72,7 @@
     api('POST', '/api/news', {}).catch(function () { /* shown once more */ });
   }
 
-  function machineLine(machine) {
+  function machineLine(machine, tending) {
     const item = document.createElement('li');
     item.className = 'machine';
     const title = document.createElement('strong');
@@ -94,6 +94,7 @@
     if (machine.behind) { note(t('Update it when you can.'), true); }
     if (machine.silent) { note(t('Silent for a week or more: switch it on, its copies age.'), true); }
     if (machine.nearlyFull) { note(t('Its disk is nearly full.'), true); }
+    if (tending && !machine.here) { tendMachine(item, machine, tending); }
     return item;
   }
   // What a machine, or all of them together, gives and keeps.
@@ -119,12 +120,17 @@
   async function machines() {
     let reply;
     try { reply = await api('GET', '/api/machines'); } catch (e) { $('st-machines-safe').textContent = e.message; return; }
+    drawMachines(reply);
+  }
+  function drawMachines(reply) {
+    $('st-tended').checked = reply.tended;
     $('st-machines-safe').textContent = safeWords(reply.copies);
     $('st-machines-together').textContent = reply.together && reply.machines.length > 1
       ? t('Together: {figures}').replace('{figures}', spaceWords(reply.together)) : '';
     const list = $('st-machines');
     list.textContent = '';
-    reply.machines.forEach(function (machine) { list.appendChild(machineLine(machine)); });
+    reply.machines.forEach(function (machine) { list.appendChild(machineLine(machine, reply.tending[machine.id])); });
+    hearTended(reply);
     const behind = reply.machines.filter(function (machine) { return machine.behind; }).length;
     $('st-machines-behind').hidden = !behind;
     $('st-machines-behind').textContent = behind === 1 ? t('One waits for an update.')
@@ -139,6 +145,7 @@
       $('st-update-said').textContent = onPhone ? '' : t('Asked: how it goes is said at the top of this page.');
     });
     $('st-news-ok').addEventListener('click', newsSeen);
+    $('st-tended').addEventListener('change', letTend);
     $('st-news-show').addEventListener('click', function () { news(true); });
     $('lang').addEventListener('change', function () { if (newsRead) { drawNews(); } });
     $('st-g-machines').addEventListener('toggle', function () { if ($('st-g-machines').open) { machines(); proof(false); } });

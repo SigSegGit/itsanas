@@ -33,6 +33,7 @@ use crate::node::Node;
 mod answers;
 mod photos;
 mod private;
+mod tended;
 mod unsaid;
 
 pub(crate) use photos::{PART, part_of};
@@ -526,8 +527,12 @@ pub(crate) fn serve(
     let one_change = Mutex::new(());
     std::thread::scope(|scope| {
         let mut asked: Option<Instant> = None;
+        let mut tended = tended::Tended::default();
         while !shutdown.load(Ordering::SeqCst) {
             between();
+            if tended.look(node, &one_change) {
+                reload();
+            }
             if let Some(question) = take(&node.home) {
                 asked = Some(Instant::now());
                 let (reload, one_change) = (&reload, &one_change);

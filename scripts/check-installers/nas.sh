@@ -84,6 +84,7 @@ grep -rq 'a-long-one' "$nasbed/data" && bad "NAS image: the passphrase was writt
 # shellcheck disable=SC2086
 run_nas $ready ITSANAS_OFFER=500G sh "$nas"
 nas_never_ran "a restart with the same settings set the machine up again, over what was changed since" '^setup'
+nas_never_ran "what the person chose since about its other machines is undone" '^tend'
 nas_says "a restart only runs" "the daemon runs"
 run_nas ITSANAS_USERNAME=camille ITSANAS_PASSPHRASE=changed ITSANAS_OFFER=500G sh "$nas"
 nas_says "a passphrase changed in the form alone is said, not retried for ever" "does not open this machine's keys"

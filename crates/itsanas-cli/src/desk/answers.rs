@@ -91,6 +91,11 @@ impl Ask {
                 return Ok(crate::holdings::holdings(node, now)?.to_json().to_string());
             }
             "machines" => return Ok(crate::machines::to_json(node, now)?.to_string()),
+            "tend.save" => return self.save_tending(node, config, now),
+            "tend.save.wish" => {
+                crate::tending::obey(node, config, now)?;
+                return Ok("{}".to_owned());
+            }
             "rooms" => return Ok(crate::rooms::to_json(node, now)?.to_string()),
             "rooms.save" => return self.save_rooms(node, now),
             "invitations" | "invitations.save" | "invited" => {
@@ -425,6 +430,35 @@ impl Ask {
         let mut shown: Value = serde_json::from_str(&crate::setup::web::hosting::to_json(config))
             .map_err(|error| usage(&error.to_string()))?;
         shown["said"] = warning.into();
+        Ok(shown.to_string())
+    }
+
+    /// Whether the other machines may change this one (`allow`), or what this
+    /// one asks of `device`: `offerGb`, `pause` in seconds (0 resumes), or
+    /// with neither, a round to hear its answer.
+    fn save_tending(&self, node: &Node, config: &mut Config, now: u64) -> Answer {
+        if let Some(switch) = self.field("allow") {
+            config.tended = (switch == "on").into();
+        } else {
+            let change = itsanas_node::places::tending::Change {
+                offer: self.gigabytes("offerGb")?,
+                pause: self
+                    .field("pause")
+                    .map(|text| {
+                        text.parse()
+                            .map_err(|_| usage("a pause is a number of seconds"))
+                    })
+                    .transpose()?,
+            };
+            if change == itsanas_node::places::tending::Change::default() {
+                crate::daemon::note_round(node);
+            } else {
+                crate::tending::ask(node, self.need("device")?, change)
+                    .map_err(|why| Failure::Usage(why.to_string()))?;
+            }
+        }
+        let mut shown = crate::machines::to_json(node, now)?;
+        shown["tended"] = (config.tended == itsanas_node::config::Tended::Allowed).into();
         Ok(shown.to_string())
     }
 

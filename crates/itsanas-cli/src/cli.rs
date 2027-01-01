@@ -405,6 +405,15 @@ pub(crate) enum Command {
         #[command(subcommand)]
         action: Option<LocateAction>,
     },
+    /// Change what another of your machines offers, or pause it, from here.
+    ///
+    /// For one with no screen: a NAS, a Pi. Off until you turn it on, on the
+    /// machine itself. Only the machines of your account can, and none can
+    /// delete or read anything this way.
+    Tend {
+        #[command(subcommand)]
+        action: Option<crate::tending::TendAction>,
+    },
     /// Show which machine holds what, for whom, against what it promised.
     ///
     /// What this machine holds for each account, the other nodes promising on

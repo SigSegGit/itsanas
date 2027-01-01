@@ -216,6 +216,11 @@ start() {
     # Left to the daemon, it would be a container started again every minute.
     "$PROGRAM" check-passphrase >/dev/null 2>&1 ||
         stop_here "ITSANAS_PASSPHRASE does not open this machine's keys: it is the one it joined with."
+    # A NAS shows no screen: the account's other machines change what it offers
+    # and pause it. Said once, so that `itsanas tend allow off` holds.
+    if [ ! -e "$STATE/tended" ] && "$PROGRAM" tend allow on >/dev/null 2>&1; then
+        : > "$STATE/tended"
+    fi
     exec "$PROGRAM" daemon
 }
 

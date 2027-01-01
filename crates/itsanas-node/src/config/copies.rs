@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 
 use itsanas_placement::{BANDS, Band, CopiesWhere, band_of_offset};
 
-use super::{Config, CountryChoice, PlacementMode};
+use super::{Config, CountryChoice, PlacementMode, Tended};
 use crate::error::{NodeError, Result};
 
 /// The band of time zones this machine says it is in, for members who chose
@@ -98,13 +98,13 @@ fn parse_locate(value: &str, line: usize) -> Result<Locate> {
     })
 }
 
-/// The `answer_locate` line, or why it is wrong.
-fn parse_answer(value: &str, line: usize) -> Result<bool> {
+/// The line of a switch, or why it is wrong.
+fn parse_switch(key: &str, value: &str, line: usize) -> Result<bool> {
     match value {
         "on" => Ok(true),
         "off" => Ok(false),
         _ => Err(NodeError::Config(format!(
-            "line {line}: answer_locate must be on or off, found {value:?}"
+            "line {line}: {key} must be on or off, found {value:?}"
         ))),
     }
 }
@@ -186,7 +186,8 @@ pub(super) fn line(config: &mut Config, key: &str, value: &str, number: usize) -
         "country" => {
             config.country = CountryChoice::line(value, number + 1)?;
         }
-        "answer_locate" => config.answer_locate = parse_answer(value, number + 1)?,
+        "answer_locate" => config.answer_locate = parse_switch("answer_locate", value, number + 1)?,
+        "tended" => config.tended = parse_switch("tended", value, number + 1)?.into(),
         _ => return Ok(false),
     }
     Ok(true)
@@ -222,6 +223,9 @@ pub(super) fn render(config: &Config, out: &mut String) {
     }
     if config.answer_locate {
         out.push_str("answer_locate = on\n");
+    }
+    if config.tended == Tended::Allowed {
+        out.push_str("tended = on\n");
     }
     if config.country != CountryChoice::Auto {
         let _ = writeln!(out, "country = {}", config.country);
@@ -324,6 +328,14 @@ mod tests {
         assert!(Config::parse(&chosen.render()).unwrap().answer_locate);
         assert!(!Config::parse("answer_locate = off").unwrap().answer_locate);
         assert!(Config::parse("answer_locate = yes").is_err());
+        assert!(plain.tended == Tended::Refused && !plain.render().contains("tended"));
+        let tended = Config::parse("tended = on").unwrap();
+        assert_eq!(tended.tended, Tended::Allowed);
+        assert_eq!(
+            Config::parse(&tended.render()).unwrap().tended,
+            Tended::Allowed
+        );
+        assert!(Config::parse("tended = yes").is_err());
     }
 
     #[test]

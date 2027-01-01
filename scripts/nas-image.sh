@@ -103,6 +103,16 @@ docker exec "$NAME" itsanas whoami >"$WORK/who2"
 cmp -s "$WORK/who" "$WORK/who2" || fail "the container made again is another machine"
 ok "stopped cleanly; made again, it is the same machine"
 
+# It has no screen: the laptop changes what it offers, through the account.
+here tend >"$WORK/tend"
+grep -q "^[^:]*: offers" "$WORK/tend" || fail "the laptop does not know how the NAS stands: $(cat "$WORK/tend")"
+nas=$(grep "^[^:]*: offers" "$WORK/tend" | head -1 | cut -d: -f1)
+here tend set "$nas" --offer 150M >"$WORK/tend" 2>&1 || fail "the NAS was not asked: $(cat "$WORK/tend")"
+changed() { docker exec "$NAME" grep -q '^pledge_bytes = 15[0-9]*' /data/home/config; }
+within 120 changed || fail "the NAS offers what it did: $(docker exec "$NAME" cat /data/home/config)"
+within 60 docker exec "$NAME" itsanas healthy || fail "told to offer more, it does not come back"
+ok "asked from the laptop, it offers another amount"
+
 # Its program is the image's: it says so instead of replacing itself.
 said=$(docker exec "$NAME" itsanas update 2>&1) && fail "it updated itself inside the container"
 grep -q "pull this container's image" <<<"$said" || fail "asked to update, it said $said"

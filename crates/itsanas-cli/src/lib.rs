@@ -104,6 +104,7 @@ mod spares;
 mod status;
 mod steering;
 mod syncing;
+mod tending;
 mod terminal;
 #[cfg(test)]
 mod test_fixtures;
@@ -517,12 +518,9 @@ fn own_command(home: &Path, instance: Option<&str>, command: Command) -> Result<
         Command::Email { action } => email_command(home, action),
         command @ (Command::CopyToKey { .. } | Command::Vault { .. }) => to_a_drive(home, command),
         Command::Scan { deep } => scan(home, deep),
-        Command::Space { .. } => {
-            usage::print_brief(home);
-            Ok(())
-        }
-        Command::Device { what } => device(home, &what),
-        command @ (Command::Room { .. }
+        command @ (Command::Device { .. }
+        | Command::Space { .. }
+        | Command::Room { .. }
         | Command::Market { .. }
         | Command::Country { .. }
         | Command::Share { .. }
@@ -561,6 +559,7 @@ fn own_command(home: &Path, instance: Option<&str>, command: Command) -> Result<
         | Command::Compare
         | Command::Duplicates { .. }
         | Command::Locate { .. }
+        | Command::Tend { .. }
         | Command::Peer { .. }
         | Command::Keep { .. }
         | Command::Sizes { .. }
@@ -598,6 +597,11 @@ fn in_the_network(home: &Path, command: Command) -> Result<()> {
 /// Settings each.
 fn across_accounts(home: &Path, command: Command) -> Result<()> {
     match command {
+        Command::Device { what } => device(home, &what),
+        Command::Space { .. } => {
+            usage::print_brief(home);
+            Ok(())
+        }
         Command::Room { action } => rooms::command(home, action.as_ref()),
         Command::Market { action } => market::command(home, action.as_ref()),
         Command::Country(args) => countries::command(home, &args),

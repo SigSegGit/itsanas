@@ -52,6 +52,7 @@ SURFACES = [
         'itsanas-node/src/contact/',
         'itsanas-node/src/places/',
         'itsanas-cli/src/locating/ask.rs',
+        'itsanas-cli/src/tending/tests.rs',
         'itsanas-cli/src/copy_to_key/',
         'itsanas-cli/src/drives.rs',
         'itsanas-cli/src/devices.rs',

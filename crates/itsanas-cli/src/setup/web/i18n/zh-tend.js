@@ -1,0 +1,12 @@
+    // The Chinese table goes on: looking after another machine (app/tend.js).
+    'Let my other machines change what this one offers, and pause it': '允许我的其他设备更改本机提供的空间并暂停本机',
+    'For a machine with no screen, such as a NAS. They can delete and read nothing this way.': '适用于没有屏幕的设备，例如 NAS。它们无法借此删除或读取任何内容。',
+    'Space it offers, in GB': '它提供的空间（GB）',
+    'Pause for 8 hours': '暂停 8 小时',
+    'Syncing is paused there.': '该设备上的同步已暂停。',
+    'Asked: it does it the next time the two meet, within 24 hours.': '已请求：两台设备下次连接时（24 小时内）执行。',
+    'Done, as you asked.': '已按您的要求完成。',
+    'Not changed: its disk can offer {size} at most.': '未更改：其磁盘最多可提供 {size}。',
+    'Not changed: for the files it keeps, it must offer at least {size}.': '未更改：为保留其文件，至少需提供 {size}。',
+    'It could not do what you asked.': '它无法完成您的请求。',
+    'that machine does not let your other machines change it': '该设备不允许您的其他设备更改它',
