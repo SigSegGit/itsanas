@@ -202,8 +202,10 @@ fn look(updater: &Updater<'_>) -> Result<()> {
         Found::NotFromRelease(why) => println!("{why}"),
         Found::UpToDate(version) => println!("{version} is up to date"),
         Found::Available(manifest) => println!(
-            "update available: {} (this is {}); `itsanas update` installs it",
-            manifest.version, updater.running
+            "update available: {} (this is {}); {}",
+            manifest.version,
+            updater.running,
+            super::how(super::of_an_image())
         ),
     }
     Ok(())

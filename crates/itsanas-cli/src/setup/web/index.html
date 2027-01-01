@@ -1005,6 +1005,13 @@
           <div class="controls"><button type="button" id="st-passphrase">Change my passphrase</button></div>
           <p id="st-passphrase-said" class="said" role="status" aria-live="polite"></p>
         </div>
+        <div class="field">
+          <span class="label">My recovery copy</span>
+          <p class="help">With it, a new machine joins your account with its name and your passphrase, without the 24 words: what a NAS needs. The network keeps it sealed under your passphrase, so choose a long one. Changing the passphrase later does not change the copy: keep it again.</p>
+          <div class="controls"><button type="button" id="st-copy">Keep a recovery copy</button><button type="button" id="st-copy-remove">Remove it</button></div>
+          <p id="st-copy-said" class="said" role="status" aria-live="polite"></p>
+          <p id="st-copy-remove-said" class="said" role="status" aria-live="polite"></p>
+        </div>
         <div class="field" data-feature="forgot_in_settings">
           <span class="label">I forgot my passphrase</span>
           <p class="help">Replaces the keys on this machine from your 24 recovery words, under a new passphrase. Your account and your files stay. Earlier versions that only this machine kept do not.</p>

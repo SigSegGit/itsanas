@@ -714,7 +714,25 @@ pub(crate) fn notice_version(home: &Path) -> Option<Version> {
 /// The line `status` shows when the daemon found a newer release.
 pub(crate) fn notice(home: &Path) -> Option<String> {
     notice_version(home)
-        .map(|version| format!("update available: {version} (`itsanas update` installs it)"))
+        .map(|version| format!("update available: {version} ({})", how(of_an_image())))
+}
+
+/// Set by the image a NAS runs (`install/nas/Dockerfile`).
+pub(crate) const IMAGE_ENV: &str = "ITSANAS_IMAGE";
+
+/// Whether this program is a container image's: the next container starts from
+/// the image again, so a program replaced here would come back old.
+pub(crate) fn of_an_image() -> bool {
+    std::env::var_os(IMAGE_ENV).is_some()
+}
+
+/// What installs the release just announced.
+pub(crate) const fn how(image: bool) -> &'static str {
+    if image {
+        "pull this container's image again, then start it: your NAS calls it update, pull or rebuild"
+    } else {
+        "`itsanas update` installs it"
+    }
 }
 
 /// What one daily look did, for the daemon's log and for the tests.
@@ -813,6 +831,9 @@ pub(crate) fn watch(home: &Path, shutdown: &AtomicBool, updated: &AtomicBool) {
                 "itsanas: version {version} is out: this window offers to update the drive at \
                  its next start"
             ),
+            Ok(Daily::Notified(version)) if of_an_image() => {
+                println!("itsanas: update available: {version} ({})", how(true));
+            }
             Ok(Daily::Notified(version)) => println!(
                 "itsanas: update available: {version} (`itsanas update` installs it, or set \
                  updates = auto)"

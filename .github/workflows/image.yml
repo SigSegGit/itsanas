@@ -1,0 +1,119 @@
+name: NAS image
+
+# ghcr.io/sigseggit/itsanas, the image a NAS runs (install/nas/README.md).
+#
+# Made when a release is published, from the release's own Linux programs: the
+# manifest's signature is checked against the key in main, then each program
+# against the manifest, and nothing is compiled. So the image holds what the
+# release key signed, and no more can be put in it than what main says: this
+# file, install/nas/Dockerfile and its start script.
+#
+# What the signature does not cover is the image around them. Somebody who
+# takes the GitHub account can push another one, as they can change any
+# project's image; the program inside still announces releases by the key.
+
+on:
+  release:
+    types: [published]
+  # Again for a release already out, when the run failed or the Dockerfile
+  # changed: the tag, such as v0.1.40.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The release, such as v0.1.40"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/sigseggit/itsanas
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  programs:
+    name: The release's programs, checked against its key
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Download and check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$TAG" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "::error::not a release tag: $TAG"; exit 1 ;; esac
+          gh release download "$TAG" --dir release --pattern 'manifest.txt*' --pattern 'ITSaNAS-*'
+          cargo build --release --locked -p itsanas-release
+          target/release/itsanas-release verify release/manifest.txt release/manifest.txt.sig
+          target/release/itsanas-release check --dir release --tag "$TAG"
+          mkdir -p context/bin/amd64 context/bin/arm64
+          cp install/nas/Dockerfile install/nas/itsanas.sh context/
+          cp "release/ITSaNAS-${TAG#v}-Linux-x64" context/bin/amd64/itsanas
+          cp "release/ITSaNAS-${TAG#v}-Linux-ARM64" context/bin/arm64/itsanas
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: context
+          path: context/
+          if-no-files-found: error
+          retention-days: 7
+
+  build:
+    name: Build for ${{ matrix.arch }}
+    needs: programs
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            os: ubuntu-24.04
+          - arch: arm64
+            os: ubuntu-24.04-arm
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: context
+          path: context
+      - name: Build, start it once, push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mine="$IMAGE:${TAG#v}-${{ matrix.arch }}"
+          label="org.opencontainers.image.version=${TAG#v}"
+          docker build --pull --build-arg TARGETARCH=${{ matrix.arch }} --label "$label" -t "$mine" context
+          said=$(docker run --rm "$mine" --version)
+          [ "$said" = "itsanas ${TAG#v}" ] || { echo "::error::the image says: $said"; exit 1; }
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$mine"
+
+  publish:
+    name: One name for both
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: The version, and latest when it is the latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          names=(-t "$IMAGE:${TAG#v}")
+          newest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)
+          [ "$newest" != "$TAG" ] || names+=(-t "$IMAGE:latest")
+          docker buildx imagetools create "${names[@]}" "$IMAGE:${TAG#v}-amd64" "$IMAGE:${TAG#v}-arm64"
+          docker buildx imagetools inspect "$IMAGE:${TAG#v}"

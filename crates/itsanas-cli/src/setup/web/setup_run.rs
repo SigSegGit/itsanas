@@ -206,6 +206,22 @@ pub(super) fn start_words(ctx: &Arc<Context>) -> Response {
     )
 }
 
+/// "Keep a recovery copy" and "Remove it": the passphrase is asked in a native
+/// window ([`super::super::keys::recovery_copy`]).
+pub(super) fn start_recovery_copy(ctx: &Arc<Context>, keep: bool) -> Response {
+    let body: super::JobBody = if keep {
+        |worker, prompt, _| super::super::keys::recovery_copy(&worker.home, prompt, true)
+    } else {
+        |worker, prompt, _| super::super::keys::recovery_copy(&worker.home, prompt, false)
+    };
+    start_job(
+        ctx,
+        "recovery-copy",
+        "your passphrase, for the recovery copy",
+        body,
+    )
+}
+
 /// "Change my passphrase": the current and the new one are asked in native windows
 /// ([`super::super::keys::change_passphrase`]).
 pub(super) fn start_passphrase(ctx: &Arc<Context>) -> Response {

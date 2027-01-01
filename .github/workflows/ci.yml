@@ -431,6 +431,13 @@ jobs:
       - name: Linux
         if: runner.os == 'Linux'
         run: sh install/linux.sh --yes --no-service --prefix "$HOME/itsanas-ci"
+      # The image a NAS runs, around this checkout's binaries: it joins an
+      # account by its settings alone, and made again it is the same machine.
+      - name: The NAS image
+        if: runner.os == 'Linux'
+        run: |
+          cargo build --release --locked -p itsanas-cli -p itsanas-coordinator
+          bash scripts/nas-image.sh target/release/itsanas target/release/itsanas-coordinator
       - name: macOS
         if: runner.os == 'macOS'
         run: sh install/macos.sh --yes --no-service --prefix "$HOME/itsanas-ci"

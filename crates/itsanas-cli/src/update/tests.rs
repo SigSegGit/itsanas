@@ -912,6 +912,16 @@ fn the_environment_turns_the_daily_look_off_in_a_container() {
     );
 }
 
+/// On a NAS the program is the image's: `itsanas update` there would be undone
+/// by the next start, so what is said is to pull the image. Sabotage: one
+/// sentence for both.
+#[test]
+fn a_container_is_told_to_pull_its_image_not_to_update_itself() {
+    assert!(super::how(true).contains("image"));
+    assert!(!super::how(true).contains("itsanas update"));
+    assert!(super::how(false).contains("itsanas update"));
+}
+
 /// A portable key keeps each system's program under `itsanas-<target>`, the
 /// name its launchers pick, whatever the release calls the file
 /// (`ITSaNAS-<version>-<platform>` since 0.1.27). Sabotage: keep

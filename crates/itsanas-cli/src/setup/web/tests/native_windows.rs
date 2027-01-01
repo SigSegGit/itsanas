@@ -81,7 +81,7 @@ impl SecretPrompt for Mistaken {
 
 /// Run `route` on a Settings page whose person mistypes the passphrase; the
 /// state it ended in.
-fn mistaken_job(home: &Path, base: &Path, route: &str, seen: &Seen) -> (String, bool) {
+pub(super) fn mistaken_job(home: &Path, base: &Path, route: &str, seen: &Seen) -> (String, bool) {
     let asked_new = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let flag = Arc::clone(&asked_new);
     let page = Page::start_with(home, base, Mode::Settings, seen, move |backends| {

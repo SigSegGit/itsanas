@@ -367,6 +367,11 @@ lying.
   Images become the right unit of deployment when the number of machines exceeds
   the patience for setting each one up. Four is not that number.
 
+**2027-01-01: that number came, for NAS only.** A NAS's owner installs containers
+and nothing else, and the image costs no build: it is the signed release's program
+in a Debian (`install/nas/`, `.github/workflows/image.yml`). On a Linux machine or a
+Pi the unit stays the way.
+
 **What the worry was actually asking for, and what was missing.** "One service
 must not take the machine down with it" is a resource question, and systemd
 answers it directly. The units now carry `MemoryMax`, `MemoryHigh`, `CPUWeight`

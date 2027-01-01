@@ -37,7 +37,7 @@ use super::{
         host_setting, hosting_save, hosting_values, keep_save, machine_save, peers_change,
         peers_list, steer,
     },
-    setup_run::{start_forgot, start_passphrase, start_run, start_words},
+    setup_run::{start_forgot, start_passphrase, start_recovery_copy, start_run, start_words},
     sharing::{shared_save, shared_view},
     state::{check_name, free_space, plan_json, space_default, state_json, suggest},
     usb::{copy_state, key_check, keys, start_copy},
@@ -208,6 +208,12 @@ pub(super) fn api(ctx: &Arc<Context>, request: &Request) -> Response {
         ("POST", "/api/space-default") => space_default(ctx),
         ("POST", "/api/forgot") if ctx.mode == Mode::Settings => start_forgot(ctx),
         ("POST", "/api/words") if ctx.mode == Mode::Settings => start_words(ctx),
+        ("POST", "/api/recovery-copy") if ctx.mode == Mode::Settings => {
+            start_recovery_copy(ctx, true)
+        }
+        ("POST", "/api/recovery-copy/remove") if ctx.mode == Mode::Settings => {
+            start_recovery_copy(ctx, false)
+        }
         ("POST", "/api/passphrase") if ctx.mode == Mode::Settings => start_passphrase(ctx),
         ("GET", "/api/devices") => devices_list(ctx),
         ("POST", "/api/withdraw") => withdraw_device(ctx, request),

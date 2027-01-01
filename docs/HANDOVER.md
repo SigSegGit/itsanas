@@ -24,7 +24,9 @@ never for this file.
 
 - **0.1.39 is published (2027-01-01, #546)**, the phone application built by the release workflow for the first time.
 - **In flight, 0.1.40:** a press on a file whose row changes under the finger is kept (`FileRows.kt`, `RowPressTest`);
-  the iPhone application says the version it is (`check-news.py`).
+  the iPhone application says the version it is (`check-news.py`). **A NAS image** (`install/nas`,
+  `image.yml`, `scripts/nas-image.sh`) and **Keep a recovery copy** in Settings, which a NAS joins with.
+  Left: trying it on a real OpenMediaVault, and a settings page a NAS can show to the house.
 - **Last passes:** those of 2026-12-24 to 27 are in the archive. Rodin on the roadmap, 2026-12-22 (#526). Two red teams on the 0.1.36 diff, 2026-12-28 (fifteen defects: thirteen fixed, two in §9), one on the 0.1.37 diff (four, all fixed). Three on the 0.1.38 diff, 2026-12-30 (thirteen, then eleven, then six in the fixes, all fixed), one on what was added to it (six, all fixed), and one on the private folders (eleven, all fixed); then a pass by nine readers who have the code and want to break it, 2026-12-30, whose findings are fixed here or in the owner's private notes, and a red team on those fixes; a last one on the finished diff, 2026-12-31 (ten, fixed). One on the 0.1.39 diff, 2027-01-01 (ten: seven fixed, one no defect, two in the owner's private notes). Rodin on the state of things, 2026-12-30. Next: Rodin after ten merged pull requests.
 - **Waits for people:** Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and

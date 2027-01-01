@@ -97,6 +97,11 @@ the only questions come at the end, after a beep. The steps by hand:
    "press a key") are dropped first, and an empty answer asks again ("type y
    to sign and publish, n to stop"), three times at most, instead of stopping.
 
+Publishing starts `.github/workflows/image.yml`, which puts the release's two Linux
+programs, checked against the signed manifest, in the image a NAS runs
+([install/nas](../install/nas/README.md)). If it fails: `gh workflow run image.yml -f
+tag=v0.2.0`.
+
 It needs `gh` logged in (`gh auth login`) and Rust (it builds the signing tool
 from the checkout, so the code that touches the key is the reviewed code).
 

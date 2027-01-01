@@ -80,7 +80,7 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Disks · `/api/disk` | ✅ | ✅ | ✅ | ⬜ a phone has one app-private store: no vault to move, no backup drive, no portable copy |
 | Copy this account to a USB key · `/api/keys` · `/api/copy-to-key` | ✅ | ✅ | ✅ | ⬜ a phone cannot write a program for another system onto a key |
 | Appearance · `/api/theme` | ✅ | ✅ | ✅ | ✅ |
-| Security · `/api/host` · `/api/forgot` · `/api/words` · `/api/passphrase` | ✅ | ✅ | ✅ | ✅ |
+| Security · `/api/host` · `/api/forgot` · `/api/words` · `/api/passphrase` · `/api/recovery-copy` · `/api/recovery-copy/remove` | ✅ | ✅ | ✅ | ✅ |
 | Email address · `/api/email` (bound with the code mailed there, or removed, once the person proved who they are) | ✅ | ✅ | ✅ | ✅ |
 | At setup, the code mailed to the account's address when it is recovered with its passphrase · `/api/recovery-code` | ✅ | ✅ | ✅ | ✅ |
 | Devices of this account · `/api/devices` · `/api/withdraw` | ✅ | ✅ | ✅ | ✅ |
