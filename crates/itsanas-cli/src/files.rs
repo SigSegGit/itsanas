@@ -589,7 +589,23 @@ pub(crate) fn trash_command(home: &Path, action: Option<deleting::TrashAction>) 
         .map_err(|failure| CliError::Usage(failure.message()))
 }
 
-pub(crate) fn folder(home: &Path, path: Option<&Path>, confirm: bool, undo: bool) -> Result<()> {
+pub(crate) fn folder(home: &Path, command: crate::cli::Command) -> Result<()> {
+    let crate::cli::Command::Folder {
+        path,
+        confirm,
+        undo,
+        only_here,
+    } = command
+    else {
+        return Ok(());
+    };
+    let path = path.as_deref();
+    let answer = [
+        (confirm, itsanas_folder::Answer::Apply),
+        (undo, itsanas_folder::Answer::Undo),
+        (only_here, itsanas_folder::Answer::OnlyHere),
+    ];
+    let answer = answer.into_iter().find_map(|(said, of)| said.then_some(of));
     let mut node = open(home)?;
 
     if path.is_none() {
@@ -598,7 +614,7 @@ pub(crate) fn folder(home: &Path, path: Option<&Path>, confirm: bool, undo: bool
             return Ok(());
         };
 
-        if confirm {
+        if answer == Some(itsanas_folder::Answer::Apply) {
             // Only here, and only because somebody typed it: this is the one
             // path that writes deletions a pass refused to write on its own.
             let folder = itsanas_folder::Folder::open(&configured)?;
@@ -614,7 +630,10 @@ pub(crate) fn folder(home: &Path, path: Option<&Path>, confirm: bool, undo: bool
                 );
             }
         }
-        if undo {
+        if answer == Some(itsanas_folder::Answer::OnlyHere) {
+            return emptied_here(&node, &configured);
+        }
+        if answer == Some(itsanas_folder::Answer::Undo) {
             let answered =
                 itsanas_folder::Held::answer(node.store.root(), itsanas_folder::Answer::Undo);
             if !answered.map_err(|source| CliError::Io {
@@ -633,6 +652,41 @@ pub(crate) fn folder(home: &Path, path: Option<&Path>, confirm: bool, undo: bool
     folder_of(&node, &mut config, path)?;
     node.config = config;
     node.save_config()
+}
+
+/// `itsanas folder --only-here`: what is gone from the folder stays in the
+/// account. Says how much of it no other machine has proved it holds.
+fn emptied_here(node: &Node, configured: &Path) -> Result<()> {
+    let root = node.store.root();
+    if itsanas_folder::Held::read(root).is_some_and(|held| held.changed() > 0) {
+        return Err(CliError::Usage(
+            "files were rewritten too: answer with `--undo` or `--confirm`".to_owned(),
+        ));
+    }
+    let before = itsanas_store::freed::list(root);
+    itsanas_folder::Folder::open(configured)?.reconcile_only_here(&node.store)?;
+    let freed = itsanas_store::freed::list(root);
+    let now = itsanas_store::now_unix();
+    let (mut count, mut alone) = (0, 0);
+    for path in freed.difference(&before) {
+        count += 1;
+        let Some(entry) = node.store.stat(path)? else {
+            continue;
+        };
+        for chunk in &entry.chunks {
+            if !itsanas_store::holders::enough(&node.store.holder_evidence(chunk, now)?) {
+                alone += 1;
+                break;
+            }
+        }
+    }
+    println!("  {count} file(s) stay in the account and off this folder.");
+    if alone > 0 {
+        println!(
+            "  {alone} of them no two other machines have proved they hold yet: a sealed copy stays on this computer until they do. Keep it until then."
+        );
+    }
+    Ok(())
 }
 
 /// Say which folder is synced, or sync `path` from now on; what

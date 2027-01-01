@@ -36,6 +36,14 @@ It may lie about who exists, who is online, and what the node set is. It holds
 no keys and no decryptable data. A compromised coordinator gets denial of
 service and partition attempts, not data.
 
+### A machine of your account is trusted with what you let it do
+
+A machine can let the account's other machines change the space it offers and
+pause it. It is off until somebody turns it on, on that machine; it opens no
+port; nothing in it deletes or reads a file, and a pause it asks for ends within a day. A
+withdrawn machine's asks are refused. What is left to somebody who holds one of
+your machines unlocked: [docs/REMOTE-SETTINGS.md](docs/REMOTE-SETTINGS.md).
+
 ### Out of scope
 
 - A compromised endpoint. If an attacker has your unlocked device, they have

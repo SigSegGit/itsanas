@@ -69,6 +69,14 @@ pub struct ReconcileReport {
 pub const LINES_IN_A_LOG: usize = 20;
 
 impl ReconcileReport {
+    /// Say what the pass holds.
+    pub(crate) fn holds(&mut self, held: Option<&crate::Held>) {
+        if let Some(held) = held {
+            self.held_deletions = held.gone.len();
+            self.held_changes = held.rewritten.len();
+        }
+    }
+
     /// Whether anything actually moved.
     #[must_use]
     pub fn changed_anything(&self) -> bool {

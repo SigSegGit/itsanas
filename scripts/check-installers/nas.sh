@@ -84,13 +84,35 @@ grep -rq 'a-long-one' "$nasbed/data" && bad "NAS image: the passphrase was writt
 # shellcheck disable=SC2086
 run_nas $ready ITSANAS_OFFER=500G sh "$nas"
 nas_never_ran "a restart with the same settings set the machine up again, over what was changed since" '^setup'
-nas_never_ran "what the person chose since about its other machines is undone" '^tend'
 nas_says "a restart only runs" "the daemon runs"
 run_nas ITSANAS_USERNAME=camille ITSANAS_PASSPHRASE=changed ITSANAS_OFFER=500G sh "$nas"
 nas_says "a passphrase changed in the form alone is said, not retried for ever" "does not open this machine's keys"
 # shellcheck disable=SC2086
 run_nas $ready OPENS=1 ITSANAS_OFFER=1T sh "$nas"
 grep -q '^setup' "$nasbed/asked" || bad "NAS image: a changed offer was ignored"
+
+# Changed by other machines only where the person said so, in the form.
+grep -q '^remote_settings' "$nasbed/data/start/answers.toml" && bad "NAS image: nothing was chosen, and the answers choose"
+nas_never_ran "it lets the other machines change it, and nobody chose" '^tend'
+: > "$nasbed/data/start/tended"
+# shellcheck disable=SC2086
+run_nas $ready OPENS=1 ITSANAS_OFFER=1T sh "$nas"
+grep -qx 'tend allow off' "$nasbed/asked" || bad "NAS image: what 0.1.40 turned on by itself stays on"
+: > "$nasbed/asked"
+# shellcheck disable=SC2086
+run_nas $ready OPENS=1 ITSANAS_OFFER=1T sh "$nas"
+nas_never_ran "what the person chose since is undone at every start" '^tend'
+for choice in "on true" "off false"; do
+    # shellcheck disable=SC2086
+    run_nas $ready OPENS=1 ITSANAS_REMOTE_SETTINGS="${choice% *}" sh "$nas"
+    grep -qxF "remote_settings = ${choice#* }" "$nasbed/data/start/answers.toml" ||
+        bad "NAS image: ITSANAS_REMOTE_SETTINGS=${choice% *} is not what setup is told"
+done
+# shellcheck disable=SC2086
+run_nas $ready OPENS=1 ITSANAS_REMOTE_SETTINGS=yes sh "$nas"
+nas_says "a choice that is neither on nor off is said, not guessed" "is on or off, not: yes"
+grep -q 'ITSANAS_REMOTE_SETTINGS: "off"' install/nas/compose.yml ||
+    bad "compose.yml lets the other machines change the NAS before anybody chose"
 
 # Red team, 2027-01-01: an offer bigger than the disk left no folder and no
 # offer, was noted as done, and the NAS ran for nothing.

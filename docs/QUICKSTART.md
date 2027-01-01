@@ -387,8 +387,8 @@ round wrote, and moving the vault, a backup and `convert-packs` are handed to
 the service.
 
 The others stop the service, ask the passphrase and start the service again:
-`sync` (`sync-now` asks the service for a round instead), `folder --confirm` and
-`--undo`, `scan`, `device forget`, `email`, `invite`, `register`, `coordinator`,
+`sync` (`sync-now` asks the service for a round instead), `folder --confirm`,
+`--undo` and `--only-here`, `scan`, `device forget`, `email`, `invite`, `register`, `coordinator`,
 `listen`, `announce`, `leave`, `rejoin`, `delete-account`, `doctor` and `gc`.
 
 If a peer has ever failed a storage challenge, `status` says so:
@@ -714,6 +714,12 @@ day a deep rescan re-hashes everything.
 **One process at a time still applies.** While the daemon runs, other commands
 against the same home refuse to start. Stop it first.
 
+### A machine with no screen
+
+`itsanas tend allow on`, typed on it, lets your phone and your other computers change the space it
+offers, and pause it, from **Settings**, **My machines** or with `itsanas tend set`. It is off until
+then, and every installer offers the choice: [REMOTE-SETTINGS.md](REMOTE-SETTINGS.md).
+
 ## What a working setup looks like
 
 Two machines, each with a folder, one pointed at the other:
@@ -745,6 +751,14 @@ That is tested end to end in
 `a_host_relays_one_device_to_another_that_it_never_met`.
 
 ## When something goes wrong
+
+**You emptied the synced folder to make room, or a program did.** When more than half of it goes at
+once, nothing is deleted from your account: ITSaNAS waits for your answer, in Settings or by
+command. `itsanas folder --undo` puts the files back. `itsanas folder --only-here` keeps them in the
+account and off this computer: a sealed copy of each stays here until your other machines have proved
+they hold it, and it says how many still wait for that. `itsanas free PATH --keep` brings one back.
+`itsanas folder --confirm` deletes them everywhere. `itsanas status` opens with the question until it
+is answered.
 
 | Symptom | What it means |
 | --- | --- |

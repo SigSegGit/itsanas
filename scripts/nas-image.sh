@@ -22,6 +22,7 @@ PASS=$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
 OWNER=4321
 GROUP=1234
 OFFER=100M
+REMOTE=off
 pids=()
 
 cleanup() {
@@ -79,6 +80,7 @@ start_it() {
         --cap-add SETGID --cap-add SETUID --cap-add SETPCAP \
         --security-opt no-new-privileges:true --stop-timeout 60 \
         -e ITSANAS_USERNAME=camille -e ITSANAS_PASSPHRASE="$PASS" -e ITSANAS_OFFER="$OFFER" \
+        -e ITSANAS_REMOTE_SETTINGS="$REMOTE" \
         -e ITSANAS_COORDINATOR="127.0.0.1:$CPORT" -e ITSANAS_COORDINATOR_DEVICE="$DEVICE" \
         -e PUID=$OWNER -e PGID=$GROUP \
         -v "$WORK/nas:/data" -v "$WORK/share:/files" "$IMAGE" >/dev/null || fail "the container does not start"
@@ -102,6 +104,17 @@ within 60 docker exec "$NAME" itsanas healthy || fail "made again, it does not c
 docker exec "$NAME" itsanas whoami >"$WORK/who2"
 cmp -s "$WORK/who" "$WORK/who2" || fail "the container made again is another machine"
 ok "stopped cleanly; made again, it is the same machine"
+
+# Nobody chose it: the laptop can change nothing there.
+docker exec "$NAME" itsanas tend >"$WORK/tend" || fail "the NAS does not say who may change it"
+grep -q "only it changes its settings" "$WORK/tend" || fail "the laptop may change the NAS, and nobody chose it: $(cat "$WORK/tend")"
+docker rm -f "$NAME" >/dev/null
+REMOTE=on
+start_it
+within 60 docker exec "$NAME" itsanas healthy || fail "with the settings from the laptop allowed, it does not come back"
+allowed() { here tend >"$WORK/tend" && grep -q "^[^:]*: offers" "$WORK/tend"; }
+within 120 allowed || fail "allowed in the form, the laptop is not told: $(cat "$WORK/tend")"
+ok "changed from the laptop only once it is allowed in the form"
 
 # It has no screen: the laptop changes what it offers, through the account.
 here tend >"$WORK/tend"

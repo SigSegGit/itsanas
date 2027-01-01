@@ -13,7 +13,7 @@ use super::{
     preferences::{save_language, save_theme},
     start_job,
 };
-use crate::config::parse_size;
+use crate::config::{Tended, parse_size};
 
 /// The answers a form holds. In Settings, only what the person changed is
 /// sent, and the account is never touched.
@@ -103,6 +103,12 @@ pub(super) fn answers_from_form(
                 .ok_or_else(|| "updates is auto, notify or off".to_owned())
         })
         .transpose()?;
+    answers.tended = match field(form, "remoteSettings").filter(|_| shell.features.advanced) {
+        None => None,
+        Some("on") => Some(Tended::Allowed),
+        Some("off") => Some(Tended::Refused),
+        Some(_) => return Err("remoteSettings is on or off".to_owned()),
+    };
     Ok(answers)
 }
 

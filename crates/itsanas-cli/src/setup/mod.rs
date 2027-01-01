@@ -70,6 +70,8 @@ pub(crate) enum Step {
     Folder,
     /// What the daemon does about a newer release: auto, notify, off.
     Updates,
+    /// Whether the account's other machines may change what this one offers.
+    Tended,
     /// The coordinator reached, and asked to dial back.
     Connectivity,
     /// The background service installed and running, and the tray.
@@ -79,7 +81,7 @@ pub(crate) enum Step {
 }
 
 /// Every step, in the order they run.
-pub(crate) const STEPS: [Step; 10] = [
+pub(crate) const STEPS: [Step; 11] = [
     Step::Machine,
     Step::Account,
     Step::Secret,
@@ -87,6 +89,7 @@ pub(crate) const STEPS: [Step; 10] = [
     Step::Pledge,
     Step::Folder,
     Step::Updates,
+    Step::Tended,
     Step::Connectivity,
     Step::Service,
     Step::Verify,
@@ -102,6 +105,7 @@ impl Step {
             Self::Pledge => "Space offered to others",
             Self::Folder => "Your folder",
             Self::Updates => "Updates",
+            Self::Tended => "Settings from your other machines",
             Self::Connectivity => "Connectivity",
             Self::Service => "The background service",
             Self::Verify => "Does it work?",
@@ -324,6 +328,7 @@ impl<'a> Setup<'a> {
             Step::Pledge => self.pledge_state(),
             Step::Folder => self.folder_state(),
             Step::Updates => self.updates_state(),
+            Step::Tended => self.tended_state(),
             Step::Connectivity => self.connectivity_state(),
             Step::Service => Ok(self.service_state()),
             Step::Verify => Ok(State::Todo),
@@ -339,6 +344,7 @@ impl<'a> Setup<'a> {
             Step::Pledge => self.apply_pledge(),
             Step::Folder => self.apply_folder(),
             Step::Updates => self.apply_updates(),
+            Step::Tended => self.apply_tended(),
             Step::Connectivity => self.apply_connectivity(),
             Step::Service => self.apply_service(),
             Step::Verify => self.apply_verify(),
@@ -405,7 +411,7 @@ impl<'a> Setup<'a> {
                  timeout usually a firewall; fix that and run setup again"
                     .to_owned()
             }
-            (Step::Updates, _) => {
+            (Step::Updates | Step::Tended, _) => {
                 "check that you can write in this node's configuration file and run setup again"
                     .to_owned()
             }

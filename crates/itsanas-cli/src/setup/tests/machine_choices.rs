@@ -111,6 +111,42 @@ fn the_updates_choice_is_written_and_a_later_run_without_it_keeps_it() {
     );
 }
 
+/// Whether the other machines may change this one is chosen at setup: no when
+/// nothing is said, kept by a later run that does not ask, and undone by one
+/// that says no. Sabotage: allow it unless told otherwise.
+#[test]
+fn red_team_setup_lets_the_other_machines_only_when_told_to() {
+    use crate::config::Tended;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let home = dir.path().join("node");
+    let set_up = |tended| {
+        let (mut person, _) = Scripted::new(false);
+        let chosen = Answers {
+            tended,
+            ..answers(dir.path())
+        };
+        let (events, failed) = run(&home, chosen, &mut person);
+        assert_eq!(failed, None, "{events:#?}");
+        crate::config::Config::load(&Node::config_path(&home))
+            .expect("config")
+            .tended
+    };
+    assert_eq!(set_up(None), Tended::Refused, "allowed, and nobody chose");
+    assert_eq!(set_up(Some(Tended::Allowed)), Tended::Allowed);
+    assert_eq!(
+        set_up(None),
+        Tended::Allowed,
+        "a later run undid the choice"
+    );
+    assert_eq!(set_up(Some(Tended::Refused)), Tended::Refused);
+
+    let parsed = |text| super::answers::parse(text, dir.path());
+    assert_eq!(parsed("").expect("parse").tended, None);
+    let on = parsed("remote_settings = true\n").expect("parse");
+    assert_eq!(on.tended, Some(Tended::Allowed));
+    assert!(parsed("remote_settings = \"yes\"\n").is_err());
+}
+
 #[test]
 fn red_team_a_phone_is_never_given_a_synced_folder_an_updater_or_a_listener_to_dial() {
     // A phone's files are in the app: a folder made for it would hold the same
@@ -124,7 +160,7 @@ fn red_team_a_phone_is_never_given_a_synced_folder_an_updater_or_a_listener_to_d
     let (mut person, _) = Scripted::new(false);
     let (events, failed) = run(&home, wanted, &mut person);
     assert_eq!(failed, None, "{events:#?}");
-    for skipped in [Step::Machine, Step::Folder, Step::Updates] {
+    for skipped in [Step::Machine, Step::Folder, Step::Updates, Step::Tended] {
         assert!(
             events
                 .iter()

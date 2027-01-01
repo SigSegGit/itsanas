@@ -17,7 +17,7 @@ use super::{
     walk::{Logs, Walk, walk_vault},
 };
 use crate::{
-    conflict::{alike, sibling_path},
+    conflict::{alike, is_sibling, sibling_path},
     error::Result,
     oplog::{FileEntry, Operation},
     store::Store,
@@ -76,6 +76,31 @@ pub fn settle_leftovers(store: &Store, vault: &Vault, now: u64) -> Result<Leftov
         store.leftovers_seen(now, true);
     }
     Ok(Leftovers { let_go, named })
+}
+
+/// Those of `paths` that are conflict copies no log names. Another machine may
+/// hold their content and can list none of them: their content stays until they
+/// are settled.
+///
+/// # Errors
+///
+/// When the vault cannot be read.
+pub fn unnamed_copies<'a>(
+    store: &Store,
+    vault: &Vault,
+    paths: impl IntoIterator<Item = &'a str>,
+) -> Result<BTreeSet<String>> {
+    let paths = paths.into_iter();
+    let mut copies: BTreeSet<String> = paths
+        .filter(|path| is_sibling(path))
+        .map(str::to_owned)
+        .collect();
+    if !copies.is_empty() {
+        let walk = walk_vault(store, vault)?;
+        let own = store.unsealed_paths()?;
+        copies.retain(|copy| !walk.latest.contains_key(copy) && !own.contains(copy));
+    }
+    Ok(copies)
 }
 
 /// What becomes of each copy.

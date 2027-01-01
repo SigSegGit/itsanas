@@ -6,7 +6,7 @@
   const STEPS = [
     { page: 'welcome', label: 'Welcome', engines: ['machine'] },
     { page: 'account', label: 'Account', engines: ['account', 'secret'] },
-    { page: 'folder', label: 'Folder and space', engines: ['registration', 'folder', 'pledge', 'updates'] },
+    { page: 'folder', label: 'Folder and space', engines: ['registration', 'folder', 'pledge', 'updates', 'tended'] },
     { page: 'connection', label: 'Setting up', engines: ['connectivity', 'service'] },
     { page: 'final', label: 'Final check', engines: ['verify'] },
   ];
@@ -331,6 +331,8 @@
     }
     const updates = document.querySelector('input[name="updates"]:checked');
     if (updates) { form.updates = updates.value; }
+    const remote = $('remote-settings').checked;
+    if (!!remote !== tendedHere) { form.remoteSettings = remote ? 'on' : 'off'; }
     form.background = $('background').checked ? 'yes' : 'no';
     return form;
   }
@@ -507,6 +509,8 @@
   }
 
   let failedAt = '';
+  // Whether the other machines may already change this one: said again only when changed.
+  let tendedHere = false;
 
   async function retry() {
     // A mailed code opens once: the next try needs another.
@@ -541,6 +545,8 @@
     $('pin-folder').addEventListener('click', function () { folderAction('', true, $('folder-said')); });
     const updates = document.querySelector('input[name="updates"][value="' + state.defaults.updates + '"]');
     if (updates) { updates.checked = true; }
+    tendedHere = state.defaults.tended;
+    $('remote-settings').checked = tendedHere;
     $('space-free').textContent = state.defaults.free ? t('This disk has') + ' ' + state.defaults.free + ' ' + t('free.') : '';
     document.querySelectorAll('[data-next]').forEach(function (b) { b.addEventListener('click', function () { step(1); }); });
     document.querySelectorAll('[data-back]').forEach(function (b) { b.addEventListener('click', function () { step(-1); }); });

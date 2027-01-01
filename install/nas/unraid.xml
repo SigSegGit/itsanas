@@ -17,6 +17,7 @@
   <Config Name="Account" Target="ITSANAS_USERNAME" Default="" Mode="" Description="The name of your account." Type="Variable" Display="always" Required="true" Mask="false"></Config>
   <Config Name="Passphrase" Target="ITSANAS_PASSPHRASE" Default="" Mode="" Description="The passphrase of your account." Type="Variable" Display="always" Required="true" Mask="true"></Config>
   <Config Name="Space offered" Target="ITSANAS_OFFER" Default="500G" Mode="" Description="What you offer to other members." Type="Variable" Display="always" Required="false" Mask="false">500G</Config>
+  <Config Name="Settings from your other machines" Target="ITSANAS_REMOTE_SETTINGS" Default="off|on" Mode="" Description="On: your phone and your computers may change the space this NAS offers, and pause it. They can delete and read nothing this way." Type="Variable" Display="always" Required="false" Mask="false">off</Config>
   <Config Name="Mailed code" Target="ITSANAS_EMAIL_CODE" Default="" Mode="" Description="Only if your account has an email address: the code mailed there." Type="Variable" Display="always" Required="false" Mask="false"></Config>
   <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="The user your files belong to." Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
   <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Its group." Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>

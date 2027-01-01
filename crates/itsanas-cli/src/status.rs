@@ -53,10 +53,29 @@ pub(crate) fn render_status(node: &Node, listening: Option<&str>) -> Result<Stri
     render_status_and_copies(node, listening, None).map(|(text, ..)| text)
 }
 
-/// What comes first: a machine of the account unheard for over 30 hours
+/// The files of the folder that wait for an answer: nothing of the folder goes
+/// on for them until then, and a person who reads `status` has no icon.
+fn held_line(node: &Node) -> String {
+    let held = itsanas_folder::Held::read(node.store.root());
+    let Some(held) = held.filter(|held| held.answer.is_none()) else {
+        return String::new();
+    };
+    let (changed, gone) = (held.changed(), held.gone.len());
+    let only_here = if changed == 0 {
+        "\n  only taken off this computer, to keep in the account: itsanas folder --only-here"
+    } else {
+        ""
+    };
+    format!(
+        "YOUR ANSWER IS WAITED FOR: {changed} file(s) of the synced folder rewritten and {gone} gone, too many at once. The account keeps them as they were.\n  to put them back: itsanas folder --undo{only_here}\n  meant, on every machine: itsanas folder --confirm\n\n"
+    )
+}
+
+/// What comes first: files of the folder that wait for an answer, a machine of the account unheard for over 30 hours
 /// (`unseen.rs`), then a shared folder that waits for a person.
 fn asks_a_look(node: &Node) -> String {
-    crate::unseen::lines(node, itsanas_discover::now_unix())
+    held_line(node)
+        + &crate::unseen::lines(node, itsanas_discover::now_unix())
         + &crate::agreement::lines(node, itsanas_discover::now_unix())
         + &crate::sharing::status_lines(node)
 }

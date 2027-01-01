@@ -79,7 +79,13 @@
         .replace('{n}', undoing);
       return;
     }
-    $('st-held-text').textContent = t(N('Many files of the synced folder changed at once: {n} rewritten, {m} gone. This is what a program that encrypts files looks like, so nothing more is sent to your other machines until you answer.'))
+    const gone = held.rewritten === 0;
+    $('st-held-only').hidden = !gone;
+    $('st-held-stop').hidden = gone;
+    $('st-held-apply').textContent = t(gone ? N('Delete them from every machine') : N('I changed them: go on'));
+    $('st-held-text').textContent = gone
+      ? t(N('{m} files are gone from the synced folder, too many at once to be sure it was meant. Your account still has them: nothing is deleted until you answer.')).replace('{m}', held.gone)
+      : t(N('Many files of the synced folder changed at once: {n} rewritten, {m} gone. This is what a program that encrypts files looks like, so nothing more is sent to your other machines until you answer.'))
       .replace('{n}', held.rewritten).replace('{m}', held.gone);
     $('st-held-some').textContent = '';
     held.some.forEach(function (path) {
@@ -111,16 +117,20 @@
   }
 
   async function answerHeld(answer) {
-    const asked = answer === 'undo'
-      ? N('Put these files back as they were, on every machine? What they are now stays a version of each.')
+    const asked = answer === 'only-here'
+      ? N('Keep these files in the account and off this computer? For each one a sealed copy stays here until your other machines have proved they hold it.')
+      : answer === 'delete-gone' ? N('Delete these files from every machine of the account?')
+      : answer === 'undo' ? N('Put these files back as they were, on every machine? What they are now stays a version of each.')
       : N('Send these changes to your other machines?');
     if (!window.confirm(t(asked))) { return; }
     try {
       await api('POST', '/api/held', { answer: answer });
-      $('st-said').textContent = t(answer === 'undo' ? N('The files are being put back.') : N('The changes go on.'));
+      $('st-said').textContent = t(answer === 'undo' ? N('The files are being put back.')
+        : answer === 'only-here' ? N('They stay in your account, and out of this folder.') : N('The changes go on.'));
       refreshSettings();
     } catch (e) {
       $('st-said').textContent = e.message;
+      refreshSettings();
     }
   }
 

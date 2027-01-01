@@ -103,8 +103,8 @@
     },
     "only the commands named are done": {
       "file": "crates/itsanas-cli/src/terminal.rs",
-      "live": "            undo: false,\n        } => Some(true),\n        _ => None,",
-      "dead": "            undo: false,\n        } => Some(true),\n        _ => Some(false),"
+      "live": "            undo: false,\n            only_here: false,\n        } => Some(true),\n        _ => None,",
+      "dead": "            undo: false,\n            only_here: false,\n        } => Some(true),\n        _ => Some(false),"
     },
     "duplicates are not removed on a file's word": {
       "file": "crates/itsanas-cli/src/desk.rs",

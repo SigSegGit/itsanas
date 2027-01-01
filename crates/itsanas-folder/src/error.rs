@@ -33,8 +33,9 @@ pub enum FolderError {
     #[error(
         "storage unreachable: {root} is there but {why}. Nothing was deleted. \
          If a disk or a network share is not mounted, mount it and run this \
-         again; if the folder really is empty on purpose, \
-         `itsanas folder --confirm` says so."
+         again. If it was emptied to make room here, `itsanas folder --only-here` \
+         keeps the files in the account; `itsanas folder --confirm` deletes \
+         them from every machine."
     )]
     StorageUnreachable { root: PathBuf, why: String },
 

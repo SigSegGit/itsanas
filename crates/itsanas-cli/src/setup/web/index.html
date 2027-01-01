@@ -149,6 +149,10 @@
         <label class="choice"><input type="radio" name="updates" value="notify" checked> Tell me, and I install it (<code>itsanas update</code>)</label>
         <label class="choice"><input type="radio" name="updates" value="off"> Never look</label>
       </fieldset>
+      <div data-feature="advanced">
+        <label class="choice"><input type="checkbox" id="remote-settings" aria-describedby="remote-settings-help"> Let my other machines change what this one offers, and pause it</label>
+        <p id="remote-settings-help" class="help">For a machine with no screen, such as a NAS. They can delete and read nothing this way.</p>
+      </div>
       </details>
       <div class="actions"><button type="button" data-back>Back</button><button type="button" class="primary" id="start">Start setting up</button></div>
     </section>
@@ -213,8 +217,8 @@
           <p id="st-held-text"></p>
           <ul id="st-held-some"></ul>
           <div id="st-held-asks">
-            <p class="help">If you did not do this, first stop the program that does.</p>
-            <div class="controls"><button type="button" id="st-held-undo">Put them back as they were</button> <button type="button" id="st-held-apply" class="secondary">I changed them: go on</button></div>
+            <p class="help" id="st-held-stop">If you did not do this, first stop the program that does.</p>
+            <div class="controls"><button type="button" id="st-held-undo">Put them back as they were</button> <button type="button" id="st-held-only" class="secondary">Keep them in the account, not on this computer</button> <button type="button" id="st-held-apply" class="secondary">I changed them: go on</button></div>
           </div>
         </div>
       </div>

@@ -151,3 +151,43 @@ fn red_team_a_count_that_stopped_early_says_at_least() {
         assert!(Found::of(&many.to_json()).more, "forgotten in the home");
     });
 }
+
+/// A computer whose folder somebody emptied keeps the conflict copies of an
+/// older version until they answer: `status` asks for the answer and how to
+/// give it, first, and does not blame the computer for those copies. Once
+/// answered, a difference is said again. Sabotages: say nothing of what is
+/// held; say the difference all the same.
+#[test]
+fn red_team_files_that_wait_for_an_answer_are_what_status_says() {
+    two(|here, _, _| {
+        let now = itsanas_discover::now_unix();
+        let row = Found {
+            at: now,
+            files: 16,
+            here: 16,
+            seen: 2,
+            ..Found::default()
+        };
+        let other = here.store.members().expect("members");
+        let other = other.into_iter().find(|one| *one != here.store.device_id());
+        let other = other.expect("the other machine").to_hex();
+        write(&here.home, &State::from([(other, row)]));
+        assert!(lines(here, now).contains("is the one that is wrong"));
+
+        let held = here.store.root().join("held-changes");
+        std::fs::write(&held, "since 1\ngone a.txt\ngone b.txt\n").expect("held");
+        assert_eq!(lines(here, now), "");
+        assert_eq!(to_json(here, now)[0]["confirmed"], false);
+        let status = crate::status::render_status(here, None).expect("status");
+        assert!(status.starts_with("YOUR ANSWER IS WAITED FOR"), "{status}");
+        for way in ["--undo", "--only-here", "--confirm"] {
+            assert!(status.contains(&format!("itsanas folder {way}")), "{way}");
+        }
+
+        std::fs::write(&held, "since 1\nrewritten a.txt\n").expect("held");
+        let status = crate::status::render_status(here, None).expect("status");
+        assert!(!status.contains("--only-here"), "{status}");
+        std::fs::remove_file(&held).expect("answered");
+        assert!(lines(here, now).contains("is the one that is wrong"));
+    });
+}

@@ -10,7 +10,7 @@ use super::{
     wait_until,
 };
 use crate::{
-    config::{Config, format_size},
+    config::{Config, Tended, format_size},
     error::{CliError, Result},
     node::Node,
 };
@@ -664,6 +664,39 @@ impl Setup<'_> {
         config.updates = self.answers.updates.unwrap_or(config.updates);
         config.save(&path)?;
         Ok(Self::updates_said(config.updates))
+    }
+
+    // -- Settings from the other machines -------------------------------------
+
+    fn tended_said(tended: Tended) -> String {
+        match tended {
+            Tended::Allowed => {
+                "your other machines may change what this one offers, and pause it; `itsanas tend allow off` ends that"
+            }
+            Tended::Refused => {
+                "only this machine changes its settings; `itsanas tend allow on` lets your other machines"
+            }
+        }
+        .to_owned()
+    }
+
+    pub(super) fn tended_state(&self) -> Result<State> {
+        if self.answers.phone {
+            return Ok(State::Skip("a phone has its screen in the hand".to_owned()));
+        }
+        let config = Config::load(&Node::config_path(&self.home))?;
+        Ok(match self.answers.tended {
+            Some(wanted) if wanted != config.tended => State::Todo,
+            _ => State::Done(Self::tended_said(config.tended)),
+        })
+    }
+
+    /// With the node open, so the service that runs starts again on it.
+    pub(super) fn apply_tended(&mut self) -> Result<String> {
+        let mut node = self.open_node(Step::Tended)?;
+        node.config.tended = self.answers.tended.unwrap_or(node.config.tended);
+        node.save_config()?;
+        Ok(Self::tended_said(node.config.tended))
     }
 
     // -- Connectivity ---------------------------------------------------------

@@ -43,10 +43,10 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | What changed · `/api/activity` (which machine added, edited, moved, trashed, restored or deleted what, a line for each folder and day, and a button to that folder as it was just before) | ✅ | ✅ | ✅ | ✅ |
 | Go back to a date · `/api/rewind` (a folder or the whole account as it was: what was edited, deleted, moved and added since, by every machine or by one alone, then put back on one press, what was added left alone unless asked, folders shared with another account left alone unless named) | ✅ | ✅ | ✅ | ✅ |
 | Read back from other machines · `/api/proof` (in My machines: how many files the last weekly proof fetched from the others, opened and compared, and a button to do it now) | ✅ | ✅ | ✅ | ✅ |
-| Many files rewritten or gone at once in the synced folder: held, said by the icon and the page, and kept or put back as they were on one answer · `/api/held` | ✅ | ✅ | ✅ | ⬜ a phone sends its folders one way: nothing of the account is written over by them |
+| Many files rewritten or gone at once in the synced folder: held, said by the icon and the page, and kept, put back as they were, or (those gone) left off this computer alone, on one answer · `/api/held` | ✅ | ✅ | ✅ | ⬜ a phone sends its folders one way: nothing of the account is written over by them |
 | Many files changed on another machine: one of the account that edits or deletes many files within an hour: named by the icon and the page, a notification on the phone, and what it did undone on one answer · `/api/held` | ✅ | ✅ | ✅ | ✅ |
 | My machines: change what another machine of the account offers, or pause it, from here · `/api/tend` (one that allows it, such as a NAS; done when the two meet, and what became of it said) | ✅ | ✅ | ✅ | ✅ |
-| My machines: let the others change this one (the switch of this machine; `itsanas tend allow on` with no screen) | ✅ | ✅ | ✅ | ⬜ a phone has its screen in the hand |
+| My machines: let the others change this one (the switch of this machine; `itsanas tend allow on` with no screen, and the choice of every installer) | ✅ | ✅ | ✅ | ⬜ a phone has its screen in the hand |
 | Where my machines are: ask another machine where it is now · `/api/places/ask` (the button beside each machine, the ask shown pending) | ✅ | ✅ | ✅ | ✅ |
 | Where my machines are: give a machine a name, the same on every machine of the account · `/api/names` | ✅ | ✅ | ✅ | ✅ |
 | Where my machines are: disconnect a machine · `/api/withdraw` | ✅ | ✅ | ✅ | ✅ |

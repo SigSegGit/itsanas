@@ -613,7 +613,8 @@ with the way to withdraw it, and no icon stays orange over it.
 ### A machine with no screen, looked after from another one
 
 Off until a person turns it on, on the machine itself (`itsanas tend allow on`,
-Settings → My machines; the NAS image turns it on at its first start). The
+Settings → My machines, or the choice each installer offers; how to use it is in
+[REMOTE-SETTINGS.md](REMOTE-SETTINGS.md)). The
 account's other machines then change what it offers and pause it
 (`itsanas_node::places::tending`), and nothing else: no wish deletes, reads,
 disconnects or moves anything.

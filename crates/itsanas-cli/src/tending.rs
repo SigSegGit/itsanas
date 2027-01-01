@@ -247,11 +247,11 @@ fn listing(node: &Node, config: &Config) -> Result<String> {
     let now = itsanas_discover::now_unix();
     let me = node.store.device_id();
     let mut out = format!(
-        "this machine: your other machines may {}change what it offers and pause it\n",
+        "this machine: {}\n",
         if config.tended == Tended::Allowed {
-            ""
+            "your other machines may change what it offers and pause it (`itsanas tend allow off` ends that)"
         } else {
-            "not "
+            "only it changes its settings (`itsanas tend allow on` lets your other machines)"
         }
     );
     let wishes = node.wishes(now)?;

@@ -277,6 +277,9 @@ fn red_team_an_invitation_counts_in_setup_only_after_a_yes() {
         $('invited-look').click();
         await settled();
         const before = setupForm();
+        $('remote-settings').checked = true;
+        const allowed = setupForm().remoteSettings;
+        $('remote-settings').checked = false;
         const said = $('invited-said').textContent;
         $('username').value = 'bob';
         $('invited-go').click();
@@ -289,7 +292,7 @@ fn red_team_an_invitation_counts_in_setup_only_after_a_yes() {
         await settled();
         const stranger = [$('invited-said').textContent, $('invited-yes').hidden];
         $('invited-no').click();
-        print({ before: before, said: said, name: name, after: after, hidden: hidden, stranger: stranger, left: setupForm() });
+        print({ before: before, allowed: allowed, said: said, name: name, after: after, hidden: hidden, stranger: stranger, left: setupForm() });
         ",
     ) else {
         return;
@@ -306,6 +309,9 @@ fn red_team_an_invitation_counts_in_setup_only_after_a_yes() {
         assert!(form.get("invitation").is_none(), "used {when}: {form}");
         assert_eq!(form["coordinator"], "usual.example:1", "{when}");
     }
+    // What the other machines may do is sent when the person changed it.
+    assert!(ran["before"].get("remoteSettings").is_none(), "{ran}");
+    assert_eq!(ran["allowed"], "on", "{ran}");
     let after = &ran["after"];
     assert_eq!(after["invitation"], "the message");
     assert_eq!(

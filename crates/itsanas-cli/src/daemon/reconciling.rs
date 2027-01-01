@@ -306,6 +306,9 @@ fn one_pass(node: &Node, folder: &Folder, deep: bool) -> Pass {
                 println!("  The account keeps them as they were, here and everywhere else.");
                 println!("  If this was meant: `itsanas folder --confirm`.");
                 println!("  To put the files back as they were: `itsanas folder --undo`.");
+                if report.held_changes == 0 {
+                    println!("  Only taken off this computer: `itsanas folder --only-here`.");
+                }
             }
             let mut said = SAID
                 .lock()
