@@ -315,7 +315,7 @@ fn set_up_through_the_page(home: &Path, folder: &Path) -> (String, String) {
     }
     heard.push_str(&page.api("GET", "/api/plan", "").all());
     let form = format!(
-        "account=new&username=camille&pledge=1M&background=no&folder={}",
+        "account=new&username=camille&pledge=1M&background=no&remoteSettings=on&folder={}",
         folder
             .display()
             .to_string()
@@ -349,6 +349,11 @@ fn set_up_through_the_page(home: &Path, folder: &Path) -> (String, String) {
     }
     heard.push_str(&page.api("GET", "/api/plan", "").all());
     drop(page);
+    // The box is empty until the person ticks it, and ticked it is kept.
+    assert!(INDEX_HTML.contains("<input type=\"checkbox\" id=\"remote-settings\" aria-"));
+    let config =
+        crate::config::Config::load(&itsanas_node::Node::config_path(home)).expect("config");
+    assert_eq!(config.tended, crate::config::Tended::Allowed);
     // Settings, on the account just made: the words shown again and the
     // passphrase changed. Both are asked and shown in the "window"; what comes
     // back to the page must be a sentence.

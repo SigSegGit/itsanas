@@ -459,6 +459,10 @@ powershell -ExecutionPolicy Bypass -File install\provision.ps1 `
   -Username nicolas -Pledge 100G -Keep 10G
 ```
 
+`--remote-settings on` (`-RemoteSettings on`) lets your other machines and your phone change
+the space this one offers, and pause it; without it, only this machine does
+([docs/REMOTE-SETTINGS.md](../docs/REMOTE-SETTINGS.md)).
+
 Leaving `--keep` out means "keep everything here", which is the right answer for
 a laptop that is the only copy and the wrong one for a phone. It is bounded by
 the split all the same.
@@ -652,7 +656,7 @@ opens the same page later; over SSH it prints `ssh -L PORT:127.0.0.1:PORT
 
 Every non-secret answer goes in a TOML file with these keys: instance, folder,
 account = "new"|"join", username, from, coordinator, coordinator_device,
-invite, pledge, announce, service, tray, verify_seconds. An unknown key is
+invite, pledge, announce, service, tray, remote_settings, verify_seconds. An unknown key is
 refused. The passphrase comes from `ITSANAS_PASSPHRASE`, and the 24 words of an
 account being joined from `--phrase-file FILE`. A new account's 24 words are
 printed once to standard output, as `itsanas init` does. `service = false` sets

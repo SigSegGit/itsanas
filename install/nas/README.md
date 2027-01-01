@@ -49,9 +49,10 @@ container again.
 - **It is healthy** in the NAS's list when it runs, reaches another machine and waits for
   nobody; otherwise the log says why.
 - **From your phone or a computer**: **Settings**, **My machines**, the NAS: the space it
-  offers, a pause of eight hours. It is asked through your account's own machines, so no
-  page of the NAS is open on your network, and it works away from home. It does it when the
-  two next meet. `itsanas tend allow off` in the container's terminal ends that.
+  offers, a pause of eight hours. Off until you choose it, with
+  `ITSANAS_REMOTE_SETTINGS: "on"` in the form or `itsanas tend allow on` in the container's
+  terminal. What it opens and what it cannot do:
+  [docs/REMOTE-SETTINGS.md](../../docs/REMOTE-SETTINGS.md).
 - **Change the offer or the user** in the same form, and start it
   again. What you changed from a phone or a computer since is left alone.
 - **Update**: the log and `itsanas status` name a newer release. Pull the image and

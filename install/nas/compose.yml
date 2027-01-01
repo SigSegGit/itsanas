@@ -14,6 +14,7 @@ services:
       ITSANAS_USERNAME: "my-account" # <-- your account, made on a phone or a computer
       ITSANAS_PASSPHRASE: "my passphrase" # <-- its passphrase
       ITSANAS_OFFER: "500G" # <-- the space offered to others, on the disk of /data
+      ITSANAS_REMOTE_SETTINGS: "off" # <-- "on": your phone and computers may change that space, and pause the NAS
       ITSANAS_EMAIL_CODE: "" # the code mailed to you, if your account has an address
       PUID: "1000" # <-- the NAS user your files belong to
       PGID: "1000" # <-- and its group

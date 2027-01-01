@@ -123,6 +123,10 @@ answers() {
     [ -z "${ITSANAS_COORDINATOR_DEVICE:-}" ] ||
         printf "coordinator_device = '%s'\n" "$ITSANAS_COORDINATOR_DEVICE"
     [ -z "${ITSANAS_OFFER:-}" ] || printf "pledge = '%s'\n" "$ITSANAS_OFFER"
+    case "${ITSANAS_REMOTE_SETTINGS:-}" in
+        on) printf 'remote_settings = true\n' ;;
+        off) printf 'remote_settings = false\n' ;;
+    esac
     printf "folder = '%s'\nservice = false\ntray = false\nverify_seconds = 5\n" "$FILES"
 }
 
@@ -156,6 +160,10 @@ set_up() {
     fi
     plain ITSANAS_USERNAME "$ITSANAS_USERNAME"
     plain ITSANAS_OFFER "${ITSANAS_OFFER:-}"
+    case "${ITSANAS_REMOTE_SETTINGS:-}" in
+        "" | on | off) ;;
+        *) stop_here "ITSANAS_REMOTE_SETTINGS is on or off, not: $ITSANAS_REMOTE_SETTINGS" ;;
+    esac
     plain ITSANAS_COORDINATOR "${ITSANAS_COORDINATOR:-}"
     plain ITSANAS_COORDINATOR_DEVICE "${ITSANAS_COORDINATOR_DEVICE:-}"
     answers > "$wanted"
@@ -216,11 +224,6 @@ start() {
     # Left to the daemon, it would be a container started again every minute.
     "$PROGRAM" check-passphrase >/dev/null 2>&1 ||
         stop_here "ITSANAS_PASSPHRASE does not open this machine's keys: it is the one it joined with."
-    # A NAS shows no screen: the account's other machines change what it offers
-    # and pause it. Said once, so that `itsanas tend allow off` holds.
-    if [ ! -e "$STATE/tended" ] && "$PROGRAM" tend allow on >/dev/null 2>&1; then
-        : > "$STATE/tended"
-    fi
     exec "$PROGRAM" daemon
 }
 

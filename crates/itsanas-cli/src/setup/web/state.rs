@@ -12,7 +12,7 @@ use super::{
     lock, ok_json, step_id,
 };
 use crate::{
-    config::{Config, format_size},
+    config::{Config, Tended, format_size},
     node::Node,
 };
 
@@ -101,6 +101,12 @@ pub(super) fn defaults_json(ctx: &Context) -> String {
                     .unwrap_or_default()
                     .name(),
             ),
+        ),
+        (
+            "tended",
+            Config::load(&Node::config_path(&ctx.home))
+                .is_ok_and(|config| config.tended == Tended::Allowed)
+                .to_string(),
         ),
         ("free", optional(free.map(format_size).as_deref())),
         ("free_bytes", free.unwrap_or(0).to_string()),

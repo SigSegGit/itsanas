@@ -53,6 +53,10 @@ param(
     # by the free space on the disk the node sits on and by what -Pledge earns,
     # and refused here rather than a fortnight later by a coordinator.
     [string] $Keep = '',
+    # Whether your other machines and your phone may change the space this one
+    # offers, and pause it. Off unless chosen; later: itsanas tend allow on|off
+    [ValidateSet('', 'on', 'off')]
+    [string] $RemoteSettings = '',
 
     # The directory kept in step with the account.
     [string] $Folder = '',
@@ -352,6 +356,11 @@ if ($Pledge -or $Keep) {
 } else {
     Write-Warn 'no -Pledge, so this node offers nothing and hosts nobody'
     Write-Info 'A node that pledges nothing is a client, not a member.'
+}
+
+if ($RemoteSettings) {
+    & $bin tend allow $RemoteSettings
+    if ($LASTEXITCODE -ne 0) { Die "could not set the settings from your other machines to $RemoteSettings" }
 }
 
 # Before the coordinator step, not after: `register` publishes this address, so

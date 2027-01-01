@@ -49,6 +49,16 @@
       "file": "install/nas/itsanas.sh",
       "live": "    ! inside \"$DATA\" \"$FILES\" ||",
       "dead": "    true ||"
+    },
+    "NAS: the other machines allowed though nobody chose": {
+      "file": "install/nas/itsanas.sh",
+      "live": "        off) printf 'remote_settings = false\\n' ;;",
+      "dead": "        *) printf 'remote_settings = true\\n' ;;"
+    },
+    "NAS: a choice that is not one is guessed": {
+      "file": "install/nas/itsanas.sh",
+      "live": "        *) stop_here \"ITSANAS_REMOTE_SETTINGS is on or off, not: $ITSANAS_REMOTE_SETTINGS\" ;;",
+      "dead": "        *) ;;"
     }
   }
 }

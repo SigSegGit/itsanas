@@ -515,6 +515,7 @@ const fn step_id(step: Step) -> &'static str {
         Step::Pledge => "pledge",
         Step::Folder => "folder",
         Step::Updates => "updates",
+        Step::Tended => "tended",
         Step::Connectivity => "connectivity",
         Step::Service => "service",
         Step::Verify => "verify",

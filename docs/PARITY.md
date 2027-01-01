@@ -46,7 +46,7 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Many files rewritten or gone at once in the synced folder: held, said by the icon and the page, and kept or put back as they were on one answer · `/api/held` | ✅ | ✅ | ✅ | ⬜ a phone sends its folders one way: nothing of the account is written over by them |
 | Many files changed on another machine: one of the account that edits or deletes many files within an hour: named by the icon and the page, a notification on the phone, and what it did undone on one answer · `/api/held` | ✅ | ✅ | ✅ | ✅ |
 | My machines: change what another machine of the account offers, or pause it, from here · `/api/tend` (one that allows it, such as a NAS; done when the two meet, and what became of it said) | ✅ | ✅ | ✅ | ✅ |
-| My machines: let the others change this one (the switch of this machine; `itsanas tend allow on` with no screen) | ✅ | ✅ | ✅ | ⬜ a phone has its screen in the hand |
+| My machines: let the others change this one (the switch of this machine; `itsanas tend allow on` with no screen, and the choice of every installer) | ✅ | ✅ | ✅ | ⬜ a phone has its screen in the hand |
 | Where my machines are: ask another machine where it is now · `/api/places/ask` (the button beside each machine, the ask shown pending) | ✅ | ✅ | ✅ | ✅ |
 | Where my machines are: give a machine a name, the same on every machine of the account · `/api/names` | ✅ | ✅ | ✅ | ✅ |
 | Where my machines are: disconnect a machine · `/api/withdraw` | ✅ | ✅ | ✅ | ✅ |

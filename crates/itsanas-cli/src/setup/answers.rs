@@ -25,6 +25,7 @@
 //! service = true                 # install and start the background service
 //! tray = true                    # and the tray icon at logon
 //! updates = "notify"             # or "auto" (install by itself) or "off"
+//! remote_settings = false        # true: your other machines change what this one offers
 //! verify_seconds = 120           # how long the final check waits
 //! ```
 //!
@@ -118,6 +119,9 @@ pub(crate) struct Answers {
     pub(crate) tray: bool,
     /// What the daemon does about a newer release; `None` keeps the node's.
     pub(crate) updates: Option<crate::config::Updates>,
+    /// Whether the account's other machines may change what this one offers
+    /// and pause it; `None` keeps the node's, which is no until chosen.
+    pub(crate) tended: Option<crate::config::Tended>,
     pub(crate) verify_for: Duration,
     /// Whether this machine is a phone: no synced folder (its files are in the
     /// app), no listener to dial back, no service file, and the app updates
@@ -146,6 +150,7 @@ impl Default for Answers {
             service: true,
             tray: true,
             updates: None,
+            tended: None,
             verify_for: DEFAULT_VERIFY,
             phone: false,
         }
@@ -228,9 +233,7 @@ pub(crate) fn parse(text: &str, base: &Path) -> Result<Answers> {
     let mut account_kind: Option<String> = None;
     let mut username = None;
     let mut from = None;
-    for (index, line) in text.lines().enumerate() {
-        let number = index + 1;
-        let line = line.trim();
+    for (number, line) in (1..).zip(text.lines().map(str::trim)) {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
@@ -263,8 +266,9 @@ pub(crate) fn parse(text: &str, base: &Path) -> Result<Answers> {
             }
             ("service", Value::Flag(v)) => answers.service = v,
             ("tray", Value::Flag(v)) => answers.tray = v,
+            ("remote_settings", Value::Flag(v)) => answers.tended = Some(v.into()),
             ("verify_seconds", Value::Number(v)) => answers.verify_for = Duration::from_secs(v),
-            ("service" | "tray", _) => return Err(wrong("true or false")),
+            ("service" | "tray" | "remote_settings", _) => return Err(wrong("true or false")),
             ("verify_seconds", _) => return Err(wrong("a number of seconds")),
             (
                 "instance" | "folder" | "account" | "username" | "from" | "coordinator"
@@ -526,6 +530,17 @@ pub(crate) fn ask_in_terminal(
     }
     if config.as_ref().is_none_or(|c| c.pledge_bytes == 0) {
         answers.pledge = ask_pledge(home)?;
+    }
+    // Asked once, and no unless chosen: it is one more way to reach this node.
+    if !exists {
+        answers.tended = Some(
+            yes(&ask(
+                "Let your other machines change the space this one offers, and pause it? For a \
+                 machine with no screen (y/n)",
+                Some("n"),
+            )?)
+            .into(),
+        );
     }
     answers.service = yes(&ask(
         "Run it in the background, with a tray icon, from now on? (y/n)",

@@ -6,7 +6,7 @@
   const STEPS = [
     { page: 'welcome', label: 'Welcome', engines: ['machine'] },
     { page: 'account', label: 'Account', engines: ['account', 'secret'] },
-    { page: 'folder', label: 'Folder and space', engines: ['registration', 'folder', 'pledge', 'updates'] },
+    { page: 'folder', label: 'Folder and space', engines: ['registration', 'folder', 'pledge', 'updates', 'tended'] },
     { page: 'connection', label: 'Setting up', engines: ['connectivity', 'service'] },
     { page: 'final', label: 'Final check', engines: ['verify'] },
   ];
@@ -331,6 +331,7 @@
     }
     const updates = document.querySelector('input[name="updates"]:checked');
     if (updates) { form.updates = updates.value; }
+    form.remoteSettings = $('remote-settings').checked ? 'on' : 'off';
     form.background = $('background').checked ? 'yes' : 'no';
     return form;
   }
@@ -541,6 +542,7 @@
     $('pin-folder').addEventListener('click', function () { folderAction('', true, $('folder-said')); });
     const updates = document.querySelector('input[name="updates"][value="' + state.defaults.updates + '"]');
     if (updates) { updates.checked = true; }
+    $('remote-settings').checked = state.defaults.tended;
     $('space-free').textContent = state.defaults.free ? t('This disk has') + ' ' + state.defaults.free + ' ' + t('free.') : '';
     document.querySelectorAll('[data-next]').forEach(function (b) { b.addEventListener('click', function () { step(1); }); });
     document.querySelectorAll('[data-back]').forEach(function (b) { b.addEventListener('click', function () { step(-1); }); });

@@ -73,7 +73,7 @@ reboots — and your data stays in sync.
 > account, put back to a date; a folder shared by two accounts; and one look at
 > what each machine keeps. How to do each: [docs/QUICKSTART.md](docs/QUICKSTART.md).
 >
-> 3112 tests, 1705 of them red-team — a red-team test **passes when the attack
+> 3113 tests, 1706 of them red-team — a red-team test **passes when the attack
 > fails**. See [docs/TESTING.md](docs/TESTING.md), which lists every one of them
 > with the property it establishes.
 >
@@ -193,6 +193,7 @@ nothing is lost.
 | [docs/ECONOMICS.md](docs/ECONOMICS.md) | **The bargain**: what a member gives, what they get, and what happens when they stop |
 | [docs/PORTING.md](docs/PORTING.md) | **Which machines this runs on**, what is verified on each, and what a phone would still need |
 | [FIRST-STEPS.md](FIRST-STEPS.md) | **Start here**: one command per kind of machine, then the five steps to two machines in step |
+| [docs/REMOTE-SETTINGS.md](docs/REMOTE-SETTINGS.md) | A NAS or a server changed from your phone or another computer: how to choose it, use it, end it, and what it cannot do |
 | [docs/QUICKSTART.md](docs/QUICKSTART.md) | **Get two machines syncing** — every command shown has been run, with its real output |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Global architecture: layers, data model, placement, coordinator, transport |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | **Roadmap versus current state** — what is built, what is not, with exit criteria |

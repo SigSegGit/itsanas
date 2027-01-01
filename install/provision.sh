@@ -76,6 +76,7 @@ KEEP=""
 LISTEN=""
 FOLDER=""
 PEER=""
+REMOTE=""
 INSTANCE=""
 DO_SERVICE=1
 SERVICE_OK=0
@@ -113,6 +114,10 @@ This machine
                          its own home (~/.itsanas-NAME), passphrase file and
                          service (itsanas@NAME). Lowercase letters, digits, -
                          Remove one with: sh install/clean.sh --instance NAME
+  --remote-settings on|off
+                         whether your other machines and your phone may change
+                         the space this one offers, and pause it. Off unless
+                         chosen; change it later: itsanas tend allow on|off
   --no-service           do not enable the systemd user unit
   --no-install           the binary is already here; only configure
   --clean                remove what a previous install put here, then stop
@@ -196,6 +201,8 @@ while [ $# -gt 0 ]; do
         --peer=*) PEER="$PEER ${1#--peer=}"; shift ;;
         --instance) [ $# -ge 2 ] || die "--instance needs a name"; INSTANCE="$2"; shift 2 ;;
         --instance=*) INSTANCE="${1#--instance=}"; shift ;;
+        --remote-settings) [ $# -ge 2 ] || die "--remote-settings is on or off"; REMOTE="$2"; shift 2 ;;
+        --remote-settings=*) REMOTE="${1#--remote-settings=}"; shift ;;
         --no-service) DO_SERVICE=0; shift ;;
         --no-install) DO_INSTALL=0; shift ;;
         --help|-h) usage; exit 0 ;;
@@ -203,6 +210,10 @@ while [ $# -gt 0 ]; do
         *) die "unknown option: $1" "Run with --help for the list." ;;
     esac
 done
+case "$REMOTE" in
+    "" | on | off) ;;
+    *) die "--remote-settings is on or off, not: $REMOTE" ;;
+esac
 
 printf '%sITSaNAS provisioning %s%s\n' "$C_DIM" "$VERSION" "$C_OFF"
 
@@ -397,6 +408,10 @@ if [ -n "$PLEDGE" ] || [ -n "$KEEP" ]; then
 else
     warn "no --pledge, so this node offers nothing and hosts nobody"
     info "A node that pledges nothing is a client, not a member."
+fi
+
+if [ -n "$REMOTE" ]; then
+    $BIN tend allow "$REMOTE" || die "could not set the settings from your other machines to $REMOTE"
 fi
 
 # Before the coordinator step, not after: `register` publishes this address,

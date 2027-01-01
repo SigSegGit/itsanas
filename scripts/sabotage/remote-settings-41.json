@@ -1,0 +1,34 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "setup::tests::machine_choices",
+    "setup::web::tests"
+  ],
+  "defences": {
+    "remote: what setup was told is not kept": {
+      "file": "crates/itsanas-cli/src/setup/steps.rs",
+      "live": "        node.config.tended = self.answers.tended.unwrap_or(node.config.tended);\n",
+      "dead": ""
+    },
+    "remote: allowed unless told otherwise": {
+      "file": "crates/itsanas-cli/src/setup/answers.rs",
+      "live": "            tended: None,\n",
+      "dead": "            tended: Some(crate::config::Tended::Allowed),\n"
+    },
+    "remote: the page's box is ignored": {
+      "file": "crates/itsanas-cli/src/setup/web/setup_run.rs",
+      "live": "        Some(\"on\") => Some(Tended::Allowed),",
+      "dead": "        Some(\"on\") => None,"
+    },
+    "remote: a phone says it lets the others": {
+      "file": "crates/itsanas-cli/src/setup/steps.rs",
+      "live": "        if self.answers.phone {\n            return Ok(State::Skip(\"a phone has",
+      "dead": "        if self.answers.phone && self.answers.tray && !self.answers.tray {\n            return Ok(State::Skip(\"a phone has"
+    }
+  }
+}

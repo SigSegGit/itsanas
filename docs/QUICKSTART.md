@@ -714,6 +714,12 @@ day a deep rescan re-hashes everything.
 **One process at a time still applies.** While the daemon runs, other commands
 against the same home refuse to start. Stop it first.
 
+### A machine with no screen
+
+`itsanas tend allow on`, typed on it, lets your phone and your other computers change the space it
+offers, and pause it, from **Settings**, **My machines** or with `itsanas tend set`. It is off until
+then, and every installer offers the choice: [REMOTE-SETTINGS.md](REMOTE-SETTINGS.md).
+
 ## What a working setup looks like
 
 Two machines, each with a folder, one pointed at the other:

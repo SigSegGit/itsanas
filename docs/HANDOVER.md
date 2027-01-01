@@ -12,7 +12,7 @@ contract.
 NEXT: 8.32
 TITLE: The gate before opening: aged accounts on the fleet, the ageing test, the second audit (§8 32)
 WRITTEN-AT: 2027-01-01
-BASE: ad2e85eb
+BASE: 369e8d9c
 -->
 
 Read this section, then §8. Nothing else is needed to continue. The block
@@ -22,13 +22,11 @@ never for this file.
 
 **State now (2027-01-01).** Older: [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md). `news.txt`'s `[version]` must be the one released.
 
-- **0.1.39 is published (2027-01-01, #546)**, the phone application built by the release workflow for the first time.
-- **In flight, 0.1.40:** a press on a file whose row changes under the finger is kept (`FileRows.kt`, `RowPressTest`);
-  the iPhone application says the version it is (`check-news.py`). **A NAS image** (`install/nas`,
-  `image.yml`, `scripts/nas-image.sh`) and **Keep a recovery copy** in Settings, which a NAS joins with.
-  Left: trying it on a real OpenMediaVault. **A machine with no screen is looked after from another
-  one** (`places/tending.rs`, `itsanas tend`, "My machines"): what it offers and a pause, through the
-  account's own rows, so no page is open on the house's network.
+- **0.1.40 is published (2027-01-01, #547)**: the NAS image (`install/nas`, `image.yml`, pulled with no account), a
+  machine with no screen looked after from another one (`places/tending.rs`), a recovery copy from Settings.
+- **In flight, 0.1.41:** that remote choice is asked by every installer and off until chosen (`Step::Tended`,
+  `remote_settings`, `ITSANAS_REMOTE_SETTINGS`, `--remote-settings`); [REMOTE-SETTINGS.md](REMOTE-SETTINGS.md).
+  Left: trying the image on a real OpenMediaVault.
 - **Last passes:** those of 2026-12-24 to 27 are in the archive. Rodin on the roadmap, 2026-12-22 (#526). Two red teams on the 0.1.36 diff, 2026-12-28 (fifteen defects: thirteen fixed, two in §9), one on the 0.1.37 diff (four, all fixed). Three on the 0.1.38 diff, 2026-12-30 (thirteen, then eleven, then six in the fixes, all fixed), one on what was added to it (six, all fixed), and one on the private folders (eleven, all fixed); then a pass by nine readers who have the code and want to break it, 2026-12-30, whose findings are fixed here or in the owner's private notes, and a red team on those fixes; a last one on the finished diff, 2026-12-31 (ten, fixed). One on the 0.1.39 diff, 2027-01-01 (ten: seven fixed, one no defect, two in the owner's private notes). Two on the 0.1.40 diff, 2027-01-01 (the NAS image; looking after a machine, whose serious findings are fixed). Rodin on the state of things, 2026-12-30. Next: Rodin after ten merged pull requests.
 - **Waits for people:** Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and
