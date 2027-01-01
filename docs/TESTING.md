@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-30 — 3109 test functions across 59 binaries, 29 of them
-`#[ignore]`d, plus 2 doctests. 1704 are red-team tests.**
+**Last updated: 2026-12-30 — 3112 test functions across 59 binaries, 29 of them
+`#[ignore]`d, plus 2 doctests. 1705 are red-team tests.**
 
-**2825 of the 3109 tests have an entry of their own on this page** — an *entry*,
+**2828 of the 3112 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -190,11 +190,11 @@ guarantee and is not one.
 | `itsanas-folder` private folders (`tests/private.rs`) | 2 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 7 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 905 (3 `#[ignore]`d) |
+| `itsanas-cli` unit | 907 (3 `#[ignore]`d) |
 | `itsanas-android` unit | 38 |
 | `itsanas-ios` unit | 30 |
 | `itsanas-drive` unit | 41 |
-| `itsanas-node` unit | 373 |
+| `itsanas-node` unit | 374 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 6 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -232,7 +232,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | **`red_team_an_edit_the_fast_path_misses_is_not_written_over_nor_deleted`** | An edit of the same size within the same second is read before a change, a delete or the trash of another machine touches the file: it is kept. Sabotaged (`attack-folder.json`): red. |
 | `wire` | peer and coordinator framing, versions, verb numbering | 16 |
 | `tls` | handshakes, session limits | 9 |
-| `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 122 |
+| `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 123 |
 | `coordinator` | directory, presences, accounting, the coordinator as an adversary | 164 |
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 172 |
 | `placement-audit` | where copies go, audits, reliability, release | 76 |
@@ -1920,7 +1920,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_the_only_copy_in_a_country_is_not_let_go`** | With copies kept in countries apart, a full host releases one only when its country has another. Sabotaged (`scripts/sabotage/countries.json`): red. |
 | **`red_team_a_choice_of_countries_holds_from_the_pull_that_brings_it`** | A choice made on another machine shuts out a host nobody asked about as soon as it is pulled, and "anywhere" lets it in again. Sabotaged (`scripts/sabotage/countries.json`): red. |
 
-# `itsanas-cli` — unit tests (905)
+# `itsanas-cli` — unit tests (907)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2384,7 +2384,7 @@ and 375 px (no horizontal scroll), which CI does not run.
 | **`red_team_the_page_links_only_the_licence_the_source_and_the_security_policy`** | The only links out of the page are the three of the legal block, each to the project, each opened in a tab of its own with `noopener noreferrer`, and no placeholder stands where a text should be. Sabotaged (a `rel` dropped): red. |
 | `forgetting_on_a_page_with_no_node_changes_nothing_and_says_so` | `POST /api/forgot` on Settings starts a job that fails with a sentence when there is no node, and the setup page has no such route. |
 | **`red_team_a_position_is_given_through_the_page_only_once_chosen_here`** | Settings' Where the machines are: off by default, and a point posted while it is off is refused and the app hears nothing; chosen, the point written (a decimal comma included) is listed as written by hand; the way to it and the route hold that point, and with no position there is no route; given back to the system, it is gone; a word that is no choice, half a point and a point that is no number are refused. |
-| `my_machines_ask_a_nas_to_offer_more_and_say_it_waits` | `/api/tend`: how the NAS stands, the ask that waits beside it, a stranger and a wrong number refused, and the switch of this machine. |
+| `my_machines_ask_a_nas_to_offer_more_and_say_it_waits` | `/api/tend`: how the NAS stands, the ask that waits beside it, a stranger and a wrong number refused, and a phone that would let the others. |
 | `the_ask_button_asks_another_machine_and_the_list_says_it_waits` | Settings' "Ask where it is now" (`POST /api/places/ask`) asks another machine of the account by the start of its id and the list says the ask waits beside it; this machine, a stranger and no machine are refused; the answer switch (`answer=on`) is refused while this machine gives no position, kept once it does, and a word other than on or off is refused. Sabotaged (no ask route on Settings): red. |
 | `the_status_words_say_what_they_detect_and_what_to_do` | Settings' status words (stale, exposed, short, unknown) each say what was detected and what to do, and the older wordings ("it has not synced for a while", "Cannot tell right now") are gone from the page's script; a `short` status on a machine with several homes says so. |
 | **`red_team_a_broken_pledge_is_said_at_the_top_with_the_pledge_that_fits`** | A pledge the disk can no longer hold is said at the top of Settings (`renderAlert`), with a button that lowers it to `pledge_fits_gb`, which the state gives for such a node and `null` for one that keeps its pledge. The status word alone went unseen (field report 2026-12-06). Sabotaged (`pledge_fits_gb` always null; `renderAlert` not called): red. |
@@ -3014,6 +3014,8 @@ Two accounts on real nodes, met by hand. Plan: `scripts/sabotage/albums-36.json`
 | Test | What it proves |
 |---|---|
 | `a_nas_offers_and_pauses_as_another_machine_asks_and_says_what_became_of_it` | Asked from a laptop's page, a NAS keeps the new offer in its configuration, refuses one past its disk or under what it keeps and says how much it can, pauses and resumes; the page shows each answer. |
+| **`red_team_nothing_is_said_done_before_it_is_kept`** | A configuration that cannot be written gives no answer, and the wish is done once it can. |
+| `a_nas_short_of_room_offers_less_when_asked` | Lowering the offer on a disk that filled up since is done. |
 | `a_daemon_does_what_another_machine_wishes` | The daemon finds the wish beside its rounds and starts its run again on it. |
 | **`red_team_a_pause_from_elsewhere_ends_and_does_not_shorten_the_persons`** | A pause asked from elsewhere ends within a day whatever it says, and leaves a longer one chosen on the machine. |
 | **`red_team_only_a_machine_that_allows_it_is_asked`** | The switch of the page and `itsanas tend allow` write the choice; a machine that lets nobody is not asked. |
@@ -3613,7 +3615,7 @@ swapping the same two files back and forth.
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 | `what_is_always_here_is_kept_before_anything_the_limit_chooses` | What a person asked to have here always comes first, over the budget and outside `--only`, and the rest fills what is left. Sabotaged (`scripts/sabotage/always.json`): red. |
 
-# `itsanas-node` — a node on disk (401)
+# `itsanas-node` — a node on disk (402)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -4223,6 +4225,7 @@ Looking after a machine from another one (`places/tending.rs`, tests in
 | **`red_team_a_machine_obeys_only_where_a_person_let_the_others`** | A machine whose switch is off is not asked and finds no wish; switched off, what waits is dropped everywhere, and switched on again it finds none of it. |
 | **`red_team_a_strangers_wish_is_neither_obeyed_nor_passed_on`** | Wishes from another account, from a copy of the keys never admitted, in the name of another machine, and from a machine withdrawn since are not held. |
 | **`red_team_a_wish_is_obeyed_once_and_none_from_the_future`** | A wish already answered, brought back by a machine that was away, is not found again; one dated in a year does not shut out the honest one; none holds past a day. |
+| `a_wish_nobody_would_hold_is_refused_at_once` | After an answer dated an hour ahead, the next wish is refused and its reason said, rather than shown waiting. |
 | **`red_team_nobody_says_how_another_machine_stands`** | A row about a machine signed by another one changes nothing. |
 | **`red_team_a_wish_sealed_by_an_earlier_release_still_opens_as_its_own_kind`** | The two rows as 0.1.40 seals them open as what they are and as nothing else. |
 

@@ -9,4 +9,4 @@
     'Not changed: its disk can offer {size} at most.': 'Inchangé : son disque peut offrir {size} au plus.',
     'Not changed: for the files it keeps, it must offer at least {size}.': 'Inchangé : pour les fichiers qu’elle garde, elle doit offrir au moins {size}.',
     'It could not do what you asked.': 'Elle n’a pas pu faire ce que vous demandiez.',
-    'that machine does not let your other machines change it': 'cette machine ne laisse pas vos autres machines la changer',
+    'that machine does not let your other machines change it, or its clock is ahead': 'cette machine ne laisse pas vos autres machines la changer, ou son horloge avance',

@@ -9,4 +9,4 @@
     'Not changed: its disk can offer {size} at most.': '未更改：其磁盘最多可提供 {size}。',
     'Not changed: for the files it keeps, it must offer at least {size}.': '未更改：为保留其文件，至少需提供 {size}。',
     'It could not do what you asked.': '它无法完成您的请求。',
-    'that machine does not let your other machines change it': '该设备不允许您的其他设备更改它',
+    'that machine does not let your other machines change it, or its clock is ahead': '该设备不允许您的其他设备更改它，或其时钟过快',

@@ -3,17 +3,16 @@
 //! machines", and the daemon doing what was wished. Who may wish, and what a
 //! wish cannot do: [`itsanas_node::places::tending`].
 
+use std::path::Path;
+
 use clap::Subcommand;
 use itsanas_node::config::{Config, Tended, format_size, parse_size};
-use itsanas_node::places::tending::{
-    Answered, Change, LONGEST_PAUSE, Outcome, Stands, WISH_LIFE, Wish,
-};
+use itsanas_node::places::tending::{Answered, Change, LONGEST_PAUSE, Outcome, Stands, WISH_LIFE};
 use serde_json::{Value, json};
 
 use crate::cli::Command;
 use crate::control::{Control, MIN_PAUSE};
 use crate::error::{CliError, Result};
-use crate::failure::Failure;
 use crate::node::Node;
 use crate::terminal::{say, say_on};
 
@@ -47,7 +46,8 @@ pub(crate) enum TendAction {
 const ASKED: &str = "It does it the next time the two meet; the ask holds 24 hours.";
 
 /// Why a machine is not asked.
-const NOT_ALLOWED: &str = "that machine does not let your other machines change it";
+const NOT_ALLOWED: &str =
+    "that machine does not let your other machines change it, or its clock is ahead";
 
 /// `itsanas tend`; a choice goes into `config`, for the caller to keep.
 pub(crate) fn on(node: &Node, config: &mut Config, action: Option<&TendAction>) -> Result<()> {
@@ -109,39 +109,57 @@ pub(crate) fn stands(config: &Config, control: &Control, now: u64) -> Stands {
     }
 }
 
-/// Do what another machine wished here, if anything is, and answer it. The
-/// space offered goes into `config`, for the caller to keep.
-pub(crate) fn obey(node: &Node, config: &mut Config, now: u64) -> std::result::Result<(), Failure> {
+/// Do what another machine wished here, if anything is, then answer it: the
+/// answer leaves only once what was wished is kept, or the machine that asked
+/// would read that it is done for good. Returns whether the configuration
+/// changed.
+pub(crate) fn obey(node: &Node, now: u64) -> Result<bool> {
+    obey_keeping(node, now, Config::save)
+}
+
+fn obey_keeping(
+    node: &Node,
+    now: u64,
+    keep: impl FnOnce(&Config, &Path) -> Result<()>,
+) -> Result<bool> {
     let Some(wish) = node.wish_here(now)? else {
-        return Ok(());
+        return Ok(false);
     };
-    let offered = wish
+    let path = Node::config_path(&node.home);
+    let before = Config::load(&path)?;
+    // Turned off since this run read it.
+    if before.tended == Tended::Refused {
+        return Ok(false);
+    }
+    let mut config = before.clone();
+    let mut outcome = wish
         .change
         .offer
-        .map_or(Outcome::Done, |bytes| offer(node, config, bytes));
-    let paused = wish
-        .change
-        .pause
-        .is_none_or(|seconds| pause(node, seconds, now).is_ok());
-    let outcome = if paused { offered } else { Outcome::Failed };
+        .map_or(Outcome::Done, |bytes| offer(node, &mut config, bytes));
+    let changed = config != before;
+    if changed {
+        keep(&config, &path)?;
+    }
+    if let Some(seconds) = wish.change.pause
+        && pause(node, seconds, now).is_err()
+    {
+        outcome = Outcome::Failed;
+    }
     let control = Control::read(&node.home).unwrap_or_default();
-    let Wish {
-        asker, made_unix, ..
-    } = wish;
     node.say_stands(
-        stands(config, &control, now),
+        stands(&config, &control, now),
         Some(Answered {
-            asker,
-            made_unix,
+            asker: wish.asker,
+            made_unix: wish.made_unix,
             outcome,
         }),
     )?;
     println!(
         "{} asked this machine to change: {outcome:?}",
-        node.machine_name(&asker)
+        node.machine_name(&wish.asker)
     );
     crate::daemon::note_round(node);
-    Ok(())
+    Ok(changed)
 }
 
 /// Offer `bytes`, judged as the page of this machine would judge it.
@@ -166,10 +184,8 @@ fn offer(node: &Node, config: &mut Config, bytes: u64) -> Outcome {
             Err(_) => return Outcome::Failed,
         }
     }
-    match crate::space::pledge_into(node, config, bytes, 0) {
-        Ok(_) => Outcome::Done,
-        Err(_) => Outcome::Failed,
-    }
+    config.pledge_bytes = bytes;
+    Outcome::Done
 }
 
 /// Pause this machine for `seconds`, or resume it (0). A longer pause chosen

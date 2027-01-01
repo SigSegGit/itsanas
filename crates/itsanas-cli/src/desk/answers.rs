@@ -92,10 +92,6 @@ impl Ask {
             }
             "machines" => return Ok(crate::machines::to_json(node, now)?.to_string()),
             "tend.save" => return self.save_tending(node, config, now),
-            "tend.save.wish" => {
-                crate::tending::obey(node, config, now)?;
-                return Ok("{}".to_owned());
-            }
             "rooms" => return Ok(crate::rooms::to_json(node, now)?.to_string()),
             "rooms.save" => return self.save_rooms(node, now),
             "invitations" | "invitations.save" | "invited" => {

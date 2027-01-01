@@ -337,6 +337,14 @@ pub(super) fn gate(features: Features, path: &str, request: &Request) -> Option<
             features.remove_account,
             "way to remove or delete the account from here",
         ),
+        // Done beside a computer's rounds; a phone asks it of the others.
+        "/api/tend" => {
+            let form = json::parse_form(&request.body).unwrap_or_default();
+            (
+                features.advanced || field(&form, "allow").is_none(),
+                "machine without a screen to look after",
+            )
+        }
         // Sync now stays: it is what a phone's own button does.
         "/api/control" => {
             let form = json::parse_form(&request.body).unwrap_or_default();

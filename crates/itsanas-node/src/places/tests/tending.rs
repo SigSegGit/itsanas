@@ -210,6 +210,20 @@ fn red_team_a_wish_is_obeyed_once_and_none_from_the_future() {
     assert_eq!(kept.made_unix, heard.made_unix);
 }
 
+/// A NAS whose clock is an hour ahead answered: what is wished next would be
+/// dropped by everybody, and is refused rather than said to wait. Sabotage:
+/// keep it all the same.
+#[test]
+fn a_wish_nobody_would_hold_is_refused_at_once() {
+    let m = nas();
+    assert!(wish(&m, offers(2 * GB)));
+    let mut heard = m.laptop.wishes(*NOW).expect("read")[0];
+    heard.made_unix = *NOW + 3600;
+    answer(&m.phone, &heard, stands(true, GB));
+    assert!(exchange(&m.laptop, &m.phone));
+    assert!(!wish(&m, offers(3 * GB)), "said to wait, and dropped");
+}
+
 /// Another machine's word about the NAS is not the NAS's.
 #[test]
 fn red_team_nobody_says_how_another_machine_stands() {

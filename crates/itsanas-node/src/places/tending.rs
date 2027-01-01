@@ -218,7 +218,8 @@ impl Node {
 
     /// Wish `change` for `asked`, over what this machine already wishes for
     /// it and has no answer to. `Ok(false)` for this machine itself, one that
-    /// is not a live one of the account, or one that does not allow it.
+    /// is not a live one of the account, one that does not allow it, or one
+    /// whose clock is further ahead than [`SKEW`].
     ///
     /// # Errors
     ///
@@ -255,6 +256,10 @@ impl Node {
                 pause: change.pause.or(before.pause),
             },
         };
+        // The last answer came from a clock far ahead: nobody would hold this.
+        if !wish.holds(now, &known) {
+            return Ok(false);
+        }
         wishes.insert(*asked, (wish, self.seal_said(&wish)?));
         self.keep_wishes(&wishes)?;
         Ok(true)

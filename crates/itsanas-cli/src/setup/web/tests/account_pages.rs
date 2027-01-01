@@ -702,8 +702,8 @@ fn the_page_lists_the_duplicates_with_the_space_they_take() {
 }
 
 /// "My machines" shows how the NAS of the account stands, asks it for another
-/// offer, and says the ask waits; one that lets nobody is refused, and the
-/// switch of this machine is kept. Sabotage: leave the route out.
+/// offer, and says the ask waits; one that lets nobody is refused, and a
+/// phone cannot say it lets the others. Sabotage: leave the route out.
 #[test]
 fn my_machines_ask_a_nas_to_offer_more_and_say_it_waits() {
     use itsanas_node::places::tending::Stands;
@@ -747,8 +747,8 @@ fn my_machines_ask_a_nas_to_offer_more_and_say_it_waits() {
             said.status
         );
     }
-    let shown = read(&page.api("POST", "/api/tend", "allow=on"));
-    assert_eq!(shown["tended"], true);
+    // No daemon of a phone would do it.
+    assert_ne!(page.api("POST", "/api/tend", "allow=on").status, 200);
 }
 
 /// "Ask where it is now" asks another machine of the account and the list

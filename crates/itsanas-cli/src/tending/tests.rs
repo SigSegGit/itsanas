@@ -31,6 +31,12 @@ fn meet(from: &Node, to: &Node) {
         .expect("take");
 }
 
+/// What the daemon does beside its rounds, and the run it starts again on it.
+fn done(nas: &mut Node) {
+    obey(nas, itsanas_discover::now_unix()).expect("done");
+    nas.config = Config::load(&Node::config_path(&nas.home)).expect("load");
+}
+
 /// `form` asked from the laptop's page, done by the NAS, and what the
 /// laptop's page then shows of it.
 fn asked(laptop: &mut Node, nas: &mut Node, form: &[(&str, &str)]) -> Value {
@@ -39,7 +45,7 @@ fn asked(laptop: &mut Node, nas: &mut Node, form: &[(&str, &str)]) -> Value {
     form.push(("device", &id));
     Ask::new("tend.save", &form).on(laptop).expect("asked");
     meet(laptop, nas);
-    Ask::new("tend.save.wish", &[]).on(nas).expect("done");
+    done(nas);
     meet(laptop, nas);
     let now = itsanas_discover::now_unix();
     crate::machines::to_json(laptop, now).expect("shown")["tending"][&id].clone()
@@ -81,6 +87,39 @@ fn a_nas_offers_and_pauses_as_another_machine_asks_and_says_what_became_of_it() 
     let shown = asked(&mut laptop, &mut nas, &[("pause", "0")]);
     assert!(!Control::read(&nas.home).expect("read").pause_holds(now));
     assert_eq!(shown["paused"], false, "{shown}");
+}
+
+/// What was wished cannot be kept (a full disk): the machine that asked is not
+/// told that it is done, and the wish waits. Sabotage: answer before keeping.
+#[test]
+fn red_team_nothing_is_said_done_before_it_is_kept() {
+    let (_dir, laptop, nas) = two();
+    let change = Change {
+        offer: Some(GB),
+        pause: None,
+    };
+    ask(&laptop, &nas.store.device_id().to_string(), change).expect("ask");
+    meet(&laptop, &nas);
+    let now = itsanas_discover::now_unix();
+    let full = |_: &Config, _: &std::path::Path| Err(CliError::Usage("full".to_owned()));
+    assert!(obey_keeping(&nas, now, full).is_err());
+    meet(&laptop, &nas);
+    let (_, answered) = laptop.machines_tended().expect("read")[&nas.store.device_id()];
+    assert!(answered.is_none(), "said done, and not kept: {answered:?}");
+    assert!(nas.wish_here(now).expect("read").is_some(), "given up");
+    assert!(obey(&nas, now).expect("done"), "the disk has room again");
+}
+
+/// Less than now, on a disk that filled up since, is never refused.
+/// Sabotage: judge it as an offer that grows.
+#[test]
+fn a_nas_short_of_room_offers_less_when_asked() {
+    let (_dir, mut laptop, mut nas) = two();
+    nas.config.pledge_bytes = 99_999_999 * GB;
+    nas.save_config().expect("save");
+    let shown = asked(&mut laptop, &mut nas, &[("offerGb", "9999999")]);
+    assert_eq!(shown["answer"]["is"], "done", "{shown}");
+    assert_eq!(nas.config.pledge_bytes, 9_999_999 * GB);
 }
 
 /// The daemon does what was wished beside its rounds, and has its run start
@@ -131,7 +170,7 @@ fn red_team_a_pause_from_elsewhere_ends_and_does_not_shorten_the_persons() {
     let now = itsanas_discover::now_unix();
     assert!(laptop.wish(&id, month, now).expect("wish"));
     meet(&laptop, &nas);
-    Ask::new("tend.save.wish", &[]).on(&mut nas).expect("done");
+    done(&mut nas);
     let until = Control::read(&nas.home).expect("read").until;
     assert!(
         until.is_some_and(|end| end <= now + LONGEST_PAUSE + 60),

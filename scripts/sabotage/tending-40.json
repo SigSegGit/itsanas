@@ -8,7 +8,7 @@
     "itsanas-cli",
     "--lib",
     "--",
-    "tending"
+    "tend"
   ],
   "defences": {
     "tend: a machine that refuses obeys": {
@@ -52,9 +52,29 @@
       "dead": "known.get(asked)"
     },
     "tend: the daemon looks at no wish": {
-      "file": "crates/itsanas-cli/src/desk.rs",
-      "live": "            if tended.look(node, &one_change) {",
-      "dead": "            if false && tended.look(node, &one_change) {"
+      "file": "crates/itsanas-cli/src/desk/tended.rs",
+      "live": "        crate::tending::obey(node, now).unwrap_or_else(|why| {",
+      "dead": "        crate::tending::obey(node, 0).unwrap_or_else(|why| {"
+    },
+    "tend: said done though nothing was kept": {
+      "file": "crates/itsanas-cli/src/tending.rs",
+      "live": "        keep(&config, &path)?;",
+      "dead": "        let _ = keep(&config, &path);"
+    },
+    "tend: less is refused on a full disk": {
+      "file": "crates/itsanas-cli/src/tending.rs",
+      "live": "    if bytes > config.pledge_bytes {",
+      "dead": "    if bytes < u64::MAX {"
+    },
+    "tend: a wish nobody holds is said to wait": {
+      "file": "crates/itsanas-node/src/places/tending.rs",
+      "live": "        if !wish.holds(now, &known) {",
+      "dead": "        if !wish.holds(now, &known) && now == 0 {"
+    },
+    "tend: a phone says it lets the others": {
+      "file": "crates/itsanas-cli/src/setup/web/routing.rs",
+      "live": "                features.advanced || field(&form, \"allow\").is_none(),",
+      "dead": "                true,"
     }
   }
 }
