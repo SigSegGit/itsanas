@@ -886,6 +886,7 @@ window.I18N = {
     'Say apply or undo.': 'Dites apply ou undo.',
     'Nothing waits for an answer any more.': 'Plus rien n’attend de réponse.',
     'Choose a moment in the past.': 'Choisissez un moment passé.',
+    'That machine wrote nothing in this account.': 'Cette machine n’a rien écrit dans ce compte.',
     'Nothing was there at that time: choose a later date, or another folder.': 'Il n’y avait rien à ce moment-là : choisissez une date plus récente, ou un autre dossier.',
     'Offer more space': 'Offrir plus d\'espace',
     'Read a few files back now': 'Relire quelques fichiers maintenant',
