@@ -12,7 +12,7 @@
   "defences": {
     "recovery copy: said kept and never sent": {
       "file": "crates/itsanas-cli/src/setup/keys.rs",
-      "live": "    set_escrow_as(&identity.config, &identity.device, sealed, secrets.as_bytes())?;",
+      "live": "    set_escrow_as(\n        &identity.config,\n        &identity.device,\n        sealed,\n        secrets.as_bytes(),\n    )?;",
       "dead": "    let _ = (set_escrow_as, &identity, sealed, secrets.as_bytes());"
     },
     "recovery copy: removing it keeps it": {

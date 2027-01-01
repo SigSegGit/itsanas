@@ -67,7 +67,12 @@ pub(crate) fn recovery_copy(
     let secrets = Identity::secrets(home, &passphrase)?;
     let identity = Identity::open(home, &passphrase)?;
     let sealed = keep.then_some(passphrase.as_str());
-    set_escrow_as(&identity.config, &identity.device, sealed, secrets.as_bytes())?;
+    set_escrow_as(
+        &identity.config,
+        &identity.device,
+        sealed,
+        secrets.as_bytes(),
+    )?;
     Ok(if keep {
         "The recovery copy is kept. Another machine joins with the account's name and this passphrase."
     } else {

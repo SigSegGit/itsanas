@@ -107,13 +107,16 @@ fn red_team_a_recovery_copy_is_kept_and_taken_back_only_by_who_has_the_passphras
         assert_eq!(kept, Phase::Done, "{said}");
         assert!(opens(), "said to be kept, and nothing opens");
 
-        for route in ["/api/recovery-copy/remove", "/api/recovery-copy"] {
+        for route in ["/api/recovery-copy-off", "/api/recovery-copy"] {
             let (state, _) =
                 native_windows::mistaken_job(&home, dir.path(), route, &Seen::default());
             assert!(state.contains("\"phase\":\"failed\""), "{route}: {state}");
-            assert!(opens(), "{route}: somebody without the passphrase changed it");
+            assert!(
+                opens(),
+                "{route}: somebody without the passphrase changed it"
+            );
         }
-        assert_eq!(job("/api/recovery-copy/remove"), Phase::Done);
+        assert_eq!(job("/api/recovery-copy-off"), Phase::Done);
         assert!(!opens(), "said to be removed, and it still opens");
         drop(first);
     });

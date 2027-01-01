@@ -24,7 +24,7 @@
     $('st-forgot').addEventListener('click', forgot);
     $('st-words').addEventListener('click', function () { windowJob('/api/words', 'st-words', 'A window asks for your passphrase, then shows your 24 words.'); });
     $('st-copy').addEventListener('click', function () { windowJob('/api/recovery-copy', 'st-copy', 'A window asks for your passphrase.'); });
-    $('st-copy-remove').addEventListener('click', function () { windowJob('/api/recovery-copy/remove', 'st-copy-remove', 'A window asks for your passphrase.'); });
+    $('st-copy-remove').addEventListener('click', function () { windowJob('/api/recovery-copy-off', 'st-copy-remove', 'A window asks for your passphrase.'); });
     $('st-remove-check').addEventListener('click', removeCheck);
     $('st-remove-go').addEventListener('click', removeGo);
     $('st-remove-name').addEventListener('input', function () {
