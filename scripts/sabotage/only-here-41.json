@@ -1,0 +1,51 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-folder",
+    "-p",
+    "itsanas-cli",
+    "--",
+    "red_team_files",
+    "red_team_a_rush",
+    "red_team_rewritten"
+  ],
+  "defences": {
+    "only here: the files gone are deletes": {
+      "file": "crates/itsanas-folder/src/rush.rs",
+      "live": "            store.clear_local_state(path)?;\n        }\n        Held::done(root);",
+      "dead": "        }\n        Held::done(root);"
+    },
+    "only here: written back into the folder": {
+      "file": "crates/itsanas-folder/src/rush.rs",
+      "live": "        freed::add_many(root, freeing).map_err(|error| FolderError::io(root, error))?;",
+      "dead": "        let _ = freeing;"
+    },
+    "only here: what is kept here always goes": {
+      "file": "crates/itsanas-folder/src/rush.rs",
+      "live": "let freeing = always::without(root, gone.iter().map(String::as_str));",
+      "dead": "let freeing = gone.iter().map(String::as_str);"
+    },
+    "only here: an answer to files rewritten too": {
+      "file": "crates/itsanas-folder/src/rush.rs",
+      "live": "if answer == Answer::OnlyHere && held.changed() > 0 {",
+      "dead": "if answer == Answer::OnlyHere && held.changed() > usize::MAX - 1 {"
+    },
+    "only here: a rush that follows goes through": {
+      "file": "crates/itsanas-folder/src/lib.rs",
+      "live": "            _ => self.hold(store",
+      "dead": "            (_, Some(Answer::OnlyHere)) => None,\n            _ => self.hold(store"
+    },
+    "only here: status says nothing of what waits": {
+      "file": "crates/itsanas-cli/src/status.rs",
+      "live": "    held_line(node)\n        + &crate::unseen",
+      "dead": "    String::new()\n        + &crate::unseen"
+    },
+    "only here: a machine that waits is blamed": {
+      "file": "crates/itsanas-cli/src/agreement.rs",
+      "live": "        if found.is_confirmed() && !(waits && found.here == found.files) {",
+      "dead": "        if found.is_confirmed() && !(waits && found.here > found.files) {"
+    }
+  }
+}

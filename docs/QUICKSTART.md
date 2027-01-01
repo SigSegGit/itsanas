@@ -387,8 +387,8 @@ round wrote, and moving the vault, a backup and `convert-packs` are handed to
 the service.
 
 The others stop the service, ask the passphrase and start the service again:
-`sync` (`sync-now` asks the service for a round instead), `folder --confirm` and
-`--undo`, `scan`, `device forget`, `email`, `invite`, `register`, `coordinator`,
+`sync` (`sync-now` asks the service for a round instead), `folder --confirm`,
+`--undo` and `--only-here`, `scan`, `device forget`, `email`, `invite`, `register`, `coordinator`,
 `listen`, `announce`, `leave`, `rejoin`, `delete-account`, `doctor` and `gc`.
 
 If a peer has ever failed a storage challenge, `status` says so:
@@ -751,6 +751,13 @@ That is tested end to end in
 `a_host_relays_one_device_to_another_that_it_never_met`.
 
 ## When something goes wrong
+
+**You emptied the synced folder to make room, or a program did.** When more than half of it goes at
+once, nothing is deleted from your account: ITSaNAS waits for your answer, in Settings or by
+command. `itsanas folder --undo` puts the files back. `itsanas folder --only-here` keeps them in the
+account, on your other machines, and off this computer; `itsanas free PATH --keep` brings one back.
+`itsanas folder --confirm` deletes them everywhere. `itsanas status` opens with the question until it
+is answered.
 
 | Symptom | What it means |
 | --- | --- |

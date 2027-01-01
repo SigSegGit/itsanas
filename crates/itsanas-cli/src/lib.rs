@@ -509,11 +509,7 @@ fn own_command(home: &Path, instance: Option<&str>, command: Command) -> Result<
         Command::Versions { path, restore } => versions(home, &path, restore),
         Command::Private { action } => private::command::run(home, action),
         Command::Trash { action } => trash_command(home, action),
-        Command::Folder {
-            path,
-            confirm,
-            undo,
-        } => folder(home, path.as_deref(), confirm, undo),
+        command @ Command::Folder { .. } => folder(home, command),
         Command::Backup { action } => backup_command(home, action),
         Command::Email { action } => email_command(home, action),
         command @ (Command::CopyToKey { .. } | Command::Vault { .. }) => to_a_drive(home, command),

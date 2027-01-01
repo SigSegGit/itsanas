@@ -398,3 +398,81 @@ fn red_team_a_new_file_is_not_hidden_by_the_delete_of_the_one_before() {
         Some(&b"another"[..])
     );
 }
+
+/// A folder emptied to make room on this computer: once the person says so, no
+/// file leaves the account, none comes back here, and the next passes ask
+/// nothing. What is always kept here is written back, and a file deleted after
+/// the answer is an ordinary delete. Sabotages: read the files gone as deletes;
+/// clear the ledger without the record.
+#[test]
+fn red_team_files_taken_off_this_machine_alone_stay_in_the_account() {
+    let node = full_folder(60);
+    let root = node.store.root().to_owned();
+    let all: Vec<String> = (0..60).map(|n| format!("photos/{n}.jpg")).collect();
+    itsanas_store::always::add(&root, &all[0]).expect("always");
+    for path in &all[..50] {
+        std::fs::remove_file(node.folder.root().join(path)).expect("remove");
+    }
+    let pass = || node.folder.reconcile(&node.store, false).expect("pass");
+    assert_eq!(pass().held_deletions, 50);
+    assert!(Held::answer(&root, Answer::OnlyHere).expect("answer"));
+    assert_eq!(
+        Held::read(&root).expect("held").answer,
+        Some(Answer::OnlyHere)
+    );
+    // One more goes between the answer and the pass.
+    std::fs::remove_file(node.folder.root().join(&all[50])).expect("remove");
+
+    for _ in 0..2 {
+        let pass = pass();
+        assert_eq!(pass.held_deletions, 0);
+        assert!(pass.removed_from_store.is_empty(), "{pass:?}");
+    }
+    assert_eq!(Held::read(&root), None);
+    for path in &all {
+        assert!(node.store.stat(path).expect("stat").is_some(), "{path}");
+    }
+    let here = |n: usize| node.folder.root().join(&all[n]).exists();
+    assert!(here(0), "always kept here, and not written back");
+    assert!(!(1..=50).any(here), "written back into the folder");
+    assert!((51..60).all(here));
+    assert_eq!(itsanas_store::freed::list(&root).len(), 50);
+
+    std::fs::remove_file(node.folder.root().join(&all[55])).expect("remove");
+    assert_eq!(pass().removed_from_store, [all[55].clone()]);
+}
+
+/// A program that starts on the files left, once the person has answered about
+/// those gone, is held like any other. Sabotage: hold nothing in that pass.
+#[test]
+fn red_team_a_rush_that_follows_that_answer_is_held() {
+    let node = full_folder(100);
+    for n in 0..60 {
+        let path = node.folder.root().join(format!("photos/{n}.jpg"));
+        std::fs::remove_file(path).expect("remove");
+    }
+    let pass = || node.folder.reconcile(&node.store, false).expect("pass");
+    assert_eq!(pass().held_deletions, 60);
+    assert!(Held::answer(node.store.root(), Answer::OnlyHere).expect("answer"));
+    scramble(&node, 60, 90);
+    let pass = pass();
+    assert_eq!((pass.held_changes, pass.held_deletions), (30, 0));
+    assert!(pass.imported.is_empty() && pass.removed_from_store.is_empty());
+}
+
+/// Files rewritten are not "taken off this machine": that answer is refused
+/// while any waits, and the hold stands. Sabotage: take it.
+#[test]
+fn red_team_rewritten_files_are_not_answered_as_taken_off_this_machine() {
+    let node = full_folder(60);
+    scramble(&node, 0, 30);
+    for n in 30..50 {
+        let path = node.folder.root().join(format!("photos/{n}.jpg"));
+        std::fs::remove_file(path).expect("remove");
+    }
+    let pass = || node.folder.reconcile(&node.store, false).expect("pass");
+    assert_eq!(pass().held_changes, 30);
+    assert!(!Held::answer(node.store.root(), Answer::OnlyHere).expect("answer"));
+    assert_eq!(pass().held_changes, 30);
+    assert!(itsanas_store::freed::list(node.store.root()).is_empty());
+}

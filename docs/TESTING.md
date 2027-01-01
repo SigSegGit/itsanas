@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-30 — 3113 test functions across 59 binaries, 29 of them
-`#[ignore]`d, plus 2 doctests. 1706 are red-team tests.**
+**Last updated: 2026-12-30 — 3117 test functions across 59 binaries, 29 of them
+`#[ignore]`d, plus 2 doctests. 1710 are red-team tests.**
 
-**2829 of the 3113 tests have an entry of their own on this page** — an *entry*,
+**2833 of the 3117 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -183,14 +183,14 @@ guarantee and is not one.
 | `itsanas-policy` unit | 34 |
 | `itsanas-folder` unit | 46 |
 | `itsanas-folder` integration (`tests/folder.rs`) | 34 |
-| `itsanas-folder` many changes at once (`tests/rush.rs`) | 11 |
+| `itsanas-folder` many changes at once (`tests/rush.rs`) | 14 |
 | `itsanas-folder` names that differ by case (`tests/case.rs`) | 6 |
 | `itsanas-folder` what cannot be read (`tests/unreadable.rs`) | 5 |
 | `itsanas-folder` copies no log names (`tests/leftovers.rs`) | 1 |
 | `itsanas-folder` private folders (`tests/private.rs`) | 2 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 7 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 908 (3 `#[ignore]`d) |
+| `itsanas-cli` unit | 909 (3 `#[ignore]`d) |
 | `itsanas-android` unit | 38 |
 | `itsanas-ios` unit | 30 |
 | `itsanas-drive` unit | 41 |
@@ -238,8 +238,8 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `placement-audit` | where copies go, audits, reliability, release | 76 |
 | `ledger` | what several coordinators agree on | 93 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
-| `peers-sync` | two nodes over sockets, logs and convergence | 264 |
-| `local-store` | the index, packs, folders, the virtual drive, crash | 153 |
+| `peers-sync` | two nodes over sockets, logs and convergence | 265 |
+| `local-store` | the index, packs, folders, the virtual drive, crash | 156 |
 | `local-control` | setup, secrets, the control socket, the daemon, updates | 603 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
@@ -1920,7 +1920,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_the_only_copy_in_a_country_is_not_let_go`** | With copies kept in countries apart, a full host releases one only when its country has another. Sabotaged (`scripts/sabotage/countries.json`): red. |
 | **`red_team_a_choice_of_countries_holds_from_the_pull_that_brings_it`** | A choice made on another machine shuts out a host nobody asked about as soon as it is pulled, and "anywhere" lets it in again. Sabotaged (`scripts/sabotage/countries.json`): red. |
 
-# `itsanas-cli` — unit tests (908)
+# `itsanas-cli` — unit tests (909)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2956,6 +2956,7 @@ Two accounts on real nodes, met by hand. Plan: `scripts/sabotage/albums-36.json`
 | Test | What it proves |
 | --- | --- |
 | **`red_team_a_file_two_machines_show_otherwise_is_named_once_confirmed`** | Two machines that show the same are not asked again within the day; a file one shows otherwise is looked at again an hour later and only then said, by name, with which machine is wrong. Sabotaged (`scripts/sabotage/compared.json`): red. |
+| **`red_team_files_that_wait_for_an_answer_are_what_status_says`** | While files of the folder wait for a person, `status` opens with that and the commands that answer, and does not call the machine wrong for the copies it settles afterwards. Sabotaged (`scripts/sabotage/only-here-41.json`): red. |
 | **`red_team_only_a_machine_of_the_account_is_told_what_it_holds`** | A machine revoked, or whose logs end elsewhere, learns nothing of what the account holds, and one revoked is not asked. Sabotaged (`scripts/sabotage/compared.json`): red. |
 | **`red_team_a_machine_that_is_ahead_is_not_taken_for_one_that_lost_files`** | Something written on one machine alone, sealed or not, is no difference: nothing is noted, and it is looked at again at the next session. |
 | **`red_team_a_count_that_stopped_early_says_at_least`** | When more groups differ than are read, the count is said to be "at least", in the terminal and to the page; with one file it is one. Sabotaged (`scripts/sabotage/core-36.json`): red. |
@@ -4682,7 +4683,7 @@ Six bands of time zones, said by each machine of itself: a preference, never a f
 | `a_silent_unproven_or_absent_host_is_no_different_band` | A host that says no band, or that never passed an audit, covers none; one of another band not seen lately is not waited for. |
 | `a_copy_the_choice_is_kept_by_is_not_one_to_let_go` | The only copy of a band is needed while its loss would leave fewer bands than asked; a doubled one is not. |
 
-# `itsanas-folder` — unit tests (47)
+# `itsanas-folder` — unit tests (50)
 
 ## `steady` — a file taken while it is still being written (1)
 
@@ -4984,6 +4985,9 @@ copy a scrambled one. Past a number nobody changes by hand the pass holds them, 
 | --- | --- |
 | **`red_team_a_folder_rewritten_little_by_little_is_held`** | More than twenty files, and a quarter of the folder, rewritten within an hour are held even when each pass meets a few of them: the account keeps them as they were, every pass after holds them too, and a yes lets them through. Sabotaged (`scripts/sabotage/rush.json`): red. |
 | **`red_team_files_replaced_under_a_longer_name_are_held`** | Files replaced by others named after them (`a.jpg` by `a.jpg.locked`) are the same thing: the old names stay in the account and the new ones do not come. Sabotaged (`scripts/sabotage/rush.json`): red. |
+| **`red_team_files_taken_off_this_machine_alone_stay_in_the_account`** | A folder emptied to make room here: once the person says so no file leaves the account, none comes back into the folder, later passes ask nothing, what is always kept here is written back, and a file deleted afterwards is an ordinary delete. Sabotaged (`scripts/sabotage/only-here-41.json`): red. |
+| **`red_team_a_rush_that_follows_that_answer_is_held`** | Files rewritten between that answer and the next pass are held like any others. Sabotaged (`scripts/sabotage/only-here-41.json`): red. |
+| **`red_team_rewritten_files_are_not_answered_as_taken_off_this_machine`** | That answer is refused while a rewritten file waits, and the hold stands. Sabotaged (`scripts/sabotage/only-here-41.json`): red. |
 | **`red_team_ordinary_work_on_many_files_is_not_held`** | Dates that changed alone, twenty files edited, and many files moved are not held. Sabotaged (`scripts/sabotage/rush.json`): red. |
 | **`red_team_a_delete_waiting_for_a_yes_is_not_undone_by_the_next_pass`** | A delete made from the page or a command, on a machine that asks first, still waits for its yes after the next pass has met the plain copy. Sabotaged (`scripts/sabotage/audit-0-1-34.json`): red. |
 | `names_a_scan_leaves_out_do_not_read_as_files_gone` | A file whose name a scan leaves out (a `.DS_Store` of an old version) is not counted as gone: counted, it held every delete of the folder until somebody confirmed it. |

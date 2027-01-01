@@ -7,12 +7,15 @@
 # A version without its text is not released.
 
 [0.1.41]
+en Files you took off this computer to make room can stay in the account: the page asks, and nothing is deleted until then.
 en Installing asks whether your other machines may change the space this one offers, and pause it. No, unless you say so.
 en A NAS lets nobody change it from elsewhere until you choose it in its form.
 en A page of the documentation says what this choice opens, how to use it and how to end it.
+fr Les fichiers retirés de cet ordinateur pour faire de la place peuvent rester dans le compte : la page demande.
 fr L’installation demande si vos autres machines peuvent changer l’espace offert ici et la mettre en pause. Non par défaut.
 fr Un NAS ne se laisse régler d’ailleurs que si vous le choisissez dans son formulaire.
 fr Une page de la documentation dit ce que ce choix ouvre, comment s’en servir et comment y mettre fin.
+zh 为腾出空间而从本机移走的文件可以保留在账户中：页面会询问，在此之前不会删除任何内容。
 zh 安装时会询问是否允许您的其他设备更改本机提供的空间并暂停本机，默认不允许。
 zh 只有当您在 NAS 的表单中选择后，才能从别处更改它的设置。
 zh 文档中有一页说明此选项开放了什么、如何使用以及如何关闭。

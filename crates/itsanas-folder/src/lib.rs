@@ -176,7 +176,7 @@ impl Folder {
         let (views, recased) = self.look(store, deletions, &mut report)?;
         let Views {
             on_disk,
-            ledger,
+            mut ledger,
             paths,
             account,
         } = views;
@@ -192,6 +192,9 @@ impl Folder {
         };
         let asked = Held::read(store.root());
         let answer = asked.as_ref().and_then(|held| held.answer);
+        if answer == Some(Answer::OnlyHere) {
+            Self::only_here(store, &on_disk, &mut ledger)?;
+        }
         let hold = match (deletions, answer) {
             (Deletions::ApplyWhateverTheCount, _) | (_, Some(Answer::Apply)) => {
                 Self::let_through(store, now)?;
@@ -201,17 +204,16 @@ impl Folder {
             // to go back to ([`Undoing::begin`]) puts back what was there
             // before, then says [`Held::done`].
             (_, Some(Answer::Undo))
-                if asked.is_some_and(|held| Undoing::covers(store.root(), &held)) =>
+                if asked
+                    .as_ref()
+                    .is_some_and(|held| Undoing::covers(store.root(), held)) =>
             {
                 Self::before_undo(store, &on_disk, &ledger)?;
                 None
             }
             _ => self.hold(store, &on_disk, &ledger, &differing, now)?,
         };
-        if let Some(held) = &hold {
-            report.held_deletions = held.gone.len();
-            report.held_changes = held.rewritten.len();
-        }
+        report.holds(hold.as_ref());
 
         self.let_go_of_changed(store)?;
         let trashed = trash::list(store.root());

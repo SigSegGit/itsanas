@@ -8,7 +8,7 @@ use std::{
     path::Path,
 };
 
-use itsanas_store::{LocalState, Store, deletion};
+use itsanas_store::{LocalState, Store, always, deletion, freed, trash};
 
 use crate::{DiskFile, Folder, FolderError, ReconcileReport, Result, scan};
 
@@ -63,6 +63,8 @@ pub enum Answer {
     Apply,
     /// They are not: every file as it was before.
     Undo,
+    /// Those gone were taken off this machine alone: the account keeps them.
+    OnlyHere,
 }
 
 /// The files a pass holds, and since when.
@@ -102,6 +104,7 @@ impl Held {
             match what {
                 "since" => held.since = of.parse().ok()?,
                 "answer" if of == "apply" => held.answer = Some(Answer::Apply),
+                "answer" if of == "only-here" => held.answer = Some(Answer::OnlyHere),
                 "answer" => held.answer = Some(Answer::Undo),
                 "rewritten" => drop(held.rewritten.insert(of.to_owned())),
                 "gone" => drop(held.gone.insert(of.to_owned())),
@@ -118,6 +121,7 @@ impl Held {
         match self.answer {
             Some(Answer::Apply) => text.push_str("answer apply\n"),
             Some(Answer::Undo) => text.push_str("answer undo\n"),
+            Some(Answer::OnlyHere) => text.push_str("answer only-here\n"),
             None => {}
         }
         for (what, paths) in [
@@ -134,7 +138,8 @@ impl Held {
     }
 
     /// Say `answer` about what is held; the next pass acts on it. False when
-    /// nothing is held any more.
+    /// nothing is held any more, or when files were rewritten too: that those
+    /// were "taken off this machine" answers nothing.
     ///
     /// # Errors
     ///
@@ -144,6 +149,9 @@ impl Held {
         let Some(mut held) = Self::read(root) else {
             return Ok(false);
         };
+        if answer == Answer::OnlyHere && held.changed() > 0 {
+            return Ok(false);
+        }
         held.answer = Some(answer);
         held.write(root)?;
         Ok(true)
@@ -367,6 +375,41 @@ impl Folder {
                 store.clear_local_state(path)?;
             }
         }
+        Ok(())
+    }
+
+    /// Somebody emptied this folder to make room here: what is gone from the
+    /// disk is freed here ([`freed`]) and stays in the account. Every file gone,
+    /// not only those held when they answered: none is read as a delete. One
+    /// kept here always is written back instead.
+    ///
+    /// The record before the ledger, as [`Folder::free`] does: a crash between
+    /// the two leaves files that are held again, never a delete.
+    pub(crate) fn only_here(
+        store: &Store,
+        on_disk: &BTreeMap<String, DiskFile>,
+        ledger: &mut Vec<(String, LocalState)>,
+    ) -> Result<()> {
+        let root = store.root();
+        let mut trashed: BTreeSet<String> = trash::list(root).into_keys().collect();
+        trashed.extend(deletion::shared_known_here(store)?.into_keys());
+        let mut gone = Vec::new();
+        for (path, _) in &*ledger {
+            let left = !on_disk.contains_key(path) && !scan::is_ignored(path);
+            if left && !trashed.contains(path) && store.stat(path)?.is_some() {
+                gone.push(path.clone());
+            }
+        }
+        let freeing = always::without(root, gone.iter().map(String::as_str));
+        freed::add_many(root, freeing).map_err(|error| FolderError::io(root, error))?;
+        for path in &gone {
+            store.clear_local_state(path)?;
+        }
+        Held::done(root);
+        // What is left is looked at as in any pass: a program that rewrites
+        // files since the answer is still held.
+        let gone: BTreeSet<String> = gone.into_iter().collect();
+        ledger.retain(|(path, _)| !gone.contains(path));
         Ok(())
     }
 

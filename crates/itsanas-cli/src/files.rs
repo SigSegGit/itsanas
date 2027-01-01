@@ -589,7 +589,23 @@ pub(crate) fn trash_command(home: &Path, action: Option<deleting::TrashAction>) 
         .map_err(|failure| CliError::Usage(failure.message()))
 }
 
-pub(crate) fn folder(home: &Path, path: Option<&Path>, confirm: bool, undo: bool) -> Result<()> {
+pub(crate) fn folder(home: &Path, command: crate::cli::Command) -> Result<()> {
+    let crate::cli::Command::Folder {
+        path,
+        confirm,
+        undo,
+        only_here,
+    } = command
+    else {
+        return Ok(());
+    };
+    let path = path.as_deref();
+    let answer = [
+        (confirm, itsanas_folder::Answer::Apply),
+        (undo, itsanas_folder::Answer::Undo),
+        (only_here, itsanas_folder::Answer::OnlyHere),
+    ];
+    let answer = answer.into_iter().find_map(|(said, of)| said.then_some(of));
     let mut node = open(home)?;
 
     if path.is_none() {
@@ -598,7 +614,7 @@ pub(crate) fn folder(home: &Path, path: Option<&Path>, confirm: bool, undo: bool
             return Ok(());
         };
 
-        if confirm {
+        if answer == Some(itsanas_folder::Answer::Apply) {
             // Only here, and only because somebody typed it: this is the one
             // path that writes deletions a pass refused to write on its own.
             let folder = itsanas_folder::Folder::open(&configured)?;
@@ -614,18 +630,26 @@ pub(crate) fn folder(home: &Path, path: Option<&Path>, confirm: bool, undo: bool
                 );
             }
         }
-        if undo {
-            let answered =
-                itsanas_folder::Held::answer(node.store.root(), itsanas_folder::Answer::Undo);
+        if let Some(answer) = answer.filter(|answer| *answer != itsanas_folder::Answer::Apply) {
+            let answered = itsanas_folder::Held::answer(node.store.root(), answer);
             if !answered.map_err(|source| CliError::Io {
                 path: node.store.root().to_owned(),
                 source,
             })? {
-                println!("  no change is held: `itsanas rewind` goes back to any date.");
+                if answer == itsanas_folder::Answer::OnlyHere {
+                    println!(
+                        "  no file gone waits for that answer; rewritten ones take `--confirm` or `--undo`."
+                    );
+                } else {
+                    println!("  no change is held: `itsanas rewind` goes back to any date.");
+                }
                 return Ok(());
             }
             let folder = itsanas_folder::Folder::open(&configured)?;
             crate::daemon::reconciling::reconcile_once(&node, &folder, false);
+            if answer == itsanas_folder::Answer::OnlyHere {
+                println!("  they stay in the account and off this computer.");
+            }
         }
         return Ok(());
     }

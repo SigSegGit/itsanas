@@ -275,11 +275,19 @@ fn last(node: &Node, now: u64) -> Vec<(String, Found)> {
         .collect()
 }
 
+/// Whether files of the folder wait for the person. The conflict copies of an
+/// older version are settled after they answer, not before: what is asked of
+/// them is the answer, and it is said elsewhere.
+fn waits_for_an_answer(node: &Node) -> bool {
+    itsanas_folder::Held::read(node.store.root()).is_some_and(|held| held.answer.is_none())
+}
+
 /// What `status` opens with: a line for each machine that shows something else.
 pub(crate) fn lines(node: &Node, now: u64) -> String {
     let mut out = String::new();
+    let waits = waits_for_an_answer(node);
     for (machine, found) in last(node, now) {
-        if found.is_confirmed() {
+        if found.is_confirmed() && !(waits && found.here == found.files) {
             let _ = writeln!(out, "{}\n", line(&machine, &found));
         }
     }
@@ -302,11 +310,12 @@ pub(crate) fn same_line(node: &Node, now: u64) -> String {
 
 /// The same for the page.
 pub(crate) fn to_json(node: &Node, now: u64) -> Value {
+    let waits = waits_for_an_answer(node);
     let rows = last(node, now).into_iter();
     rows.map(|(machine, found)| {
         let mut row = found.to_json();
         row["machine"] = json!(machine);
-        row["confirmed"] = json!(found.is_confirmed());
+        row["confirmed"] = json!(found.is_confirmed() && !(waits && found.here == found.files));
         row
     })
     .collect()

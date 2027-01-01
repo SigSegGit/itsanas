@@ -598,6 +598,12 @@ pub(crate) enum Command {
         /// What they are now stays a version of each, so nothing is lost.
         #[arg(long, conflicts_with = "confirm")]
         undo: bool,
+        /// The files gone were taken off this computer alone, to make room.
+        ///
+        /// The account keeps them, on your other machines, and they stay off
+        /// this one: `itsanas free --keep` brings one back.
+        #[arg(long, conflicts_with_all = ["confirm", "undo"])]
+        only_here: bool,
     },
     /// Reconcile the synced folder with the store, once.
     ///

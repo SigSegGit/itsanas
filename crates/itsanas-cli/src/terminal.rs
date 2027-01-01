@@ -81,6 +81,7 @@ fn is_done_here(command: &Command) -> Option<bool> {
             path: None,
             confirm: false,
             undo: false,
+            only_here: false,
         } => Some(false),
         Command::Space {
             brief: false,
@@ -108,6 +109,7 @@ fn is_done_here(command: &Command) -> Option<bool> {
             path: Some(_),
             confirm: false,
             undo: false,
+            only_here: false,
         } => Some(true),
         _ => None,
     }
