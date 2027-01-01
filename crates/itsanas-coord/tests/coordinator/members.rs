@@ -169,8 +169,9 @@ fn a_member_s_device_list_includes_a_machine_that_has_gone_quiet() {
         let quiet = device(2);
         let withdrawn = device(3);
         let mut client = enrolled_member(address, "nicolas", &nicolas, &laptop);
-        claim_device(&mut client, &nicolas, &quiet, false, NOW);
-        claim_device(&mut client, &nicolas, &withdrawn, false, NOW);
+        for one in [&quiet, &withdrawn] {
+            claim_device(&mut dial(address, one, &nicolas), &nicolas, one, false, NOW);
+        }
         claim_device(&mut client, &nicolas, &withdrawn, true, NOW + 1);
 
         let presence = Presence {

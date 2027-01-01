@@ -468,6 +468,9 @@ fn red_team_unbinding_and_deleting_let_the_address_go() {
         vec![68; 96],
         "unbound: the passphrase alone again"
     );
+    receiver
+        .try_recv()
+        .expect("the address is told it was let go");
 
     bind_and_verify_at(&service, caller, &receiver, NOW + 61);
     directory.forget_account(&name).unwrap();

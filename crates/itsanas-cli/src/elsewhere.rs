@@ -312,7 +312,7 @@ mod tests {
                         .expect("write");
                 }
             };
-            for folder in ["notes", "team"] {
+            for folder in ["notes", "plans", "team"] {
                 write(&desk, folder);
             }
             let share = Share {
@@ -337,13 +337,13 @@ mod tests {
                 }
                 write(node, folder);
                 hand(node, &desk);
-                look(&desk, now_unix()).expect("look");
+                look(&desk, at + WINDOW).expect("look");
                 let found = waiting(&desk.home).into_iter();
                 found.map(|one| one.by).collect::<Vec<_>>()
             };
             assert!(rewrites(&first, "team").is_empty(), "what is shared");
             assert_eq!(rewrites(&first, "notes"), [id(&first)]);
-            assert_eq!(rewrites(&second, "notes"), [id(&second), id(&first)]);
+            assert_eq!(rewrites(&second, "plans"), [id(&second), id(&first)]);
             assert!(answered(&desk.home, &id(&first), now_unix()).expect("kept"));
             assert_eq!(waiting(&desk.home).len(), 1);
         });

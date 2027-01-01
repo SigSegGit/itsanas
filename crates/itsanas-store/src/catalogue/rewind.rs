@@ -690,22 +690,28 @@ mod tests {
             next_second();
             next_second()
         };
-        let first = write(&["a", "b"]);
-        write(&["c"]);
-        hand();
         let named = |since| {
             let of = |span| named_by(&store, &vault, away.device_id(), since, span);
             (of(1).expect("count"), of(3600).expect("count"))
         };
         let all = |files, at_once| Named { files, at_once };
-        // Nothing of it was here before.
-        assert_eq!(named(first - 3600), (all(3, 2), all(3, 3)));
-
-        let heard = write(&["d"]);
-        write(&["e"]);
-        next_second();
+        write(&["first"]);
         hand();
-        assert_eq!(named(heard), (all(2, 1), all(2, 2)));
+        let gone = next_second();
+        write(&["a", "b"]);
+        write(&["c"]);
+        hand();
+        assert_eq!(named(gone), (all(3, 2), all(3, 3)));
+
+        // Sealed apart, and the first of the two comes alone.
+        write(&["d"]);
+        let sealed = away.flush_segment().expect("flush").expect("sealed");
+        write(&["e"]);
+        write(&["f"]);
+        vault.put_segment(&sealed).expect("put");
+        let heard = next_second();
+        hand();
+        assert_eq!(named(heard), (all(2, 2), all(2, 2)));
     }
 
     /// What a file was and nobody here holds is left as it is, and said, never
