@@ -22,13 +22,9 @@ never for this file.
 
 **State now (2027-01-01).** Older: [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md). `news.txt`'s `[version]` must be the one released.
 
-- **0.1.38 is published (#544)**; #545 builds the phone application in the release workflow.
-- **In flight, 0.1.39:** what one machine did undone alone (`itsanas_store::changed_by`, `rewind --by`) and said
-  when it is many files (`elsewhere.rs`, plan `by-machine-39.json`); a verified address kept until the new code is
-  given (`directory/email.rs`, `email-39.json`); forged ends of a withdrawn log (`store/withdrawn.rs`,
-  `withdrawals.json`); what reaches a machine from outside (`doors-39.json`): an end only named holds the log
-  once, mails bounded by network, a machine enrolled by itself only, an unknown network called after a yes, a
-  received file marked on Windows, silent connections that make room on the page; the iPhone's home in no backup.
+- **0.1.39 is published (2027-01-01, #546)**, the phone application built by the release workflow for the first time.
+- **In flight, 0.1.40:** a press on a file whose row changes under the finger is kept (`FileRows.kt`, `RowPressTest`);
+  the iPhone application says the version it is (`check-news.py`).
 - **Last passes:** those of 2026-12-24 to 27 are in the archive. Rodin on the roadmap, 2026-12-22 (#526). Two red teams on the 0.1.36 diff, 2026-12-28 (fifteen defects: thirteen fixed, two in §9), one on the 0.1.37 diff (four, all fixed). Three on the 0.1.38 diff, 2026-12-30 (thirteen, then eleven, then six in the fixes, all fixed), one on what was added to it (six, all fixed), and one on the private folders (eleven, all fixed); then a pass by nine readers who have the code and want to break it, 2026-12-30, whose findings are fixed here or in the owner's private notes, and a red team on those fixes; a last one on the finished diff, 2026-12-31 (ten, fixed). One on the 0.1.39 diff, 2027-01-01 (ten: seven fixed, one no defect, two in the owner's private notes). Rodin on the state of things, 2026-12-30. Next: Rodin after ten merged pull requests.
 - **Waits for people:** Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and

@@ -42,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -168,6 +169,8 @@ internal fun FileRow(
     onLook: (() -> Unit)? = null,
 ) {
     val tapped = onLook ?: onOpen
+    val pressed by rememberUpdatedState(onChoose)
+    val tap by rememberUpdatedState(if (selecting) onChoose else tapped)
     val choose = stringResource(R.string.photo_pick)
     val opening = stringResource(if (file.within) R.string.file_open else R.string.file_fetch)
     val context = LocalContext.current
@@ -177,8 +180,9 @@ internal fun FileRow(
             .padding(horizontal = 12.dp, vertical = 4.dp)
             .testTag("file-row")
             // A tap opens the file, a long press chooses it; once one is chosen, a tap chooses or drops another.
-            .pointerInput(selecting, file, onLook != null) {
-                detectTapGestures(onLongPress = { onChoose() }, onTap = { if (selecting) onChoose() else tapped() })
+            // Kept through a change of the file under the finger: started again, it lost the press.
+            .pointerInput(file.path) {
+                detectTapGestures(onLongPress = { pressed() }, onTap = { tap() })
             }
             // The same without a finger: TalkBack does only what a row says it can.
             .semantics(mergeDescendants = true) {

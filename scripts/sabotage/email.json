@@ -18,8 +18,8 @@
     },
     "email: a recovery code opens twice": {
       "file": "crates/itsanas-coord/src/directory/email.rs",
-      "live": "    if SecretBytes::new(waiting.hash) == SecretBytes::new(*hash) {\n        *pending = None;",
-      "dead": "    if SecretBytes::new(waiting.hash) == SecretBytes::new(*hash) {"
+      "live": "            if right {\n                codes.remove(owner.as_bytes().as_slice())?;",
+      "dead": "            if right {\n                let _ = &mut codes;"
     },
     "email: one purpose spends the whole day": {
       "file": "crates/itsanas-coord/src/mail.rs",
