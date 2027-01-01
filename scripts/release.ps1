@@ -39,6 +39,8 @@ param(
     [securestring] $Passphrase,
     # The commit of main somebody read: unattended, no other is released.
     [string] $Commit = '',
+    # Build the Android application on this PC rather than take the workflow's.
+    [switch] $Local,
     [string] $Repo = $(if ($env:ITSANAS_REPO) { $env:ITSANAS_REPO } else { 'SigSegGit/itsanas' })
 )
 
@@ -209,4 +211,4 @@ if (-not (Wait-ReleaseRun -Run $run -Repo $Repo)) {
 
 Say "Signing and publishing $tag"
 [console]::Beep(880, 300); [console]::Beep(1320, 300)
-& (Join-Path $PSScriptRoot 'sign-release.ps1') -Tag $tag -Commit $head -Repo $Repo -Unattended:$Unattended -Passphrase $Passphrase
+& (Join-Path $PSScriptRoot 'sign-release.ps1') -Tag $tag -Commit $head -Repo $Repo -Local:$Local -Unattended:$Unattended -Passphrase $Passphrase

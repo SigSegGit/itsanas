@@ -71,7 +71,7 @@ this key. It turns on the PR's auto-merge and waits until GitHub has merged it, 
 version `Cargo.toml` says, deletes a tag of that version left on another
 commit and its draft, waits for the workflow (a job no runner took, as GitHub's Mac runners
 sometimes leave one, runs again, three times at most; a job that failed stops
-it), then runs `sign-release.ps1`:
+it; the Android application excepted, which the signing PC then builds), then runs `sign-release.ps1`:
 the only questions come at the end, after a beep. The steps by hand:
 
 1. Bump `version` under `[workspace.package]` in `Cargo.toml`, merge.
@@ -108,6 +108,11 @@ says which commit they read the changes of. `sign-release.ps1 -Unattended` then 
 publishes without the question. `keygen` never reads the variable, and an
 unattended run with no key file stops: a key is made by hand. Close the
 window afterwards; the variable goes with it.
+
+**The Android application** is built by the workflow too, unsigned, and
+`sign-release.ps1` signs it with the key only this PC holds. `-Local`, given to
+`release.ps1` or `sign-release.ps1`, builds it on this PC instead (about ten
+minutes); so does a release whose workflow has none.
 
 5. Last, `sign-release.ps1` runs `scripts\mirror-release.ps1`, which copies
    the published release to the **mirror**: `releases/` on the official

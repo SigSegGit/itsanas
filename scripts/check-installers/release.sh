@@ -258,6 +258,8 @@ STUB
     mkdir -p "$signbed/built"
     printf 'linux binary\n' > "$signbed/draft/itsanas-x86_64-unknown-linux-gnu"
     cp "$signbed/draft/itsanas-x86_64-unknown-linux-gnu" "$signbed/built/"
+    # The phone's application, which the workflow keeps and no draft holds.
+    echo unsigned > "$signbed/built/app-release-unsigned.apk"
     "$tool" manifest --version 0.2.0 --dir "$signbed/draft" >/dev/null
     sign_ok=1
     # Without the terminal of whoever runs this check: the question is read

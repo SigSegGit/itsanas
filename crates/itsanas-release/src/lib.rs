@@ -453,6 +453,8 @@ pub fn check_draft(dir: &Path, tag: &str) -> Result<Manifest> {
 /// `apk_is_ours` says the application in the draft is about to be built again
 /// and replaced: otherwise nothing says where one came from. A line that
 /// changes the key nodes trust is written by no workflow either.
+///
+/// The application the workflow built is unsigned: no draft has it as it is.
 pub fn check_same_as_built(dir: &Path, run: &Path, apk_is_ours: bool) -> Result<usize> {
     let path = dir.join("manifest.txt");
     let text = std::fs::read_to_string(&path)
@@ -476,7 +478,9 @@ pub fn check_same_as_built(dir: &Path, run: &Path, apk_is_ours: bool) -> Result<
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         name.starts_with("ITSaNAS-") && !(apk_is_ours && name.ends_with("-Android.apk"))
     });
-    let (drafted, built) = (hashes(drafted)?, hashes(files_under(run, 2)?)?);
+    let mut kept = files_under(run, 2)?;
+    kept.retain(|path| !path.to_string_lossy().ends_with("-unsigned.apk"));
+    let (drafted, built) = (hashes(drafted)?, hashes(kept)?);
     for (name, hash) in &drafted {
         if !built.iter().any(|(_, built)| built == hash) {
             return Err(ReleaseError::WrongContent { name: name.clone() });

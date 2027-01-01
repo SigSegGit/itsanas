@@ -97,7 +97,12 @@ android {
             // different things, so the build says which one out loud rather
             // than leaving somebody to discover it when Play rejects the
             // upload.
-            signingConfig = if (hasReleaseKey) {
+            //
+            // `-Punsigned` leaves it unsigned: the release workflow builds it,
+            // and the PC that holds the key signs it (scripts/build-apk.sh).
+            signingConfig = if (hasProperty("unsigned")) {
+                null
+            } else if (hasReleaseKey) {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")

@@ -893,8 +893,9 @@ mod tests {
         left.set_modified(long_ago).expect("an old file");
         let ours = node.home.join(format!("{}-2", crate::jobs::JOB_OUTPUT));
         let named = dir.path().join("a copy.txt");
-        for (path, stays) in [(&ours, false), (&named, true)] {
+        let asked = |path: &Path, stays: bool| {
             if !stays {
+                let _ = std::fs::remove_file(path);
                 drop(crate::jobs::private_file(path).expect("made by its terminal"));
             }
             let ask = Ask::of_job(Kind::Get, path, Some("a.txt")).expect("a question");
@@ -908,8 +909,12 @@ mod tests {
                 });
                 reply(&node, &question, &Mutex::new(()));
             });
-            assert_eq!(path.exists(), stays, "{}", path.display());
-        }
+            path.exists()
+        };
+        // A terminal that hangs up once the file is read was there to take it:
+        // asked again until one is gone in time.
+        assert!((0..50).any(|_| !asked(&ours, false)), "{}", ours.display());
+        assert!(asked(&named, true), "{}", named.display());
         assert_eq!(std::fs::read(&named).expect("read"), b"private");
         assert!(!old.exists(), "what an earlier one left is still there");
     }

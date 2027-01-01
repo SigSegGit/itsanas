@@ -67,9 +67,11 @@ updates itself from there (built 2026-10-31, `Updater.kt`):
   the size and both hashes the signature covers (`checkApk`), and hands it to
   Android's installer. Android asks the person, and installs only an APK
   signed with **the same key as the installed one**.
-- The release carries the APK because `sign-release.ps1` builds it on
-  Nicolas's PC, where the key is, after checking the draft and before signing
-  (`-NoApk` leaves it out). It is in the manifest as target `android-apk`, file
+- The release carries the APK because `sign-release.ps1` signs, on Nicolas's
+  PC, where the key is, the one the release workflow built
+  (`.github/workflows/android-release.yml`), after checking the draft and
+  before signing the manifest. `-Local` builds it there instead; `-NoApk`
+  leaves it out. It is in the manifest as target `android-apk`, file
   `ITSaNAS-<version>-Android.apk`, the one a person downloads too. Up to 0.1.26
   it was `itsanas-android-apk`: a phone on one of those finds no update and
   installs the new APK by hand once, over the old one.

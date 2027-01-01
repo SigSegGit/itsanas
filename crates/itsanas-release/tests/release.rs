@@ -410,6 +410,10 @@ fn red_team_a_draft_rewritten_with_its_manifest_is_not_what_was_built() {
     fs::copy(r.dir.0.join(setup), run.0.join("setup-exe").join(setup)).unwrap();
     // Built where the key is: no run has it.
     fs::write(r.dir.0.join("ITSaNAS-0.2.0-Android.apk"), b"apk").unwrap();
+    // What the workflow built of it is unsigned: no draft holds that.
+    let unsigned = run.0.join("android-unsigned");
+    fs::create_dir_all(&unsigned).unwrap();
+    fs::write(unsigned.join("app-release-unsigned.apk"), b"unsigned").unwrap();
     let files = r.manifest.files.len() + 1;
     assert_eq!(check_same_as_built(&r.dir.0, &run.0, true), Ok(files));
     // Not built again next: nothing says where that one came from.

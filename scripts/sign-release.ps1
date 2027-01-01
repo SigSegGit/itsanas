@@ -48,6 +48,10 @@
     out here. The tag has to be on it, before the build is looked at and again
     before the signature: a tag is moved by whoever holds a GitHub token.
 
+.PARAMETER Local
+    Build the Android application here (about ten minutes) rather than sign the
+    one the workflow built. Done without asking when its run has none.
+
 .PARAMETER CheckKeyOnly
     Unattended, and only check that the passphrase opens the release key.
 #>
@@ -59,6 +63,7 @@ param(
     # Leave the Android application out of this release (a PC without the
     # Android SDK). Phones then see no update until the next one carries it.
     [switch] $NoApk,
+    [switch] $Local,
     [switch] $Unattended,
     [switch] $CheckKeyOnly,
     [switch] $CheckOnly,
@@ -249,10 +254,11 @@ try {
     $lines = Get-Content -LiteralPath $manifest
     $version = ($lines | Where-Object { $_ -like 'version *' } | Select-Object -First 1) -replace '^version ', ''
 
-    # The Android application, built here and not by the release workflow:
+    # The Android application, signed here and not by the release workflow:
     # Android installs an update only when it is signed with the same key as
     # the installed app, and that key lives on this PC alone
-    # (docs/ANDROID-RELEASE.md). Added to the manifest only after `check`
+    # (docs/ANDROID-RELEASE.md). The workflow built it, or this PC does
+    # (-Local). Added to the manifest only after `check`
     # above found every desktop binary identical to the workflow's manifest,
     # so rewriting the manifest here measures nothing that was not already
     # checked; the APK is then signed with everything else.
@@ -261,7 +267,13 @@ try {
         if ($cargoVersion -ne $version) {
             Stop-Plain "this checkout is $cargoVersion and the draft is ${version}: switch to the tag's commit (git switch --detach $Tag), or pass -NoApk"
         }
-        Write-Host "Building the Android application $version (a few minutes)..."
+        $unsigned = $(if (-not $Local) { Get-ChildItem -LiteralPath $kept -Recurse -File -Filter '*-unsigned.apk' | Select-Object -First 1 })
+        if ($unsigned) {
+            Write-Host "Signing the Android application $version the workflow built..."
+        } else {
+            if (-not $Local) { Write-Host "Run $run has no Android application: it is built here." }
+            Write-Host "Building the Android application $version (a few minutes)..."
+        }
         # Git's own bash, found by its path: under PowerShell a bare `bash` is
         # WSL's (System32\bash.exe), which on 2026-10-31 ate the backslashes of
         # the script's path and found nothing to run. Forward slashes for the
@@ -275,13 +287,16 @@ try {
         if (-not $gitBash) { Stop-Plain 'Git Bash (bash.exe of Git for Windows) was not found: install Git for Windows, or pass -NoApk' }
         # Refused without the key of the published ones, which a worktree has not.
         $env:ITSANAS_PUBLISH = '1'
-        try { & $gitBash ((Join-Path $checkout 'scripts/build-apk.sh').Replace('\', '/')) release }
+        $signed = Join-Path $work "ITSaNAS-$version-Android.apk"
+        $build = $(if ($unsigned) { @('sign', $unsigned.FullName.Replace('\', '/'), $signed.Replace('\', '/')) } else { @('release') })
+        try { & $gitBash ((Join-Path $checkout 'scripts/build-apk.sh').Replace('\', '/')) @build }
         finally { Remove-Item Env:ITSANAS_PUBLISH }
-        if ($LASTEXITCODE -ne 0) { Stop-Plain 'the Android application did not build (the reason is just above): fix it, or pass -NoApk; nothing was signed' }
-        $apk = Join-Path $checkout 'android/app/build/outputs/apk/release/app-release.apk'
+        if ($LASTEXITCODE -ne 0) { Stop-Plain 'the Android application was not made (the reason is just above): fix it, or pass -NoApk; nothing was signed' }
         # One file, named for the program, the platform and the version: the
         # one a person downloads and the one the phones' updater fetches.
-        Copy-Item -LiteralPath $apk -Destination (Join-Path $work "ITSaNAS-$version-Android.apk")
+        if (-not $unsigned) {
+            Copy-Item -LiteralPath (Join-Path $checkout 'android/app/build/outputs/apk/release/app-release.apk') -Destination $signed
+        }
         Invoke-ReleaseTool @('manifest', '--version', $version, '--dir', $work)
         if ($LASTEXITCODE -ne 0) { Stop-Plain 'the manifest could not take the Android application: nothing was signed' }
         & gh release upload $Tag -R $Repo (Join-Path $work "ITSaNAS-$version-Android.apk") $manifest --clobber
@@ -311,6 +326,12 @@ try {
     Invoke-ReleaseTool $same
     if ($LASTEXITCODE -ne 0) {
         Stop-Plain "what is about to be signed is not what the workflow built (the reason is just above): nothing was signed"
+    }
+    if (-not $NoApk -and $unsigned) {
+        $twin = Get-ChildItem -LiteralPath $again -Recurse -File -Filter $unsigned.Name | Select-Object -First 1
+        if (-not $twin -or (Get-FileHash -LiteralPath $twin.FullName).Hash -ne (Get-FileHash -LiteralPath $unsigned.FullName).Hash) {
+            Stop-Plain 'the Android application signed here is not the one the workflow built: nothing was signed'
+        }
     }
     # And the manifest itself, which is what the signature is of.
     Invoke-ReleaseTool @('check', '--dir', $work, '--tag', $Tag)

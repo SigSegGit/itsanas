@@ -114,6 +114,13 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # The phone application, which only the PC holding Android's key can sign:
+  # not in the draft, kept by this run for scripts/sign-release.ps1.
+  android:
+    name: Android
+    needs: version
+    uses: ./.github/workflows/android-release.yml
+
   # The clickable Windows installer, around the release's own binary (so an
   # install from it updates itself like one from get.ps1). Inno Setup is on
   # the windows-latest image; installed if it is not.
