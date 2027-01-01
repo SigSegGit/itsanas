@@ -319,6 +319,53 @@ fn red_team_an_address_is_verified_by_its_code_only() {
     ));
 }
 
+/// THE ATTACK: whoever holds one machine types any address, and the verified
+/// one is gone before the new one proved anything: a recovery asks no code any
+/// more. Until the code is given back the first stays, here and at another
+/// coordinator; then it is told. Sabotages: let it go at once; say nothing.
+#[test]
+fn red_team_an_address_only_typed_takes_the_place_of_no_verified_one() {
+    let directory = directory();
+    let (name, caller) = member_with_escrow(&directory, 68);
+    let owner = user(68).user_id();
+    let (outbox, receiver) = Outbox::new();
+    let service = CoordService::new(&directory).with_outbox(&outbox);
+    bind_and_verify(&service, caller, &receiver);
+    let bind = Request::BindEmail {
+        address: Some("new@mail.example".to_owned()),
+    };
+    let at = NOW + 120;
+    assert_eq!(ask_at(&service, &bind, caller, at), Response::Done);
+    let code = code_in(&receiver);
+    let held = || directory.email_of(owner).unwrap();
+    let first = Some(("Owner@Mail.example".to_owned(), true));
+    assert_eq!(held(), first, "an address nobody confirmed took its place");
+    let plain = Request::GetEscrow { username: name };
+    assert_ne!(escrow(&service, &plain), vec![68; 96], "no code was asked");
+    assert_eq!(
+        directory.owner_of_email("owner@mail.example").unwrap(),
+        Some(owner)
+    );
+    assert_eq!(directory.owner_of_email("new@mail.example").unwrap(), None);
+    let wrong = Request::ConfirmEmail {
+        code: "no code".to_owned(),
+    };
+    let refused = ask_at(&service, &wrong, caller, at);
+    assert!(matches!(refused, Response::Refused(_)), "{refused:?}");
+    assert_eq!(held(), first);
+
+    let confirm = Request::ConfirmEmail { code };
+    assert_eq!(ask_at(&service, &confirm, caller, at + 1), Response::Done);
+    assert_eq!(held(), Some(("new@mail.example".to_owned(), true)));
+    assert_eq!(
+        directory.owner_of_email("owner@mail.example").unwrap(),
+        None
+    );
+    let told = receiver.try_recv().expect("the first address is told");
+    assert_eq!(told.to, "Owner@Mail.example");
+    assert!(!told.text.contains("new@"), "{}", told.text);
+}
+
 #[test]
 fn red_team_a_verified_address_names_one_account() {
     let directory = directory();
@@ -421,6 +468,9 @@ fn red_team_unbinding_and_deleting_let_the_address_go() {
         vec![68; 96],
         "unbound: the passphrase alone again"
     );
+    receiver
+        .try_recv()
+        .expect("the address is told it was let go");
 
     bind_and_verify_at(&service, caller, &receiver, NOW + 61);
     directory.forget_account(&name).unwrap();
@@ -499,4 +549,23 @@ fn red_team_a_code_held_back_does_not_replace_the_one_already_mailed() {
         Response::Done,
         "the code already mailed stopped working"
     );
+}
+
+/// THE ATTACK: whoever holds a machine of the account lets the address go, then
+/// gives another: nothing was replaced, and nobody was told. Sabotage: say
+/// nothing of an address let go.
+#[test]
+fn red_team_an_address_let_go_is_told() {
+    let directory = directory();
+    let (_, caller) = member_with_escrow(&directory, 71);
+    let (outbox, receiver) = Outbox::new();
+    let service = CoordService::new(&directory).with_outbox(&outbox);
+    let let_go = Request::BindEmail { address: None };
+    ask(&service, &let_go, caller);
+    assert!(receiver.try_recv().is_err(), "there was none");
+    bind_and_verify(&service, caller, &receiver);
+    assert_eq!(ask(&service, &let_go, caller), Response::Done);
+    let told = receiver.try_recv().expect("nobody is told");
+    assert_eq!(told.to.to_lowercase(), "owner@mail.example");
+    assert!(told.text.contains("removed"), "{}", told.text);
 }

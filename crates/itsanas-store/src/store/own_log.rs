@@ -54,6 +54,9 @@ pub(super) struct OwnLog {
     alone_since: Option<u64>,
     /// When this disk was seen to have been put back, as the index has it.
     put_back: Option<u64>,
+    /// Those that named an end unknown here, as the index has them: each holds
+    /// the log once, until what it named is shown.
+    doubted: BTreeSet<DeviceId>,
     /// Whether another machine was met at all.
     met: bool,
     /// Those that hold this log, and no more of it than is here.
@@ -70,6 +73,7 @@ impl OwnLog {
         Ok(Self {
             put_back: index.put_back_at()?,
             alone_since: index.alone_since()?,
+            doubted: index.doubted()?,
             ..Self::default()
         })
     }
@@ -403,6 +407,20 @@ impl Store {
         if self.sealed_again(after)? {
             return Ok(());
         }
+        // Anybody can name an id: a machine taken over held this one's log for
+        // as long as it asked. The first time it may be true, and whoever can
+        // show that end may be off.
+        if self.is_put_back()? {
+            return Ok(());
+        }
+        let doubted = {
+            let mut own = self.own_log()?;
+            if !own.doubted.insert(peer) {
+                return Ok(());
+            }
+            own.doubted.clone()
+        };
+        self.index.note_doubted(&doubted)?;
         self.note_put_back(Some(now_unix()))
     }
 
@@ -461,7 +479,12 @@ impl Store {
             for body in &bodies {
                 self.note_counted(&body.entries)?;
             }
-            self.own_log()?.put_back = Some(now);
+            let mut own = self.own_log()?;
+            own.put_back = Some(now);
+            // It was true: whoever said it is heard again another time.
+            own.doubted.clear();
+            drop(own);
+            self.index.note_doubted(&BTreeSet::new())?;
         }
         Ok(taken)
     }
@@ -734,6 +757,44 @@ mod tests {
             let since = store.index.alone_since().expect("read").expect("a date");
             assert!(now_unix().abs_diff(since) < 60, "dated {since}");
         }
+    }
+
+    /// A disk put back is told an end it does not know by a phone, which cannot
+    /// show it, and the one that can is off: it waits the three days. THE ATTACK:
+    /// a machine of the account names one nobody has, over and over, so that
+    /// this one never sends what it writes: once. Sabotages: wait an hour;
+    /// forget who named one.
+    #[test]
+    fn red_team_an_end_only_named_holds_the_log_for_days_and_once() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let other = DeviceKeys::from_seed(&SecretBytes::new([9; 32])).device_id();
+        let asked = |store: &Store, byte| {
+            let unknown = ObjectId::from_bytes([byte; 32]);
+            store
+                .note_log_asked(other, Some(&unknown), false)
+                .expect("asked");
+        };
+        let store = held(dir.path());
+        store.admit_member(&other, false).expect("a member");
+        store.note_log_compared(other, true).expect("met");
+        assert!(!store.log_waits().expect("read"));
+        asked(&store, 1);
+        let at = store.index.put_back_at().expect("read").expect("a date");
+        assert!(now_unix().abs_diff(at) < 60, "dated {at}");
+        let ended = |hours: u64| {
+            let at = now_unix() - hours * 3600;
+            store.index.note_put_back(Some(at)).expect("note");
+            store.own_log().expect("own").put_back = Some(at);
+            !store.is_put_back().expect("read")
+        };
+        assert!(!ended(60), "the one that can show it was off two days");
+        assert!(ended(73));
+        drop(store);
+
+        let store = held(dir.path());
+        store.note_log_compared(other, true).expect("met");
+        asked(&store, 2);
+        assert!(!store.log_waits().expect("read"), "held again on a word");
     }
 
     /// A machine withdrawn from the account, lost or with its keys replaced, once

@@ -330,6 +330,9 @@ const META_APPLIED_WITHOUT: &str = "applied_without";
 const META_OWN_UNREAD: &str = "own_log_unread";
 /// When this disk was seen to have been put back to an older image.
 const META_PUT_BACK: &str = "put_back";
+
+/// The machines that named an end of this log nobody here knows, 32 bytes each.
+const META_DOUBTED: &str = "log_doubted";
 /// Since when this device seals nothing without having met a machine that knows
 /// its log ([`crate::Store::hold_log`]).
 const META_ALONE: &str = "log_held_since";

@@ -128,6 +128,8 @@ pub fn sync_node_within(node: &Node, metadata_only: bool, now: u64, limits: Limi
     if let Some(rate) = totals.rate {
         crate::left_to_send::note_rate(&node.home, rate, now);
     }
+    // Looked at again after the next round, when it cannot be read.
+    let _ = crate::elsewhere::look(node, now);
     let changed = changes(&before, &versions(node));
     Ok(serde_json::json!({
         "new": changed["new"],

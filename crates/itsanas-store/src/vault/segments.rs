@@ -224,11 +224,26 @@ impl Vault {
         &self,
         owner: UserId,
         device: DeviceId,
+        visit: impl FnMut(SegmentEnvelope) -> bool,
+    ) -> Result<()> {
+        self.each_segment_from(owner, device, 0, visit)
+    }
+
+    /// [`Self::each_segment`] from the one at `first`, counted from 0.
+    ///
+    /// # Errors
+    ///
+    /// If the vault cannot be read.
+    pub fn each_segment_from(
+        &self,
+        owner: UserId,
+        device: DeviceId,
+        first: u64,
         mut visit: impl FnMut(SegmentEnvelope) -> bool,
     ) -> Result<()> {
         let txn = self.db.begin_read()?;
         let table = txn.open_table(SEGMENTS)?;
-        let start = segment_key(owner, device, 0);
+        let start = segment_key(owner, device, first);
         let end = segment_key(owner, device, u64::MAX);
         for row in table.range(start.as_slice()..=end.as_slice())? {
             if !visit(SegmentEnvelope::decode(row?.1.value())?) {
@@ -284,6 +299,19 @@ impl Vault {
         let lengths = txn.open_table(CHAIN_LENGTHS)?;
         let length = lengths.get(chain_key(owner, device).as_slice())?;
         Ok(length.map_or(0, |length| length.value()))
+    }
+
+    /// When the segment at `position` of one device's chain came; 0 when nothing
+    /// says it.
+    ///
+    /// # Errors
+    ///
+    /// If the vault cannot be read.
+    pub fn came_at(&self, owner: UserId, device: DeviceId, position: u64) -> Result<u64> {
+        let txn = self.db.begin_read()?;
+        let key = segment_key(owner, device, position);
+        let came = txn.open_table(CAME)?.get(key.as_slice())?;
+        Ok(came.map_or(0, |came| came.value()))
     }
 
     /// Chain tips held for one owner, across all their devices.

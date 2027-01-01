@@ -1,0 +1,82 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-store",
+    "-p",
+    "itsanas-coord",
+    "-p",
+    "itsanas-cli",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-folder",
+    "--lib",
+    "--test",
+    "coordinator",
+    "--test",
+    "private",
+    "--",
+    "red_team_an_end_only_named",
+    "red_team_one_network",
+    "red_team_an_invitation_that_does_not",
+    "red_team_a_row_whose_path",
+    "red_team_a_file_of_another_account",
+    "red_team_a_machine_is_enrolled",
+    "red_team_connections_taken",
+    "red_team_an_address_let_go"
+  ],
+  "defences": {
+    "door 39: no asker is counted": {
+      "file": "crates/itsanas-coord/src/mail.rs",
+      "live": "|| askers.iter().any(over);",
+      "dead": "|| false;"
+    },
+    "door 39: a network's blocks are not counted": {
+      "file": "crates/itsanas-coord/src/mail.rs",
+      "live": "asker.into_iter().chain(block)",
+      "dead": "asker.into_iter().chain(block.filter(|_| false))"
+    },
+    "door 39: an unknown network is called before a yes": {
+      "file": "crates/itsanas-cli/src/inviting.rs",
+      "live": "!yes && !reader.knows(&read)",
+      "dead": "false && !yes && !reader.knows(&read)"
+    },
+    "door 39: a name that turns the writing around is taken": {
+      "file": "crates/itsanas-node/src/sharing/taking.rs",
+      "live": "row.now.is_none() || !path::is_disguised(&row.path)",
+      "dead": "row.now.is_none() || true"
+    },
+    "door 39: a received file bears no mark": {
+      "file": "crates/itsanas-folder/src/disk.rs",
+      "live": "if cfg!(windows) && received {",
+      "dead": "if false && received {"
+    },
+    "door 39: a machine is enrolled by any other": {
+      "file": "crates/itsanas-coord/src/service.rs",
+      "live": "                    && claim.device != caller\n",
+      "dead": "                    && claim.device != caller\n                    && false\n"
+    },
+    "door 39: silent connections keep their place": {
+      "file": "crates/itsanas-cli/src/setup/web/mod.rs",
+      "live": "if full && !self.ctx.cut_an_unread_one() {",
+      "dead": "if full {"
+    },
+    "door 39: an end only named holds an hour": {
+      "file": "crates/itsanas-store/src/store/own_log.rs",
+      "live": "        self.index.note_doubted(&doubted)?;\n        self.note_put_back(Some(now_unix()))",
+      "dead": "        self.index.note_doubted(&doubted)?;\n        self.note_put_back(Some(now_unix() - FOR_ALL_HOLDERS + 3600))"
+    },
+    "door 39: who named an end is forgotten": {
+      "file": "crates/itsanas-store/src/store/own_log.rs",
+      "live": "            doubted: index.doubted()?,\n",
+      "dead": "            doubted: index.doubted()?.into_iter().take(0).collect(),\n"
+    },
+    "door 39: an address let go is not told": {
+      "file": "crates/itsanas-coord/src/service/email.rs",
+      "live": "                    self.directory.unbind_email(owner)?;\n                    self.say_replaced(owner, before, now_unix)?;",
+      "dead": "                    self.directory.unbind_email(owner)?;\n                    let _ = before;"
+    }
+  }
+}

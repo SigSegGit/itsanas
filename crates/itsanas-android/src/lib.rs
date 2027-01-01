@@ -810,7 +810,7 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_sync(
 }
 
 /// What the phone must put in a notification now, if anything:
-/// `{"alert": "unwritable" | "short" | "lowdisk" | null}`.
+/// `{"alert": "changed" | "unwritable" | "short" | "lowdisk" | null}`.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_fr_ngas_itsanas_Native_alertDue(
     mut env: JNIEnv,

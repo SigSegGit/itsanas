@@ -39,9 +39,11 @@ impl CoordService<'_> {
                     return Ok(not_enrolled());
                 };
                 if let Some(address) = address {
-                    self.bind(owner, address, now_unix)
+                    self.bind((owner, from), address, now_unix)
                 } else {
+                    let before = self.directory.email_of(owner)?;
                     self.directory.unbind_email(owner)?;
+                    self.say_replaced(owner, before, now_unix)?;
                     Ok(Response::Done)
                 }
             }
@@ -49,8 +51,12 @@ impl CoordService<'_> {
                 let Some(owner) = self.member(caller, now_unix)? else {
                     return Ok(not_enrolled());
                 };
+                let before = self.directory.email_of(owner)?;
                 Ok(match self.directory.confirm_email(owner, code, now_unix)? {
-                    CodeCheck::Accepted => Response::Done,
+                    CodeCheck::Accepted => {
+                        self.say_replaced(owner, before, now_unix)?;
+                        Response::Done
+                    }
                     CodeCheck::Refused => Response::Refused(
                         "that is not the code, or it is over; `itsanas email set` sends another"
                             .to_owned(),
@@ -67,7 +73,7 @@ impl CoordService<'_> {
             }
             Request::AskRecovery { username } => {
                 if username.len() <= MAX_WIRE_USERNAME {
-                    self.mail_recovery_code(username, now_unix)?;
+                    self.mail_recovery_code(username, now_unix, from)?;
                 }
                 Ok(Response::Done)
             }
@@ -76,7 +82,7 @@ impl CoordService<'_> {
             }
             Request::RemindUsername { address } => {
                 if address.len() <= MAX_WIRE_EMAIL {
-                    self.remind(address, now_unix)?;
+                    self.remind(address, now_unix, from)?;
                 }
                 Ok(Response::Done)
             }
@@ -91,7 +97,12 @@ impl CoordService<'_> {
             .map(|claim| claim.claim.owner))
     }
 
-    fn bind(&self, owner: UserId, address: &str, now_unix: u64) -> Result<Response> {
+    fn bind(
+        &self,
+        (owner, from): (UserId, Option<IpAddr>),
+        address: &str,
+        now_unix: u64,
+    ) -> Result<Response> {
         let Some(outbox) = self.outbox else {
             return Ok(Response::Refused(NO_MAIL.to_owned()));
         };
@@ -123,14 +134,17 @@ impl CoordService<'_> {
                 subject: "ITSaNAS: this address is in use".to_owned(),
                 text: "Another ITSaNAS account asked to use this address, which is already an account's: each address names one. Nothing changed. If it was you, let the address go in the first account, or give another.".to_owned(),
             };
-            return Ok(match outbox.send(Purpose::Verify, owner, mail, now_unix) {
-                Ok(()) => Response::Done,
-                Err(_) => Response::Refused(HELD.to_owned()),
-            });
+            return Ok(
+                match outbox.send(Purpose::Verify, owner, mail, now_unix, from) {
+                    Ok(()) => Response::Done,
+                    Err(_) => Response::Refused(HELD.to_owned()),
+                },
+            );
         }
         // Mailed first, bound after: a code held by the budget must not
         // replace the one already in the member's inbox.
-        if outbox.send(Purpose::Verify, owner, mail, now_unix).is_err() {
+        let sent = outbox.send(Purpose::Verify, owner, mail, now_unix, from);
+        if sent.is_err() {
             return Ok(Response::Refused(HELD.to_owned()));
         }
         match self.directory.bind_email(owner, address, &code, now_unix) {
@@ -140,7 +154,49 @@ impl CoordService<'_> {
         }
     }
 
-    fn mail_recovery_code(&self, username: &str, now_unix: u64) -> Result<()> {
+    /// Tell the address `owner` had verified `before` that another took its
+    /// place, or that it was let go, which is the first half of it: whoever holds a machine of the account can change it.
+    fn say_replaced(
+        &self,
+        owner: UserId,
+        before: Option<(String, bool)>,
+        now_unix: u64,
+    ) -> Result<()> {
+        let (Some(outbox), Some((address, true))) = (self.outbox, before) else {
+            return Ok(());
+        };
+        let now_bound = self.directory.email_of(owner)?;
+        let is_gone = now_bound.is_none();
+        if now_bound.is_some_and(|(now, _)| now.to_lowercase() == address.to_lowercase()) {
+            return Ok(());
+        }
+        let (subject, text) = if is_gone {
+            (
+                "ITSaNAS: your address was removed",
+                "This address has just been removed from your ITSaNAS account: recovering it from its passphrase needs no code any more. If it was not you, somebody holds one of your machines: withdraw it in Settings, on another one, then give this address again.",
+            )
+        } else {
+            (
+                "ITSaNAS: your address was replaced",
+                "Another address has just been verified in place of this one for your ITSaNAS account: codes to recover it go there now. If it was not you, somebody holds one of your machines: withdraw it in Settings, on another one, then give this address again.",
+            )
+        };
+        let mail = Mail {
+            to: address,
+            subject: subject.to_owned(),
+            text: text.to_owned(),
+        };
+        // The address is changed already: a full queue keeps nothing back.
+        let _ = outbox.send(Purpose::Changed, owner, mail, now_unix, None);
+        Ok(())
+    }
+
+    fn mail_recovery_code(
+        &self,
+        username: &str,
+        now_unix: u64,
+        from: Option<IpAddr>,
+    ) -> Result<()> {
         let Some(outbox) = self.outbox else {
             return Ok(());
         };
@@ -161,7 +217,10 @@ impl CoordService<'_> {
         };
         // Lodged only when it was queued: a code that was never mailed must
         // not replace one that was.
-        if outbox.send(Purpose::Recover, owner, mail, now_unix).is_ok() {
+        if outbox
+            .send(Purpose::Recover, owner, mail, now_unix, from)
+            .is_ok()
+        {
             self.directory.set_recovery_code(owner, &code, now_unix)?;
         } else {
             // Whoever knows the name spends the day's mails: its owner, every
@@ -224,7 +283,7 @@ impl CoordService<'_> {
         self.directory.recovery_answer(username)
     }
 
-    fn remind(&self, address: &str, now_unix: u64) -> Result<()> {
+    fn remind(&self, address: &str, now_unix: u64, from: Option<IpAddr>) -> Result<()> {
         let Some(outbox) = self.outbox else {
             return Ok(());
         };
@@ -242,7 +301,7 @@ impl CoordService<'_> {
                 account.username
             ),
         };
-        let _ = outbox.send(Purpose::Remind, owner, mail, now_unix);
+        let _ = outbox.send(Purpose::Remind, owner, mail, now_unix, from);
         Ok(())
     }
 }

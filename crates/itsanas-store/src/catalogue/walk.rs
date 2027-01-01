@@ -272,6 +272,40 @@ fn stand(mut said: BTreeMap<String, Said>) -> BTreeMap<String, Latest> {
 /// with a 300 KiB limit, pushed to two hosts, released as designed, and then
 /// absent from `itsanas ls` on the machine that had made it.
 pub(super) fn walk_until(store: &Store, vault: &Vault, until: u64) -> Result<Walk> {
+    walk_cut(store, vault, &Cut::After(until))
+}
+
+/// What a walk leaves out.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Cut {
+    /// What was written after this, by the clock of whoever wrote it.
+    After(u64),
+    /// What one machine wrote: past its first `kept` segments when that is
+    /// known, else after `since` by its own clock.
+    Of {
+        device: DeviceId,
+        kept: Option<u64>,
+        since: u64,
+    },
+}
+
+impl Cut {
+    /// Up to when the entries of `device`'s segment at `at` are read; `None`
+    /// for none of them.
+    fn reads(&self, device: DeviceId, at: u64) -> Option<u64> {
+        match *self {
+            Self::After(until) => Some(until),
+            Self::Of { device: cut, .. } if cut != device => Some(u64::MAX),
+            Self::Of {
+                kept: Some(kept), ..
+            } => (at < kept).then_some(u64::MAX),
+            Self::Of { since, .. } => Some(since),
+        }
+    }
+}
+
+/// [`walk_until`], of what `cut` leaves.
+pub(super) fn walk_cut(store: &Store, vault: &Vault, cut: &Cut) -> Result<Walk> {
     let mut said: BTreeMap<String, Said> = BTreeMap::new();
     let mut complete = true;
     let mut left_out = Vec::new();
@@ -293,8 +327,12 @@ pub(super) fn walk_until(store: &Store, vault: &Vault, until: u64) -> Result<Wal
         // Folded apart for that, and whole: cut at its first 256 segments, a
         // sibling's newer files, deletes and rules were never listed.
         let mut chain = BTreeMap::new();
+        let mut at = 0;
         if !each_body(store, vault, device, |entries| {
-            fold(entries, until, &mut chain);
+            if let Some(until) = cut.reads(device, at) {
+                fold(entries, until, &mut chain);
+            }
+            at += 1;
         })? {
             complete = false;
             left_out.push(device);
@@ -303,6 +341,7 @@ pub(super) fn walk_until(store: &Store, vault: &Vault, until: u64) -> Result<Wal
         merge(chain, &mut said);
     }
 
+    let until = cut.reads(store.device_id(), 0).unwrap_or(0);
     // And this device's own chain. Strict here: it failing to open is its own
     // disk or key gone wrong, not a stranger's word, and a listing should say so.
     store.each_segment(|envelope| {

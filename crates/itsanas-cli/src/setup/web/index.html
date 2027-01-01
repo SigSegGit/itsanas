@@ -219,6 +219,13 @@
         </div>
       </div>
 
+      <section class="card" id="st-rush" aria-labelledby="st-h-rush" hidden>
+        <h2 id="st-h-rush">Many files changed on another machine</h2>
+        <p id="st-rush-text" class="warn" role="alert"></p>
+        <p class="help">If that machine was stolen, first withdraw it in Machines. Every file as it was before is still in the account.</p>
+        <div class="controls"><button type="button" id="st-rush-undo">See what it did, and undo it</button> <button type="button" id="st-rush-meant" class="secondary">It was meant</button></div>
+      </section>
+
       <section class="card" id="st-update-card" data-feature="update_check" aria-labelledby="st-h-update" hidden>
         <h2 id="st-h-update">Update</h2>
         <p id="st-update-state" role="status" aria-live="polite"></p>
@@ -924,6 +931,11 @@
         </div>
         <label for="st-rewind-folder">Folder (empty: the whole account)</label>
         <input id="st-rewind-folder" autocomplete="off" autocapitalize="none" spellcheck="false">
+        <div id="st-rewind-by-field" hidden>
+          <label for="st-rewind-by">Changed by</label>
+          <select id="st-rewind-by"><option value="">any machine</option></select>
+          <p class="help">One machine alone: what it did is undone, and what the others did since stays. Counted from when this machine heard of it.</p>
+        </div>
         <div class="controls"><button type="button" id="st-rewind-look">Show what changed since</button></div>
         <ul id="st-rewind-list" class="devices"></ul>
         <label class="choice" id="st-rewind-added-field" hidden><input type="checkbox" id="st-rewind-added"> <span>Also put in the trash the files added since</span></label>

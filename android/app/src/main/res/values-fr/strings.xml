@@ -66,6 +66,7 @@
     <string name="not_synced_days">Aucune synchronisation avec vos machines depuis %1$d jours. Vérifiez que ce téléphone est en ligne et que vos autres machines sont allumées.</string>
     <string name="machines_failing">Machines ayant échoué à une vérification de stockage : %1$d. Ce qu\'elles gardent ne compte plus comme une copie de vos fichiers.</string>
     <string name="pledge_short">Ce téléphone n’a plus la place de ce qu’il a promis aux autres machines du compte. Libérez de la place, ou baissez la promesse dans les Réglages.</string>
+    <string name="alert_changed">Une autre machine de votre compte a modifié ou supprimé beaucoup de fichiers. Ouvrez ITSaNAS, Réglages, pour voir ce qu’elle a fait et l’annuler.</string>
     <string name="alert_low_disk">Ce téléphone est presque plein : ses propres écritures échoueront ensuite. Libérez de la place.</string>
     <string name="alert_title">ITSaNAS a besoin de vous</string>
     <string name="alert_channel">Problèmes à régler</string>

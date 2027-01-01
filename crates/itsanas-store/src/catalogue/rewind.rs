@@ -9,13 +9,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use itsanas_crypto::ChunkId;
+use itsanas_crypto::{ChunkId, DeviceId};
 
-use super::walk::{walk_until, walk_vault};
+use super::walk::{Cut, Walk, walk_cut, walk_until, walk_vault};
 use super::{Known, after_what_lost, catalogue};
 use crate::deletion::{self, Trashed};
 use crate::error::{Result, StoreError};
-use crate::oplog::FileEntry;
+use crate::oplog::{FileEntry, Operation};
 use crate::store::Store;
 use crate::vault::Vault;
 use crate::version::CausalOrder;
@@ -63,6 +63,12 @@ pub struct Changed {
 }
 
 impl Changed {
+    /// Whether all there is to do is take it out of the trash, where it waits.
+    #[must_use]
+    pub const fn is_waiting(&self) -> bool {
+        self.waits
+    }
+
     /// The chunks of what it was that are not on this machine.
     pub fn lacking<'a>(&'a self, store: &'a Store) -> impl Iterator<Item = ChunkId> + 'a {
         let written = self.then.iter().filter(|_| !self.waits);
@@ -115,6 +121,134 @@ pub fn changed_since(
     covers: impl Fn(&str) -> bool,
 ) -> Result<Rewind> {
     let was = walk_until(store, vault, at)?;
+    changed_from(store, vault, &was, at, covers)
+}
+
+/// How many of `device`'s segments were here at `since`; `None` when this
+/// machine has nothing from that long ago, and can only go by their dates, and
+/// for its own.
+fn here_by(store: &Store, vault: &Vault, device: DeviceId, since: u64) -> Result<Option<u64>> {
+    let owner = store.owner();
+    if device == store.device_id() {
+        return Ok(None);
+    }
+    for (other, _, _) in vault.heads_for(owner)? {
+        if vault.length_as_of(owner, other, since)? > 0 {
+            return vault.length_as_of(owner, device, since).map(Some);
+        }
+    }
+    Ok(None)
+}
+
+/// What `device` alone changed since `since`, among the paths `covers` says: a
+/// file another machine wrote after it is that one's, and left out.
+///
+/// Counted from when its log came here and not by the dates in it, which are
+/// its own word: whoever holds a stolen machine writes those it likes. So what
+/// it did while it was away counts from when it was heard.
+///
+/// # Errors
+///
+/// When the store or the vault cannot be read.
+pub fn changed_by(
+    store: &Store,
+    vault: &Vault,
+    device: DeviceId,
+    since: u64,
+    covers: impl Fn(&str) -> bool,
+) -> Result<Rewind> {
+    let kept = here_by(store, vault, device, since)?;
+    let cut = Cut::Of {
+        device,
+        kept,
+        since,
+    };
+    let was = walk_cut(store, vault, &cut)?;
+    changed_from(store, vault, &was, since, covers)
+}
+
+/// What the log of another machine names in what came of it lately.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Named {
+    /// How many files: the most [`changed_by`] can find.
+    pub files: usize,
+    /// The most of them it wrote within `span` seconds.
+    pub at_once: usize,
+}
+
+/// What the log of `device`, another machine, names in what came since `since`,
+/// for the cost of what came. Weeks of work heard at once were not done at once:
+/// how close together they were is by its own dates, none of them before the
+/// rest of its log came here, which it cannot have written later.
+///
+/// # Errors
+///
+/// When the vault cannot be read.
+pub fn named_by(
+    store: &Store,
+    vault: &Vault,
+    device: DeviceId,
+    since: u64,
+    span: u64,
+) -> Result<Named> {
+    let Some(kept) = here_by(store, vault, device, since)? else {
+        return Ok(Named::default());
+    };
+    let owner = store.owner();
+    let earliest = match kept.checked_sub(1) {
+        Some(last) => vault.came_at(owner, device, last)?,
+        None => 0,
+    };
+    let mut left = store.admitted(vault, &device)?.saturating_sub(kept);
+    let mut written: Vec<(u64, String)> = Vec::new();
+    vault.each_segment_from(owner, device, kept, |envelope| {
+        if left == 0 {
+            return false;
+        }
+        left -= 1;
+        let Ok(body) = store.open_segment(&envelope) else {
+            return false;
+        };
+        for entry in body.entries {
+            let (Operation::Upsert { path, .. } | Operation::Remove { path, .. }) = entry.operation;
+            if !deletion::is_reserved(&path) {
+                written.push((entry.recorded_unix.max(earliest), path));
+            }
+        }
+        true
+    })?;
+    written.sort_unstable();
+    let mut within: BTreeMap<&str, usize> = BTreeMap::new();
+    let (mut first, mut at_once) = (0, 0);
+    for (at, path) in &written {
+        *within.entry(path).or_default() += 1;
+        while written[first].0.saturating_add(span) < *at {
+            let gone = written[first].1.as_str();
+            if let Some(times) = within.get_mut(gone) {
+                *times -= 1;
+                if *times == 0 {
+                    within.remove(gone);
+                }
+            }
+            first += 1;
+        }
+        at_once = at_once.max(within.len());
+    }
+    let files: BTreeSet<&str> = written.iter().map(|(_, path)| path.as_str()).collect();
+    Ok(Named {
+        files: files.len(),
+        at_once,
+    })
+}
+
+/// [`changed_since`], from `was`, what the account was at `at`.
+fn changed_from(
+    store: &Store,
+    vault: &Vault,
+    was: &Walk,
+    at: u64,
+    covers: impl Fn(&str) -> bool,
+) -> Result<Rewind> {
     let mut then: BTreeMap<&str, &FileEntry> = BTreeMap::new();
     let mut trashed_then: BTreeMap<String, Trashed> = BTreeMap::new();
     for (path, latest) in &was.latest {
@@ -451,6 +585,133 @@ mod tests {
         let found = changed_since(&store, &vault, at, |_| true).expect("look");
         assert_eq!(found.changed.len(), 1, "nothing seems to have changed");
         assert_eq!(found.changed[0].since, Since::Edited);
+    }
+
+    /// THE ATTACK: a stolen machine rewrites and deletes the files of the account,
+    /// and dates it all long ago. What it did since its log last came is undone,
+    /// whatever it wrote, and nothing another machine did meanwhile: an edit made
+    /// after its own, a new file, a file it never touched. Sabotages: go by its
+    /// dates; leave out what every machine did.
+    #[test]
+    fn red_team_what_one_machine_did_is_undone_and_nothing_of_the_others() {
+        let (_dir, store, vault) = opened();
+        let (_there, thief, theirs) = opened_as(2);
+        for name in ["edited", "gone", "mine", "same"] {
+            store.write_file(name, name.as_bytes()).expect("write");
+        }
+        store.flush_segment().expect("flush");
+        for envelope in store.segments().expect("segments") {
+            theirs.put_segment(&envelope).expect("put");
+        }
+        let hand = |from: &Store, to: &Vault| {
+            from.flush_segment().expect("flush");
+            for envelope in from.segments().expect("segments") {
+                to.put_segment(&envelope).expect("put");
+            }
+        };
+        thief.write_file("first", b"before").expect("write");
+        hand(&thief, &vault);
+        for name in ["edited", "mine", "gone"] {
+            let seen = walk_vault(&thief, &theirs).expect("walk").latest[name]
+                .version
+                .clone();
+            if name == "gone" {
+                crate::remove_known(&thief, &theirs, name).expect("remove");
+                continue;
+            }
+            let made = thief.write_file("scrambled", b"scrambled").expect("write");
+            thief.place(name, &made, true, Some(&seen)).expect("edit");
+        }
+        // Every date in its log says it was done before.
+        let at = next_second();
+        hand(&thief, &vault);
+        let none = changed_since(&store, &vault, at, |_| true).expect("look");
+        assert!(none.changed.is_empty(), "{:?}", none.changed);
+        let latest = walk_vault(&store, &vault).expect("walk").latest["mine"]
+            .version
+            .clone();
+        let made = store.write_file("new", b"new").expect("write");
+        store
+            .place("mine", &made, true, Some(&latest))
+            .expect("edit");
+
+        let by = |device| changed_by(&store, &vault, device, at, |_| true).expect("look");
+        let found = by(thief.device_id());
+        let named = |found: &Rewind| -> Vec<(String, Since)> {
+            let changed = found.changed.iter();
+            changed.map(|one| (one.path.clone(), one.since)).collect()
+        };
+        let of = |path: &str, since| (path.to_owned(), since);
+        assert_eq!(
+            named(&found),
+            [
+                of("edited", Since::Edited),
+                of("gone", Since::Deleted),
+                of("scrambled", Since::Added),
+            ]
+        );
+        let many = named_by(&store, &vault, thief.device_id(), at, 3600).expect("count");
+        assert_eq!((many.files, many.at_once), (4, 4));
+        assert_eq!(
+            named(&by(store.device_id())).len(),
+            2,
+            "its own, by its clock"
+        );
+        let chosen: Vec<_> = found.changed.iter().collect();
+        go_back(&store, &vault, &chosen, 30).expect("back");
+        let read = |path: &str| store.read_file(path).expect("read").expect("there");
+        assert_eq!(
+            (read("edited"), read("gone")),
+            (b"edited".into(), b"gone".into())
+        );
+        assert_eq!((read("mine"), read("new")), (b"new".into(), b"new".into()));
+        assert!(by(thief.device_id()).changed.is_empty());
+    }
+
+    /// A laptop away for weeks comes back with its work, heard at once and not
+    /// done at once. One whose log came here lately cannot say that what follows
+    /// was written before. Sabotages: go by when it came; believe its dates.
+    #[test]
+    fn red_team_weeks_of_work_heard_at_once_were_not_done_at_once() {
+        let (_dir, store, vault) = opened();
+        let (_there, away, _) = opened_as(2);
+        store.write_file("here", b"here").expect("write");
+        let hand = || {
+            away.flush_segment().expect("flush");
+            for envelope in away.segments().expect("segments") {
+                // Those it has already are refused.
+                let _ = vault.put_segment(&envelope);
+            }
+        };
+        let write = |names: &[&str]| {
+            for name in names {
+                away.write_file(name, name.as_bytes()).expect("write");
+            }
+            next_second();
+            next_second()
+        };
+        let named = |since| {
+            let of = |span| named_by(&store, &vault, away.device_id(), since, span);
+            (of(1).expect("count"), of(3600).expect("count"))
+        };
+        let all = |files, at_once| Named { files, at_once };
+        write(&["first"]);
+        hand();
+        let gone = next_second();
+        write(&["a", "b"]);
+        write(&["c"]);
+        hand();
+        assert_eq!(named(gone), (all(3, 2), all(3, 3)));
+
+        // Sealed apart, and the first of the two comes alone.
+        write(&["d"]);
+        let sealed = away.flush_segment().expect("flush").expect("sealed");
+        write(&["e"]);
+        write(&["f"]);
+        vault.put_segment(&sealed).expect("put");
+        let heard = next_second();
+        hand();
+        assert_eq!(named(heard), (all(2, 2), all(2, 2)));
     }
 
     /// What a file was and nobody here holds is left as it is, and said, never

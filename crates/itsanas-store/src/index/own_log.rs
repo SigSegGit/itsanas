@@ -8,8 +8,8 @@ use redb::ReadableTable;
 
 use super::{
     FILES, HOLDER_COUNTS, Index, KNOWN_HEADS, META, META_ALONE, META_CHAIN_LENGTH, META_COUNTED,
-    META_HEAD_SEGMENT, META_NEXT_SEQUENCE, META_OWN_UNREAD, META_PUT_BACK, PENDING, SEGMENTS,
-    TOMBSTONES,
+    META_DOUBTED, META_HEAD_SEGMENT, META_NEXT_SEQUENCE, META_OWN_UNREAD, META_PUT_BACK, PENDING,
+    SEGMENTS, TOMBSTONES,
 };
 use crate::{
     error::Result,
@@ -142,6 +142,25 @@ impl Index {
     /// with, over every run since it last was.
     pub(crate) fn alone_since(&self) -> Result<Option<u64>> {
         self.date(META_ALONE)
+    }
+
+    /// The machines whose word on this log's end was taken once already.
+    pub(crate) fn doubted(&self) -> Result<BTreeSet<DeviceId>> {
+        let txn = self.db.begin_read()?;
+        let Some(row) = txn.open_table(META)?.get(META_DOUBTED)? else {
+            return Ok(BTreeSet::new());
+        };
+        let (ids, _) = row.value().as_chunks::<32>();
+        Ok(ids.iter().copied().map(DeviceId::from_bytes).collect())
+    }
+
+    pub(crate) fn note_doubted(&self, them: &BTreeSet<DeviceId>) -> Result<()> {
+        let bytes: Vec<u8> = them.iter().flat_map(|one| one.to_bytes()).collect();
+        let txn = self.db.begin_write()?;
+        txn.open_table(META)?
+            .insert(META_DOUBTED, bytes.as_slice())?;
+        txn.commit()?;
+        Ok(())
     }
 
     fn date(&self, key: &str) -> Result<Option<u64>> {

@@ -12,6 +12,20 @@ both.
 ---
 
 
+## 2027-01-01 — what §0 said of 0.1.37 and 0.1.38
+
+- **0.1.37 is published (2026-12-30, #542)**; the fleet takes it by itself.
+- **In flight, 0.1.38 (#544):** what is always here (`itsanas_store::always`, ranked first by
+  `itsanas_policy::keeping`), what takes the space (`sizes.rs`, `kinds.rs`), the files that came last on a
+  phone (`phone/recent.rs`), files moved together and folders renamed or deleted from a phone
+  (`catalogue/moving.rs`, `Moving.kt`), a folder sorted and a file's details on a phone (`Listing.kt`,
+  `Listing.swift`); the account in Android's file picker (`Documents.kt`, `Saving.kt`, `phone/reading.rs`, plan
+  `outside.json`), folders made before they hold a file (`itsanas_store::made`), several files added, saved out and a
+  delete undone (`FileGestures.kt`), and one way to ask for a fingerprint (`Biometric.ask`). Merged as #543, not published; added to it since (plan `copies-38.json`): a copy the other machine got by itself recorded at the next round (`sweep.rs::restamp_new`), files and folders copied on a phone (`copy_into`), the rest of a folder's menu, a photo taken (`Camera.kt`), shown (`FilesViewer.kt`), the icon's shortcuts, invitations opened by a click (`service/links.rs`). `sabotage.yml` runs the plans a pull request changes, and all of them weekly. Plan `scripts/sabotage/always.json`.
+  Private folders ([PRIVATE-FOLDERS.md](PRIVATE-FOLDERS.md), plans `private-*.json`): `itsanas_crypto::folder` seals,
+  `itsanas_store::private` keeps, `private.rs` and `setup/web/private.rs` open, the daemon never holds a folder's key;
+  what a file was before it went in is set apart (`catalogue/apart.rs`). A search tries a password only when set to Private (`private/searching.rs`, `private/tries.rs`). The fixes of the attack pass: plans `attack-*.json`.
+
 ## Passes of 2026-12-24 to 27 (moved from HANDOVER.md §0 on 2026-12-30)
 
 the second full audit (three readings of the whole code, 24 defects, 0.1.34) and two red teams on the

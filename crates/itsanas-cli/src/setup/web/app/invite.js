@@ -14,13 +14,14 @@
       return { ok: false, text: t('This invitation is for another network than yours, {where}. Nothing was changed.').replace('{where}', function () { return seen.coordinator; }) };
     }
     if (seen.state === 'stranger') { return { ok: false, text: t('The network does not know who made this invitation: do not use it. Nothing was changed.') }; }
-    if (seen.state !== 'ok') { return { ok: false, text: t('The network of this invitation cannot be asked who made it. Try again in a moment.') }; }
+    if (seen.state !== 'ok' && seen.state !== 'unasked') { return { ok: false, text: t('The network of this invitation cannot be asked who made it. Try again in a moment.') }; }
     let text = seen.bytes
       ? named(t('{name} invites you, and gives you {size} on their machines for your copies.')).replace('{size}', gigabytes(seen.bytes))
       : named(t('{name} invites you.'));
     if (!seen.official) {
       text += ' ' + named(t('Their network is {where}, not the usual one: go on only if you know {name}.')).replace('{where}', function () { return seen.coordinator; });
     }
+    if (seen.state === 'unasked') { text += ' ' + t('It is asked who made this invitation once you say yes.'); }
     return { ok: true, text: text };
   }
 

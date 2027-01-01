@@ -221,7 +221,9 @@ fn on(node: &Node, config: &mut Config, command: Command) -> Result<()> {
         Command::Prove => crate::proof::on(node),
         Command::Duplicates { json, remove } => crate::duplicates::on(node, json, remove),
         Command::Sizes { folder, json } => crate::sizes::on(node, &folder, json),
-        Command::Rewind { when, folder, .. } => crate::rewind::preview(node, &when, &folder),
+        Command::Rewind {
+            when, folder, by, ..
+        } => crate::rewind::preview(node, &when, &folder, &by),
         Command::Device { .. } => crate::device_command::list(node),
         Command::Locate { action } => crate::locating::on(node, config, action.as_ref()),
         Command::Peer { action } => crate::syncing::peer(node, config, action),

@@ -46,7 +46,7 @@ use crate::protocol::{MAX_REQUESTS_PER_CONNECTION, Request, Response};
 use crate::service::{CoordService, EscrowLimiter, Expired, PROBE_TRACKED};
 
 mod client;
-mod names;
+pub(crate) mod names;
 mod probe;
 mod rounds;
 

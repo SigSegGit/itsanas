@@ -851,6 +851,7 @@
     'Say apply or undo.': '请填写 apply 或 undo。',
     'Nothing waits for an answer any more.': '已没有等待答复的内容。',
     'Choose a moment in the past.': '请选择过去的时间。',
+    'That machine wrote nothing in this account.': '该设备没有在此账户中写入任何内容。',
     'Nothing was there at that time: choose a later date, or another folder.': '当时没有任何文件：请选择更晚的日期或其他文件夹。',
     'Offer more space': '提供更多空间',
     'Read a few files back now': '现在读回几个文件',

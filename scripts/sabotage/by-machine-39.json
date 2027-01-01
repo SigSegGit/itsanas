@@ -1,0 +1,59 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-store",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "red_team_what_one_machine_did",
+    "red_team_a_machine_that_rewrites",
+    "red_team_an_edit_that_sets",
+    "red_team_one_rush_hides",
+    "red_team_weeks_of_work"
+  ],
+  "defences": {
+    "by 39: what came is counted by the dates in it": {
+      "file": "crates/itsanas-store/src/catalogue/rewind.rs",
+      "live": "            return vault.length_as_of(owner, device, since).map(Some);",
+      "dead": "            return Ok(None);"
+    },
+    "by 39: what the others did is left out too": {
+      "file": "crates/itsanas-store/src/catalogue/walk.rs",
+      "live": "            Self::Of { device: cut, .. } if cut != device => Some(u64::MAX),",
+      "dead": "            Self::Of { device: cut, since, .. } if cut != device => Some(since),"
+    },
+    "by 39: files brought in are counted": {
+      "file": "crates/itsanas-cli/src/elsewhere.rs",
+      "live": "    let changed = altered(\n        count(Since::Edited),",
+      "dead": "    let changed = altered(\n        count(Since::Edited) + count(Since::Added),"
+    },
+    "by 39: the answer is forgotten": {
+      "file": "crates/itsanas-cli/src/elsewhere.rs",
+      "live": "    kept.meant.insert(rush.by, now);",
+      "dead": "    kept.meant.insert(rush.by, now - now);"
+    },
+    "by 39: an edit that set the first aside is a move": {
+      "file": "crates/itsanas-cli/src/elsewhere.rs",
+      "live": "    edited + deleted.saturating_sub(moved)",
+      "dead": "    (edited + deleted).saturating_sub(moved)"
+    },
+    "by 39: weeks of work heard at once are a rush": {
+      "file": "crates/itsanas-store/src/catalogue/rewind.rs",
+      "live": "at_once = at_once.max(within.len());",
+      "dead": "at_once = written.len();"
+    },
+    "by 39: one that waits hides the others": {
+      "file": "crates/itsanas-cli/src/elsewhere.rs",
+      "live": "|| known.rushes.iter().any(|one| one.by == by) {",
+      "dead": "|| !known.rushes.is_empty() {"
+    },
+    "by 39: what is shared is counted": {
+      "file": "crates/itsanas-cli/src/elsewhere.rs",
+      "live": "!shared.iter().any(|one| crate::rewind::is_under(path, one))",
+      "dead": "!shared.iter().any(|one| false && crate::rewind::is_under(path, one))"
+    }
+  }
+}

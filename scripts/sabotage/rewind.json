@@ -38,8 +38,8 @@
     },
     "folders shared with another are left apart": {
       "file": "crates/itsanas-cli/src/rewind.rs",
-      "live": ".filter(|shared| !under(&folder, shared)",
-      "dead": ".filter(|shared| false && !under(&folder, shared)"
+      "live": "!is_under(folder, shared) && (folder",
+      "dead": "false && !is_under(folder, shared) && (folder"
     },
     "a time before everything is refused": {
       "file": "crates/itsanas-cli/src/rewind.rs",

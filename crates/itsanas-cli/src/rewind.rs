@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use itsanas_crypto::DeviceId;
 use itsanas_folder::Undoing;
 use itsanas_node::config::format_size;
 use itsanas_store::rewind::{Returned, Since};
@@ -30,6 +31,55 @@ const BYTES_AT_ONCE: u64 = 256 << 20;
 /// The most files listed one by one: a page draws no more in a glance.
 const LISTED: usize = 200;
 
+/// What to go back on.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Wanted<'a> {
+    /// A folder; empty for the whole account.
+    pub folder: &'a str,
+    /// Since when.
+    pub at: u64,
+    /// What one machine did alone, by its name or its id; empty for all.
+    pub by: &'a str,
+}
+
+/// The machine of the account that `typed` names: one that wrote something,
+/// withdrawn or not.
+fn machine(node: &Node, typed: &str) -> Result<DeviceId, Failure> {
+    let listed = writers(node)?;
+    let typed = typed.trim();
+    let called = listed
+        .iter()
+        .filter(|(_, name)| name.eq_ignore_ascii_case(typed));
+    if let [(device, _)] = called.collect::<Vec<_>>()[..] {
+        return Ok(*device);
+    }
+    let device = crate::device_command::resolve_device(typed, &listed)
+        .map_err(|error| Failure::Usage(error.to_string()))?;
+    if listed.iter().any(|(known, _)| *known == device) {
+        return Ok(device);
+    }
+    Err(Failure::Usage(
+        "That machine wrote nothing in this account.".to_owned(),
+    ))
+}
+
+/// The machines whose log is here, each with its name.
+fn writers(node: &Node) -> Result<Vec<(DeviceId, String)>, Failure> {
+    let names = node.machine_names()?;
+    let heads = node.vault.heads_for(node.store.owner())?.into_iter();
+    let all: BTreeSet<_> = heads
+        .map(|(device, _, _)| device)
+        .chain([node.store.device_id()])
+        .collect();
+    Ok(all
+        .into_iter()
+        .map(|device| {
+            let name = names.get(&device).cloned();
+            (device, name.unwrap_or_else(|| device.short()))
+        })
+        .collect())
+}
+
 /// What changed since `at`, and the folders shared with another account, which
 /// going back leaves alone: it would change that account's files too.
 struct Look {
@@ -37,20 +87,37 @@ struct Look {
     apart: Vec<String>,
 }
 
-fn look(node: &Node, folder: &str, at: u64) -> Result<Look, Failure> {
-    let folder = folder.trim().trim_matches('/').replace('\\', "/");
-    let under = |path: &str, place: &str| {
-        path.strip_prefix(place)
-            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-    };
-    let apart: Vec<String> = Shares::read(&node.store, &node.vault)?
+/// Whether `path` is `place`, or in it.
+pub(crate) fn is_under(path: &str, place: &str) -> bool {
+    path.strip_prefix(place)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
+/// The folders shared with another account in `folder`, but for one it is in.
+pub(crate) fn shared_in(node: &Node, folder: &str) -> Result<Vec<String>, Failure> {
+    Ok(Shares::read(&node.store, &node.vault)?
         .standing()
         .map(|share| share.folder.clone())
-        .filter(|shared| !under(&folder, shared) && (folder.is_empty() || under(shared, &folder)))
-        .collect();
-    let changes = itsanas_store::changed_since(&node.store, &node.vault, at, |path| {
-        (folder.is_empty() || under(path, &folder)) && !apart.iter().any(|apart| under(path, apart))
-    })?;
+        .filter(|shared| {
+            !is_under(folder, shared) && (folder.is_empty() || is_under(shared, folder))
+        })
+        .collect())
+}
+
+fn look(node: &Node, wanted: Wanted<'_>) -> Result<Look, Failure> {
+    let Wanted { folder, at, by } = wanted;
+    let folder = folder.trim().trim_matches('/').replace('\\', "/");
+    let apart = shared_in(node, &folder)?;
+    let covers = |path: &str| {
+        (folder.is_empty() || is_under(path, &folder))
+            && !apart.iter().any(|apart| is_under(path, apart))
+    };
+    if !by.is_empty() {
+        let by = machine(node, by)?;
+        let changes = itsanas_store::changed_by(&node.store, &node.vault, by, at, covers)?;
+        return Ok(Look { changes, apart });
+    }
+    let changes = itsanas_store::changed_since(&node.store, &node.vault, at, covers)?;
     if changes.had == 0 {
         // Every file of today would go to the trash for a date typed wrong.
         return Err(Failure::Usage(
@@ -67,8 +134,12 @@ fn away(node: &Node, changed: &[Changed]) -> u64 {
     changed.iter().filter(absent).map(|one| one.size).sum()
 }
 
-pub(crate) fn to_json(node: &Node, folder: &str, at: u64) -> Result<Value, Failure> {
-    let look = look(node, folder, at)?;
+pub(crate) fn to_json(node: &Node, wanted: Wanted<'_>) -> Result<Value, Failure> {
+    let look = look(node, wanted)?;
+    let machines: Vec<Value> = writers(node)?
+        .into_iter()
+        .map(|(device, name)| json!({"id": device.to_hex(), "name": name}))
+        .collect();
     let changed = &look.changes.changed;
     let count = |since: Since| changed.iter().filter(|one| one.since == since).count();
     let files: Vec<Value> = changed
@@ -85,13 +156,14 @@ pub(crate) fn to_json(node: &Node, folder: &str, at: u64) -> Result<Value, Failu
         "away": away(node, changed),
         "apart": look.apart,
         "files": files,
+        "machines": machines,
     }))
 }
 
-/// Put `folder` back as it was at `at` for one [`STRETCH`]: `left` files are
+/// Put what is `wanted` back as it was for one [`STRETCH`]: `left` files are
 /// still to do. Asked again, it goes on from there.
-pub(crate) fn go(node: &Node, folder: &str, at: u64, added: bool) -> Result<Value, Failure> {
-    let look = look(node, folder, at)?;
+pub(crate) fn go(node: &Node, wanted: Wanted<'_>, added: bool) -> Result<Value, Failure> {
+    let look = look(node, wanted)?;
     let mut chosen: Vec<&Changed> = look
         .changes
         .changed
@@ -114,10 +186,22 @@ pub(crate) fn go(node: &Node, folder: &str, at: u64, added: bool) -> Result<Valu
         (takes_away(one), absent, one.since)
     });
     let done = write_back(node, &chosen, Instant::now() + STRETCH)?;
+    let left = chosen.len() - done.back - done.trashed;
+    if left == 0 && wanted.folder.trim().is_empty() {
+        for rush in crate::elsewhere::waiting(&node.home) {
+            if wanted.at <= rush.since
+                && (wanted.by.is_empty() || machine(node, wanted.by)?.to_hex() == rush.by)
+            {
+                // Undone: that is its answer. Not written, it is asked again.
+                let now = itsanas_store::now_unix();
+                let _ = crate::elsewhere::answered(&node.home, &rush.by, now);
+            }
+        }
+    }
     Ok(json!({
         "back": done.back,
         "trashed": done.trashed,
-        "left": chosen.len() - done.back - done.trashed,
+        "left": left,
     }))
 }
 
@@ -260,8 +344,9 @@ fn at(when: &str) -> crate::error::Result<u64> {
 }
 
 /// `itsanas rewind WHEN FOLDER`: what going back would do.
-pub(crate) fn preview(node: &Node, when: &str, folder: &str) -> crate::error::Result<()> {
-    let look = look(node, folder, at(when)?)
+pub(crate) fn preview(node: &Node, when: &str, folder: &str, by: &str) -> crate::error::Result<()> {
+    let at = at(when)?;
+    let look = look(node, Wanted { folder, at, by })
         .map_err(|failure| crate::error::CliError::Usage(failure.message()))?;
     crate::terminal::say_on!("{}", render(&look, away(node, &look.changes.changed)));
     Ok(())
@@ -272,12 +357,17 @@ pub(crate) fn preview(node: &Node, when: &str, folder: &str) -> crate::error::Re
 pub(crate) fn apply(
     home: &Path,
     when: &str,
-    folder: &str,
+    (folder, by): (&str, &str),
     added: bool,
 ) -> crate::error::Result<()> {
     let at = at(when)?.to_string();
     let added = added.to_string();
-    let form = [("at", &*at), ("folder", folder), ("added", &*added)];
+    let form = [
+        ("at", &*at),
+        ("folder", folder),
+        ("by", by),
+        ("added", &*added),
+    ];
     let ask = crate::desk::Ask::new("rewind.go", &form);
     let mut opened = None;
     let (mut back, mut trashed) = (0, 0);
@@ -337,7 +427,7 @@ fn render(look: &Look, away: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{go, moment, to_json};
+    use super::{Wanted, moment};
     use crate::node::Node;
     use itsanas_store::sharing::{self, Share, ShareId, Side};
 
@@ -383,11 +473,14 @@ mod tests {
         put("ours/b.txt", "second");
         put("notes/new.txt", "new");
 
-        let shown = to_json(&node, "", at).expect("look");
+        let wanted = |folder, at| Wanted { folder, at, by: "" };
+        let to_json = |folder, at| super::to_json(&node, wanted(folder, at));
+        let go = |folder, at, added| super::go(&node, wanted(folder, at), added);
+        let shown = to_json("", at).expect("look");
         assert_eq!(shown["edited"], 1, "{shown}");
         assert_eq!(shown["added"], 1, "{shown}");
         assert_eq!(shown["apart"][0], "ours", "{shown}");
-        let done = go(&node, "", at, false).expect("back");
+        let done = go("", at, false).expect("back");
         assert_eq!((&done["back"], &done["left"]), (&1.into(), &0.into()));
         assert_eq!(read("notes/a.txt"), b"first");
         assert_eq!(read("ours/b.txt"), b"second", "another account's changed");
@@ -396,11 +489,11 @@ mod tests {
             trash.expect("trash").contains_key(path)
         };
         assert!(!hidden("notes/new.txt"));
-        go(&node, "notes/", at, true).expect("back");
+        go("notes/", at, true).expect("back");
         assert!(hidden("notes/new.txt"));
-        go(&node, "ours", at, false).expect("back");
+        go("ours", at, false).expect("back");
         assert_eq!(read("ours/b.txt"), b"first");
-        let refused = to_json(&node, "", start - 1).expect_err("before everything");
+        let refused = to_json("", start - 1).expect_err("before everything");
         assert!(refused.message().starts_with("Nothing was there"));
     }
 

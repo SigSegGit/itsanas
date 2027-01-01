@@ -267,12 +267,28 @@ impl<'a> Reader<'a> {
         let used = self.config.filter(|config| config.coordinator.is_some());
         only || used.is_some_and(|config| !invited::same_coordinator(config, read))
     }
+
+    /// Whether the coordinator of `read`, which is not elsewhere, is one chosen
+    /// here, or the one every copy of the program knows.
+    fn knows(&self, read: &Invitation) -> bool {
+        self.only.is_some()
+            || self
+                .config
+                .is_some_and(|config| config.coordinator.is_some())
+            || coordinator::pinned_for(&read.coordinator) == Some(read.device.to_hex().as_str())
+    }
 }
 
 /// What `text` says, for a person to say yes to before anything is done. The
 /// inviter's name is checked with the coordinator: `state` is `ok` when it is
-/// that account's. A coordinator the reader does not use is not contacted.
+/// that account's. A coordinator the reader does not use is not contacted, and
+/// one nobody here knows only after a yes ([`checked`]): `state` is `unasked`,
+/// or a link shown here would have this machine call whoever wrote it.
 pub(crate) fn look(text: &str, reader: Reader<'_>, now: u64) -> Value {
+    seen(text, reader, now, false)
+}
+
+fn seen(text: &str, reader: Reader<'_>, now: u64, yes: bool) -> Value {
     let read = match Invitation::read(text) {
         Ok(read) => reader.placed(read),
         Err(why) => return json!({ "state": "unread", "why": why.to_string() }),
@@ -283,6 +299,8 @@ pub(crate) fn look(text: &str, reader: Reader<'_>, now: u64) -> Value {
         "late"
     } else if reader.is_elsewhere(&read) {
         "elsewhere"
+    } else if !yes && !reader.knows(&read) {
+        "unasked"
     } else {
         match invited::inviter_is_known(&read) {
             Ok(true) => "ok",
@@ -304,7 +322,7 @@ pub(crate) fn look(text: &str, reader: Reader<'_>, now: u64) -> Value {
 fn refusal(state: &str, seen: &Value) -> Option<String> {
     let name = seen["name"].as_str().unwrap_or_default();
     Some(match state {
-        "ok" => return None,
+        "ok" | "unasked" => return None,
         "own" => "This is an invitation of your own account: send it to somebody else.".to_owned(),
         "late" => "This invitation is over: ask for another.".to_owned(),
         "elsewhere" => "This invitation is for another network than the one this account is on. Nothing was changed.".to_owned(),
@@ -356,12 +374,15 @@ pub(crate) fn told(text: &str, now: u64) -> Result<String, Failure> {
             seen["coordinator"].as_str().unwrap_or_default()
         );
     }
+    if seen["state"] == "unasked" {
+        said.push_str(" It is asked who made this invitation once you say yes.");
+    }
     Ok(said)
 }
 
 /// `text`, checked with its coordinator, or why it is not to be used.
 pub(crate) fn checked(text: &str, reader: Reader<'_>, now: u64) -> Result<Invitation, Failure> {
-    let seen = look(text, reader, now);
+    let seen = seen(text, reader, now, true);
     if let Some(why) = refusal(seen["state"].as_str().unwrap_or_default(), &seen) {
         return Err(usage(why));
     }

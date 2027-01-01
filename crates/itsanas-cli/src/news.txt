@@ -6,6 +6,23 @@
 # in everyday words; no command, no version number, no name of a technique.
 # A version without its text is not released.
 
+[0.1.39]
+en When another of your machines changes many files at once, this one tells you, and one press puts them back.
+en Going back in time can undo what one machine did, and leave alone what the others wrote.
+en Your verified email address stays in place until the new one is confirmed, and it is told when it is replaced.
+en A link that invites you to a network unknown here contacts nobody before you say yes.
+en On Windows, a file another account shares is marked as coming from elsewhere, and a name made to deceive is refused.
+fr Si une autre de vos machines modifie beaucoup de fichiers d’un coup, celle-ci le dit, et un bouton les remet.
+fr Revenir en arrière peut annuler ce qu’a fait une seule machine, sans toucher à ce que les autres ont écrit.
+fr Votre adresse e-mail vérifiée reste en place jusqu’à la confirmation de la nouvelle, et reçoit un message ensuite.
+fr Un lien qui vous invite sur un réseau inconnu ici ne contacte personne avant votre accord.
+fr Sur Windows, un fichier partagé par un autre compte est marqué comme venu d’ailleurs, et un nom trompeur est refusé.
+zh 如果您的另一台设备一次更改了许多文件，本机会提醒您，一键即可恢复。
+zh 回到过去时，可以只撤销某一台设备所做的更改，其他设备写入的内容保持不变。
+zh 在新邮箱确认之前，已验证的邮箱地址一直有效；被替换时会收到通知。
+zh 邀请您加入本机未知网络的链接，在您同意之前不会联系任何人。
+zh 在 Windows 上，其他账户共享的文件会标记为来自别处，具有欺骗性的文件名会被拒绝。
+
 [0.1.38]
 en Put files in private folders, each with its own password, shown or hidden: a search set to Private opens a hidden one.
 en On an Android phone, your other apps open and save files straight in ITSaNAS.

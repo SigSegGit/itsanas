@@ -24,8 +24,8 @@
     },
     "audit 3b: who has an address is told to who asks": {
       "file": "crates/itsanas-coord/src/service/email.rs",
-      "live": "                Ok(()) => Response::Done,\n                Err(_) => Response::Refused(HELD.to_owned()),\n",
-      "dead": "                Ok(()) => Response::Refused(String::new()),\n                Err(_) => Response::Refused(HELD.to_owned()),\n"
+      "live": "                    Ok(()) => Response::Done,\n                    Err(_) => Response::Refused(HELD.to_owned()),\n",
+      "dead": "                    Ok(()) => Response::Refused(String::new()),\n                    Err(_) => Response::Refused(HELD.to_owned()),\n"
     },
     "audit 3b: a coordinator dismissed still follows": {
       "file": "crates/itsanas-coord/src/directory/chain.rs",

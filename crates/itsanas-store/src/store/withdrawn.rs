@@ -97,8 +97,36 @@ impl Store {
         // The same list on every machine that heard the same.
         now.ends.sort_unstable_by(|a, b| b.cmp(a));
         now.ends.dedup();
+        if let Some(vault) = vault {
+            self.drop_refuted(vault, device, &mut now.ends)?;
+        }
         now.ends.truncate(MAX_ENDS);
         Ok(now)
+    }
+
+    /// Drop from `ends`, the farthest first, those the log in `vault` refutes:
+    /// it goes that far, and another segment is there. The withdrawn machine
+    /// kept the account's key and signs as many as it likes: in the place of
+    /// the true one, they had the whole log refused by every machine set up
+    /// later. Those past what is held are unproven, and leave half the room.
+    fn drop_refuted(&self, vault: &Vault, device: &DeviceId, ends: &mut Vec<LogEnd>) -> Result<()> {
+        if ends.len() < 2 {
+            return Ok(());
+        }
+        let held = self.held_end(vault, device)?.map_or(0, |held| held.length);
+        let mut kept = Vec::new();
+        for end in ends.drain(..) {
+            let is_kept = match end.length.checked_sub(1) {
+                None => false,
+                Some(_) if end.length > held => kept.len() < MAX_ENDS / 2,
+                Some(at) => vault.segment_at(self.owner(), *device, at)? == Some(end.last),
+            };
+            if is_kept {
+                kept.push(end);
+            }
+        }
+        *ends = kept;
+        Ok(())
     }
 
     /// The devices withdrawn from this account.

@@ -169,8 +169,9 @@ fn a_member_s_device_list_includes_a_machine_that_has_gone_quiet() {
         let quiet = device(2);
         let withdrawn = device(3);
         let mut client = enrolled_member(address, "nicolas", &nicolas, &laptop);
-        claim_device(&mut client, &nicolas, &quiet, false, NOW);
-        claim_device(&mut client, &nicolas, &withdrawn, false, NOW);
+        for one in [&quiet, &withdrawn] {
+            claim_device(&mut dial(address, one, &nicolas), &nicolas, one, false, NOW);
+        }
         claim_device(&mut client, &nicolas, &withdrawn, true, NOW + 1);
 
         let presence = Presence {
@@ -325,5 +326,32 @@ fn the_peer_list_is_bounded_however_many_devices_a_user_enrols() {
             "{} peers returned; the cap is {MAX_PEERS_RETURNED}",
             peers.len()
         );
+    });
+}
+
+/// THE ATTACK: a member claims a machine it only knows of, before its owner
+/// does, and its owner is refused for good. Sabotage: take a claim from any
+/// connection.
+#[test]
+fn red_team_a_machine_is_enrolled_by_itself_only() {
+    with_coordinator(|address, directory| {
+        let (eve, bob) = (user(0xE1), user(0xB1));
+        let (hers, his) = (device(1), device(2));
+        let mut client = enrolled_member(address, "eve", &eve, &hers);
+        let stolen = NodeClaim {
+            owner: eve.user_id(),
+            device: his.device_id(),
+            pledged_bytes: 0,
+            issued_unix: NOW,
+            revoked: false,
+        }
+        .sign(&eve);
+        assert!(matches!(
+            client.ask(&Request::Claim(Box::new(stolen))).unwrap(),
+            Response::Refused(_)
+        ));
+        drop(enrolled_member(address, "bob", &bob, &his));
+        let claim = directory.claim_for(his.device_id()).unwrap().expect("his");
+        assert_eq!(claim.claim.owner, bob.user_id());
     });
 }

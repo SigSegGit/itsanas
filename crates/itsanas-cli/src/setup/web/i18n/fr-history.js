@@ -1,4 +1,22 @@
     // The French table goes on: who changed what, and what new keys kept.
+    'Many files changed on another machine':
+      'Beaucoup de fichiers modifiés sur une autre machine',
+    'If that machine was stolen, first withdraw it in Machines. Every file as it was before is still in the account.':
+      'Si cette machine a été volée, retirez-la d’abord dans Machines. Chaque fichier tel qu’il était avant est encore dans le compte.',
+    'See what it did, and undo it':
+      'Voir ce qu’elle a fait, et l’annuler',
+    'It was meant':
+      'C’était voulu',
+    'Changed by':
+      'Modifié par',
+    'any machine':
+      'n’importe quelle machine',
+    'One machine alone: what it did is undone, and what the others did since stays. Counted from when this machine heard of it.':
+      'Une seule machine : ce qu’elle a fait est annulé, et ce que les autres ont fait depuis reste. Compté à partir du moment où cette machine l’a appris.',
+    '{name} edited or deleted {n} files of the account since {when}. If nobody did this on purpose, a program there is damaging them, or somebody else holds it.':
+      '{name} a modifié ou supprimé {n} fichiers du compte depuis le {when}. Si personne ne l’a fait exprès, un programme les abîme là-bas, ou quelqu’un d’autre tient cette machine.',
+    'Noted: these changes stay.':
+      'C’est noté : ces changements restent.',
     'Always on this machine, whatever the limit':
       'Toujours sur cette machine, quelle que soit la limite',
     'A file or a folder of the account, as the Files screen names it: it opens here with no other machine up. What comes into the folder later is kept too.':

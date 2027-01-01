@@ -128,6 +128,7 @@ object Notices {
         silent(context, Answers.strings(answer.optJSONArray("silent") ?: JSONArray()))
         offered(context, Members.offers(answer.optJSONArray("offers") ?: JSONArray()))
         val text = when (answer.optString("alert")) {
+            "changed" -> R.string.alert_changed
             "unwritable" -> R.string.vault_refuses
             "short" -> R.string.pledge_short
             "lowdisk" -> R.string.alert_low_disk
