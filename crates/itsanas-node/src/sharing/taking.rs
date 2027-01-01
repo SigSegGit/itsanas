@@ -527,7 +527,8 @@ impl Taking<'_> {
 
     fn weigh(&self, row: &SharedRow, todo: &mut Todo) {
         let here = self.share.path_here(&row.path);
-        let Some(here) = here.filter(|_| !path::is_disguised(&row.path)) else {
+        let Some(here) = here.filter(|_| row.now.is_none() || !path::is_disguised(&row.path))
+        else {
             todo.unheld += u64::from(row.now.is_some());
             return;
         };

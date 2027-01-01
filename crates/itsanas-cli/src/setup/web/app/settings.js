@@ -98,10 +98,11 @@
       .replace('{when}', new Date(rush.since * 1000).toLocaleString(document.documentElement.lang || 'en', { dateStyle: 'medium', timeStyle: 'short' }))
       .replace('{name}', function () { return rush.name; });
     $('st-rush-undo').onclick = function () { rewindTo(rush.since, '', { id: rush.by, name: rush.name }); };
+    $('st-rush-meant').onclick = function () { rushMeant(rush.by); };
   }
-  async function rushMeant() {
+  async function rushMeant(by) {
     try {
-      await api('POST', '/api/held', { answer: 'meant' });
+      await api('POST', '/api/held', { answer: 'meant', by: by });
       $('st-rush').hidden = true;
       $('st-said').textContent = t('Noted: these changes stay.');
     } catch (e) {

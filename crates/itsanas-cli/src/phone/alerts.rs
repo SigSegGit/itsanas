@@ -18,7 +18,7 @@ pub const REMIND_AFTER: u64 = 12 * 3600;
 
 /// What is wrong now, the worst first, or `None`.
 fn kind(node: &Node) -> Option<&'static str> {
-    if crate::elsewhere::waiting(&node.home).is_some() {
+    if !crate::elsewhere::waiting(&node.home).is_empty() {
         Some("changed")
     } else if crate::vault_refuses(node).is_some() {
         Some("unwritable")

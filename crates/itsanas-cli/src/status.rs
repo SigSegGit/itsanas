@@ -342,7 +342,7 @@ pub(crate) fn brief_status(home: &Path, running: bool, now: u64) -> String {
         {
             return format!("held {age} {}", held.count());
         }
-        if let Some(rush) = crate::elsewhere::waiting(home) {
+        if let Some(rush) = crate::elsewhere::waiting(home).first() {
             return format!("held {age} {}", rush.count);
         }
         match control::Control::read(home) {

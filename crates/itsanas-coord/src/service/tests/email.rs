@@ -547,3 +547,22 @@ fn red_team_a_code_held_back_does_not_replace_the_one_already_mailed() {
         "the code already mailed stopped working"
     );
 }
+
+/// THE ATTACK: whoever holds a machine of the account lets the address go, then
+/// gives another: nothing was replaced, and nobody was told. Sabotage: say
+/// nothing of an address let go.
+#[test]
+fn red_team_an_address_let_go_is_told() {
+    let directory = directory();
+    let (_, caller) = member_with_escrow(&directory, 71);
+    let (outbox, receiver) = Outbox::new();
+    let service = CoordService::new(&directory).with_outbox(&outbox);
+    let let_go = Request::BindEmail { address: None };
+    ask(&service, &let_go, caller);
+    assert!(receiver.try_recv().is_err(), "there was none");
+    bind_and_verify(&service, caller, &receiver);
+    assert_eq!(ask(&service, &let_go, caller), Response::Done);
+    let told = receiver.try_recv().expect("nobody is told");
+    assert_eq!(told.to.to_lowercase(), "owner@mail.example");
+    assert!(told.text.contains("removed"), "{}", told.text);
+}

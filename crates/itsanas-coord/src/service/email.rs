@@ -41,7 +41,9 @@ impl CoordService<'_> {
                 if let Some(address) = address {
                     self.bind((owner, from), address, now_unix)
                 } else {
+                    let before = self.directory.email_of(owner)?;
                     self.directory.unbind_email(owner)?;
+                    self.say_replaced(owner, before, now_unix)?;
                     Ok(Response::Done)
                 }
             }
@@ -153,7 +155,7 @@ impl CoordService<'_> {
     }
 
     /// Tell the address `owner` had verified `before` that another took its
-    /// place: whoever holds a machine of the account can change it.
+    /// place, or that it was let go, which is the first half of it: whoever holds a machine of the account can change it.
     fn say_replaced(
         &self,
         owner: UserId,
@@ -164,13 +166,25 @@ impl CoordService<'_> {
             return Ok(());
         };
         let now_bound = self.directory.email_of(owner)?;
+        let is_gone = now_bound.is_none();
         if now_bound.is_some_and(|(now, _)| now.to_lowercase() == address.to_lowercase()) {
             return Ok(());
         }
+        let (subject, text) = if is_gone {
+            (
+                "ITSaNAS: your address was removed",
+                "This address has just been removed from your ITSaNAS account: recovering it from its passphrase needs no code any more. If it was not you, somebody holds one of your machines: withdraw it in Settings, on another one, then give this address again.",
+            )
+        } else {
+            (
+                "ITSaNAS: your address was replaced",
+                "Another address has just been verified in place of this one for your ITSaNAS account: codes to recover it go there now. If it was not you, somebody holds one of your machines: withdraw it in Settings, on another one, then give this address again.",
+            )
+        };
         let mail = Mail {
             to: address,
-            subject: "ITSaNAS: your address was replaced".to_owned(),
-            text: "Another address has just been verified in place of this one for your ITSaNAS account: codes to recover it go there now. If it was not you, somebody holds one of your machines: withdraw it in Settings, on another one, then give this address again.".to_owned(),
+            subject: subject.to_owned(),
+            text: text.to_owned(),
         };
         // The address is changed already: a full queue keeps nothing back.
         let _ = outbox.send(Purpose::Changed, owner, mail, now_unix, None);

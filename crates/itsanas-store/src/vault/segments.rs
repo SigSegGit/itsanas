@@ -301,6 +301,19 @@ impl Vault {
         Ok(length.map_or(0, |length| length.value()))
     }
 
+    /// When the segment at `position` of one device's chain came; 0 when nothing
+    /// says it.
+    ///
+    /// # Errors
+    ///
+    /// If the vault cannot be read.
+    pub fn came_at(&self, owner: UserId, device: DeviceId, position: u64) -> Result<u64> {
+        let txn = self.db.begin_read()?;
+        let key = segment_key(owner, device, position);
+        let came = txn.open_table(CAME)?.get(key.as_slice())?;
+        Ok(came.map_or(0, |came| came.value()))
+    }
+
     /// Chain tips held for one owner, across all their devices.
     pub fn heads_for(&self, owner: UserId) -> Result<Vec<(DeviceId, ObjectId, u64)>> {
         let txn = self.db.begin_read()?;

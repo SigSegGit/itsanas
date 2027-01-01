@@ -87,20 +87,30 @@ struct Look {
     apart: Vec<String>,
 }
 
+/// Whether `path` is `place`, or in it.
+pub(crate) fn is_under(path: &str, place: &str) -> bool {
+    path.strip_prefix(place)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
+/// The folders shared with another account in `folder`, but for one it is in.
+pub(crate) fn shared_in(node: &Node, folder: &str) -> Result<Vec<String>, Failure> {
+    Ok(Shares::read(&node.store, &node.vault)?
+        .standing()
+        .map(|share| share.folder.clone())
+        .filter(|shared| {
+            !is_under(folder, shared) && (folder.is_empty() || is_under(shared, folder))
+        })
+        .collect())
+}
+
 fn look(node: &Node, wanted: Wanted<'_>) -> Result<Look, Failure> {
     let Wanted { folder, at, by } = wanted;
     let folder = folder.trim().trim_matches('/').replace('\\', "/");
-    let under = |path: &str, place: &str| {
-        path.strip_prefix(place)
-            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-    };
-    let apart: Vec<String> = Shares::read(&node.store, &node.vault)?
-        .standing()
-        .map(|share| share.folder.clone())
-        .filter(|shared| !under(&folder, shared) && (folder.is_empty() || under(shared, &folder)))
-        .collect();
+    let apart = shared_in(node, &folder)?;
     let covers = |path: &str| {
-        (folder.is_empty() || under(path, &folder)) && !apart.iter().any(|apart| under(path, apart))
+        (folder.is_empty() || is_under(path, &folder))
+            && !apart.iter().any(|apart| is_under(path, apart))
     };
     if !by.is_empty() {
         let by = machine(node, by)?;
@@ -177,14 +187,16 @@ pub(crate) fn go(node: &Node, wanted: Wanted<'_>, added: bool) -> Result<Value, 
     });
     let done = write_back(node, &chosen, Instant::now() + STRETCH)?;
     let left = chosen.len() - done.back - done.trashed;
-    if left == 0
-        && let Some(rush) = crate::elsewhere::waiting(&node.home)
-        && wanted.folder.trim().is_empty()
-        && wanted.at <= rush.since
-        && (wanted.by.is_empty() || machine(node, wanted.by)?.to_hex() == rush.by)
-    {
-        // Undone: that is its answer. Not written, it is asked again.
-        let _ = crate::elsewhere::answered(&node.home, itsanas_store::now_unix());
+    if left == 0 && wanted.folder.trim().is_empty() {
+        for rush in crate::elsewhere::waiting(&node.home) {
+            if wanted.at <= rush.since
+                && (wanted.by.is_empty() || machine(node, wanted.by)?.to_hex() == rush.by)
+            {
+                // Undone: that is its answer. Not written, it is asked again.
+                let now = itsanas_store::now_unix();
+                let _ = crate::elsewhere::answered(&node.home, &rush.by, now);
+            }
+        }
     }
     Ok(json!({
         "back": done.back,

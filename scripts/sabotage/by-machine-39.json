@@ -10,7 +10,9 @@
     "--",
     "red_team_what_one_machine_did",
     "red_team_a_machine_that_rewrites",
-    "red_team_an_edit_that_sets"
+    "red_team_an_edit_that_sets",
+    "red_team_one_rush_hides",
+    "red_team_weeks_of_work"
   ],
   "defences": {
     "by 39: what came is counted by the dates in it": {
@@ -37,6 +39,21 @@
       "file": "crates/itsanas-cli/src/elsewhere.rs",
       "live": "    edited + deleted.saturating_sub(moved)",
       "dead": "    (edited + deleted).saturating_sub(moved)"
+    },
+    "by 39: weeks of work heard at once are a rush": {
+      "file": "crates/itsanas-store/src/catalogue/rewind.rs",
+      "live": "at_once = at_once.max(within.len());",
+      "dead": "at_once = written.len();"
+    },
+    "by 39: one that waits hides the others": {
+      "file": "crates/itsanas-cli/src/elsewhere.rs",
+      "live": "|| known.rushes.iter().any(|one| one.by == by) {",
+      "dead": "|| !known.rushes.is_empty() {"
+    },
+    "by 39: what is shared is counted": {
+      "file": "crates/itsanas-cli/src/elsewhere.rs",
+      "live": "!shared.iter().any(|one| crate::rewind::is_under(path, one))",
+      "dead": "!shared.iter().any(|one| false && crate::rewind::is_under(path, one))"
     }
   }
 }

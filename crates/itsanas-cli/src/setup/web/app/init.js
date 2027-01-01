@@ -18,7 +18,6 @@
     $('st-contribute-save').addEventListener('click', saveContribute);
     $('st-contribute').addEventListener('change', function () { $('st-contribute-fields').disabled = !$('st-contribute').checked; });
     $('st-held-undo').addEventListener('click', function () { answerHeld('undo'); });
-    $('st-rush-meant').addEventListener('click', rushMeant);
     $('st-held-apply').addEventListener('click', function () { answerHeld('apply'); });
     $('st-alert-fit').addEventListener('click', lowerToFit);
     $('signout').addEventListener('click', signOut);

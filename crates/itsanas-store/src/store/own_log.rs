@@ -34,10 +34,6 @@ const FOR_A_HOLDER: u64 = 60 * 60;
 /// was put back.
 const FOR_ALL_HOLDERS: u64 = 3 * 24 * 60 * 60;
 
-/// How long it waits on the word of one that names an end unknown here and has
-/// shown nothing yet. What it shows, signed, makes it [`FOR_ALL_HOLDERS`].
-const FOR_A_WORD: u64 = 60 * 60;
-
 /// How long a machine that meets nobody seals nothing and keeps the deletions
 /// that are due, over all its runs. One put back to an older image that comes
 /// back on line meanwhile has its own log again.
@@ -58,7 +54,8 @@ pub(super) struct OwnLog {
     alone_since: Option<u64>,
     /// When this disk was seen to have been put back, as the index has it.
     put_back: Option<u64>,
-    /// Those that named an end unknown here: each holds the log once.
+    /// Those that named an end unknown here, as the index has them: each holds
+    /// the log once, until what it named is shown.
     doubted: BTreeSet<DeviceId>,
     /// Whether another machine was met at all.
     met: bool,
@@ -76,6 +73,7 @@ impl OwnLog {
         Ok(Self {
             put_back: index.put_back_at()?,
             alone_since: index.alone_since()?,
+            doubted: index.doubted()?,
             ..Self::default()
         })
     }
@@ -410,12 +408,20 @@ impl Store {
             return Ok(());
         }
         // Anybody can name an id: a machine taken over held this one's log for
-        // days, as often as it asked.
-        if self.is_put_back()? || !self.own_log()?.doubted.insert(peer) {
+        // as long as it asked. The first time it may be true, and whoever can
+        // show that end may be off.
+        if self.is_put_back()? {
             return Ok(());
         }
-        let from = now_unix().saturating_sub(FOR_ALL_HOLDERS - FOR_A_WORD);
-        self.note_put_back(Some(from))
+        let doubted = {
+            let mut own = self.own_log()?;
+            if !own.doubted.insert(peer) {
+                return Ok(());
+            }
+            own.doubted.clone()
+        };
+        self.index.note_doubted(&doubted)?;
+        self.note_put_back(Some(now_unix()))
     }
 
     /// Whether what is due may be deleted for good: not on a disk that may have
@@ -473,7 +479,12 @@ impl Store {
             for body in &bodies {
                 self.note_counted(&body.entries)?;
             }
-            self.own_log()?.put_back = Some(now);
+            let mut own = self.own_log()?;
+            own.put_back = Some(now);
+            // It was true: whoever said it is heard again another time.
+            own.doubted.clear();
+            drop(own);
+            self.index.note_doubted(&BTreeSet::new())?;
         }
         Ok(taken)
     }
@@ -748,33 +759,41 @@ mod tests {
         }
     }
 
-    /// THE ATTACK: a machine of the account names an end nobody has, over and
-    /// over, so that this one never sends what it writes. Sabotage: wait as long
-    /// as for an end that was shown; or forget who named one.
+    /// A disk put back is told an end it does not know by a phone, which cannot
+    /// show it, and the one that can is off: it waits the three days. THE ATTACK:
+    /// a machine of the account names one nobody has, over and over, so that
+    /// this one never sends what it writes: once. Sabotages: wait an hour;
+    /// forget who named one.
     #[test]
-    fn red_team_an_end_only_named_holds_the_log_an_hour_and_once() {
+    fn red_team_an_end_only_named_holds_the_log_for_days_and_once() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let store = held(dir.path());
         let other = DeviceKeys::from_seed(&SecretBytes::new([9; 32])).device_id();
+        let asked = |store: &Store, byte| {
+            let unknown = ObjectId::from_bytes([byte; 32]);
+            store
+                .note_log_asked(other, Some(&unknown), false)
+                .expect("asked");
+        };
+        let store = held(dir.path());
         store.admit_member(&other, false).expect("a member");
         store.note_log_compared(other, true).expect("met");
         assert!(!store.log_waits().expect("read"));
-        let unknown = |byte| ObjectId::from_bytes([byte; 32]);
-        store
-            .note_log_asked(other, Some(&unknown(1)), false)
-            .expect("asked");
-        assert!(
-            store.log_waits().expect("read"),
-            "a disk put back is not seen"
-        );
+        asked(&store, 1);
         let at = store.index.put_back_at().expect("read").expect("a date");
-        let left = (at + FOR_ALL_HOLDERS).saturating_sub(now_unix());
-        assert!(left <= FOR_A_WORD, "{left} seconds");
+        assert!(now_unix().abs_diff(at) < 60, "dated {at}");
+        let ended = |hours: u64| {
+            let at = now_unix() - hours * 3600;
+            store.index.note_put_back(Some(at)).expect("note");
+            store.own_log().expect("own").put_back = Some(at);
+            !store.is_put_back().expect("read")
+        };
+        assert!(!ended(60), "the one that can show it was off two days");
+        assert!(ended(73));
+        drop(store);
 
-        store.note_put_back(None).expect("the hour is over");
-        store
-            .note_log_asked(other, Some(&unknown(2)), false)
-            .expect("asked");
+        let store = held(dir.path());
+        store.note_log_compared(other, true).expect("met");
+        asked(&store, 2);
         assert!(!store.log_waits().expect("read"), "held again on a word");
     }
 

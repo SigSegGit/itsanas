@@ -8,7 +8,7 @@
 //! did ([`crate::rewind`]). Nothing waits for the answer.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
 use itsanas_crypto::DeviceId;
@@ -52,7 +52,8 @@ impl Rush {
 
 #[derive(Debug, Default)]
 struct Kept {
-    rush: Option<Rush>,
+    /// The last to come first, one for each machine.
+    rushes: Vec<Rush>,
     /// By id: what came until then is meant.
     meant: BTreeMap<String, u64>,
 }
@@ -63,9 +64,10 @@ static WRITING: Mutex<()> = Mutex::new(());
 fn kept(home: &Path) -> Kept {
     let read = std::fs::read(home.join(FILE)).unwrap_or_default();
     let read: Value = serde_json::from_slice(&read).unwrap_or_default();
+    let rushes = read["rushes"].as_array().into_iter().flatten();
     let meant = read["meant"].as_object().into_iter().flatten();
     Kept {
-        rush: Rush::read(&read["rush"]),
+        rushes: rushes.filter_map(Rush::read).collect(),
         meant: meant
             .filter_map(|(by, until)| Some((by.clone(), until.as_u64()?)))
             .collect(),
@@ -73,49 +75,58 @@ fn kept(home: &Path) -> Kept {
 }
 
 fn keep(home: &Path, kept: &Kept) -> std::io::Result<()> {
-    let rush = kept.rush.as_ref().map(Rush::to_json);
-    let text = json!({"rush": rush, "meant": kept.meant}).to_string();
+    let rushes: Vec<Value> = kept.rushes.iter().map(Rush::to_json).collect();
+    let text = json!({"rushes": rushes, "meant": kept.meant}).to_string();
     crate::home_files::replace(home, FILE, text)
 }
 
-/// The one that waits for an answer.
-pub(crate) fn waiting(home: &Path) -> Option<Rush> {
-    kept(home).rush
+/// Those that wait for an answer, the last found first.
+pub(crate) fn waiting(home: &Path) -> Vec<Rush> {
+    kept(home).rushes
 }
 
-/// Look at what came within [`WINDOW`], unless one waits for an answer already.
-/// A round where little came reads little.
+/// The logs looked at and found quiet, by home and machine: how far each went.
+/// What came within the hour only shrinks until more comes.
+static QUIET: Mutex<BTreeMap<(PathBuf, DeviceId), (u64, u64)>> = Mutex::new(BTreeMap::new());
+
+/// Look at what came within [`WINDOW`] of each machine that does not wait for an
+/// answer already. A round where nothing came reads nothing.
 pub(crate) fn look(node: &Node, now: u64) -> Result<(), Failure> {
     let known = kept(&node.home);
-    if known.rush.is_some() {
-        return Ok(());
-    }
     let owner = node.store.owner();
-    for (device, _, _) in node.vault.heads_for(owner)? {
-        if device == node.store.device_id() {
+    for (device, _, length) in node.vault.heads_for(owner)? {
+        let by = device.to_hex();
+        if device == node.store.device_id() || known.rushes.iter().any(|one| one.by == by) {
             continue;
         }
-        let meant = known.meant.get(&device.to_hex()).copied().unwrap_or(0);
+        let place = (node.home.clone(), device);
+        let log = (length, node.store.admitted(&node.vault, &device)?);
+        let quiet = || QUIET.lock().unwrap_or_else(PoisonError::into_inner);
+        if quiet().get(&place) == Some(&log) {
+            continue;
+        }
+        let meant = known.meant.get(&by).copied().unwrap_or(0);
         // One dated by a clock that was ahead holds nothing back for ever.
         let meant = if meant > now { 0 } else { meant };
         let since = now.saturating_sub(WINDOW).max(meant);
         let count = changed(node, device, since)?;
         if count == 0 {
+            quiet().insert(place, log);
             continue;
         }
         let _alone = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
         let mut kept = kept(&node.home);
-        if kept.meant.get(&device.to_hex()).copied().unwrap_or(0) > since {
+        if kept.meant.get(&by).copied().unwrap_or(0) > since {
             continue;
         }
-        kept.rush = Some(Rush {
-            by: device.to_hex(),
+        let rush = Rush {
+            by,
             name: node.machine_name(&device),
             since,
             count,
-        });
+        };
+        kept.rushes.insert(0, rush);
         keep(&node.home, &kept).map_err(|error| Failure::Usage(error.to_string()))?;
-        return Ok(());
     }
     Ok(())
 }
@@ -125,12 +136,16 @@ pub(crate) fn look(node: &Node, now: u64) -> Result<(), Failure> {
 /// was, is where it can be found.
 fn changed(node: &Node, device: DeviceId, since: u64) -> Result<usize, Failure> {
     let (store, vault) = (&node.store, &node.vault);
-    let named = itsanas_store::named_by(store, vault, device, since)?;
-    if named <= itsanas_folder::CHANGES_ALWAYS_ALLOWED {
+    let named = itsanas_store::named_by(store, vault, device, since, WINDOW)?;
+    if named.at_once <= itsanas_folder::CHANGES_ALWAYS_ALLOWED {
         return Ok(0);
     }
     let _listing = store.hold_listing();
-    let found = itsanas_store::changed_by(store, vault, device, since, |_| true)?;
+    // What another account changes in a folder shared with it is its own doing,
+    // and going back leaves it alone.
+    let shared = crate::rewind::shared_in(node, "")?;
+    let covers = |path: &str| !shared.iter().any(|one| crate::rewind::is_under(path, one));
+    let found = itsanas_store::changed_by(store, vault, device, since, covers)?;
     let count = |of: Since| {
         let those = found.changed.iter();
         those
@@ -142,7 +157,8 @@ fn changed(node: &Node, device: DeviceId, since: u64) -> Result<usize, Failure> 
         count(Since::Deleted),
         count(Since::Moved),
     );
-    Ok(if itsanas_folder::is_a_rush(changed, found.had) {
+    let at_once = changed.min(named.at_once);
+    Ok(if itsanas_folder::is_a_rush(at_once, found.had) {
         changed
     } else {
         0
@@ -156,14 +172,15 @@ const fn altered(edited: usize, deleted: usize, moved: usize) -> usize {
     edited + deleted.saturating_sub(moved)
 }
 
-/// The person answered: what that machine did until now is meant, or undone.
-/// False when nothing waits any more.
-pub(crate) fn answered(home: &Path, now: u64) -> std::io::Result<bool> {
+/// The person answered about the machine `by`: what it did until now is meant,
+/// or undone. False when nothing waits of it any more.
+pub(crate) fn answered(home: &Path, by: &str, now: u64) -> std::io::Result<bool> {
     let _alone = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
     let mut kept = kept(home);
-    let Some(rush) = kept.rush.take() else {
+    let Some(at) = kept.rushes.iter().position(|one| one.by == by) else {
         return Ok(false);
     };
+    let rush = kept.rushes.remove(at);
     kept.meant.insert(rush.by, now);
     keep(home, &kept)?;
     Ok(true)
@@ -237,7 +254,7 @@ mod tests {
             let began = next_second();
             let said = || {
                 look(&desk, began + WINDOW).expect("look");
-                waiting(&desk.home)
+                waiting(&desk.home).first().cloned()
             };
             syncs(&mut thief, &desk);
             write(&thief, 100, "photos");
@@ -268,8 +285,67 @@ mod tests {
             write(&thief, 0, "again");
             hand(&thief, &desk);
             assert!(said().is_some(), "silent for good");
-            assert!(answered(&desk.home, now_unix()).expect("kept"));
+            assert!(answered(&desk.home, &rush.by, now_unix()).expect("kept"));
             assert_eq!(said(), None, "its answer is forgotten");
+        });
+    }
+
+    /// One machine that waits for an answer hides no other, and a folder shared
+    /// with another account is that one's to change. Sabotages: stop at the
+    /// first; count what is shared.
+    #[test]
+    fn red_team_one_rush_hides_no_other_and_a_shared_folder_makes_none() {
+        use itsanas_store::sharing::{self, Share, ShareId, Side};
+        with_directory(|coordinator, _| {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let home = |name: &str| dir.path().join(name);
+            let (desk, phrase) = phone(&home("desk"), coordinator, "dominique", None);
+            let other = |name| phone(&home(name), coordinator, "dominique", Some(&phrase)).0;
+            let (mut first, mut second) = (other("first"), other("second"));
+            let id = |node: &Node| node.store.device_id().to_hex();
+            let write = |node: &Node, folder: &str| {
+                for at in 0..30 {
+                    let path = format!("{folder}/{at}.txt");
+                    let text = format!("{path} of {}", id(node));
+                    node.store
+                        .write_file(&path, text.as_bytes())
+                        .expect("write");
+                }
+            };
+            for folder in ["notes", "team"] {
+                write(&desk, folder);
+            }
+            let share = Share {
+                id: ShareId::random().expect("random"),
+                side: Side::Gives,
+                account: itsanas_crypto::UserId::from_bytes([7; 32]),
+                name: "bob".to_owned(),
+                folder: "team".to_owned(),
+                may_edit: true,
+                stands: true,
+            };
+            sharing::agree(&desk.store, &desk.vault, &share).expect("shared");
+            for node in [&mut first, &mut second] {
+                node.store.write_file(&id(node), b"hello").expect("write");
+                syncs(node, &desk);
+                hand(node, &desk);
+            }
+            let rewrites = |node: &Node, folder: &str| {
+                let at = now_unix();
+                while now_unix() == at {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                write(node, folder);
+                hand(node, &desk);
+                look(&desk, now_unix()).expect("look");
+                let found = waiting(&desk.home).into_iter();
+                found.map(|one| one.by).collect::<Vec<_>>()
+            };
+            assert!(rewrites(&first, "team").is_empty(), "what is shared");
+            assert_eq!(rewrites(&first, "notes"), [id(&first)]);
+            assert_eq!(rewrites(&second, "notes"), [id(&second), id(&first)]);
+            assert!(answered(&desk.home, &id(&first), now_unix()).expect("kept"));
+            assert_eq!(waiting(&desk.home).len(), 1);
         });
     }
 }

@@ -312,6 +312,7 @@ fn held_json(home: &Path) -> String {
 /// Another machine that changed many files at once, until somebody answers.
 fn rush_json(home: &Path) -> String {
     crate::elsewhere::waiting(home)
+        .first()
         .map_or_else(|| "null".to_owned(), |rush| rush.to_json().to_string())
 }
 
