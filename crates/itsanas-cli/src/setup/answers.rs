@@ -531,8 +531,11 @@ pub(crate) fn ask_in_terminal(
     if config.as_ref().is_none_or(|c| c.pledge_bytes == 0) {
         answers.pledge = ask_pledge(home)?;
     }
-    // Asked once, and no unless chosen: it is one more way to reach this node.
-    if !exists {
+    // No unless chosen: it is one more way to reach this node.
+    if config
+        .as_ref()
+        .is_none_or(|c| c.tended == crate::config::Tended::Refused)
+    {
         answers.tended = Some(
             yes(&ask(
                 "Let your other machines change the space this one offers, and pause it? For a \

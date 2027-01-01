@@ -359,7 +359,7 @@ if ($Pledge -or $Keep) {
 }
 
 if ($RemoteSettings) {
-    & $bin tend allow $RemoteSettings
+    & $bin tend allow $RemoteSettings.ToLowerInvariant()
     if ($LASTEXITCODE -ne 0) { Die "could not set the settings from your other machines to $RemoteSettings" }
 }
 

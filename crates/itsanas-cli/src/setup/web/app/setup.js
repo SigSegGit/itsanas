@@ -331,7 +331,8 @@
     }
     const updates = document.querySelector('input[name="updates"]:checked');
     if (updates) { form.updates = updates.value; }
-    form.remoteSettings = $('remote-settings').checked ? 'on' : 'off';
+    const remote = $('remote-settings').checked;
+    if (remote !== state.defaults.tended) { form.remoteSettings = remote ? 'on' : 'off'; }
     form.background = $('background').checked ? 'yes' : 'no';
     return form;
   }

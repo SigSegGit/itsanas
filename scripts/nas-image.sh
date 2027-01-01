@@ -106,8 +106,8 @@ cmp -s "$WORK/who" "$WORK/who2" || fail "the container made again is another mac
 ok "stopped cleanly; made again, it is the same machine"
 
 # Nobody chose it: the laptop can change nothing there.
-here tend >"$WORK/tend"
-! grep -q "^[^:]*: offers" "$WORK/tend" || fail "the laptop may change the NAS, and nobody chose it: $(cat "$WORK/tend")"
+docker exec "$NAME" itsanas tend >"$WORK/tend" || fail "the NAS does not say who may change it"
+grep -q "only it changes its settings" "$WORK/tend" || fail "the laptop may change the NAS, and nobody chose it: $(cat "$WORK/tend")"
 docker rm -f "$NAME" >/dev/null
 REMOTE=on
 start_it

@@ -13,7 +13,7 @@ ways in than before.
 | How the machine is installed | The choice |
 |---|---|
 | The page that opens on a computer (`itsanas setup`) | **Folder and space**, **Advanced**, the box "Let my other machines change what this one offers, and pause it". Empty at first. |
-| In a terminal (`itsanas setup --text`) | It asks; Enter says no. |
+| In a terminal (`itsanas setup --text`) | It asks while it is off; Enter says no. |
 | An answers file (`itsanas setup --answers FILE.toml`) | `remote_settings = true` or `false` |
 | `install/provision.sh` | `--remote-settings on` or `off` |
 | `install\provision.ps1` | `-RemoteSettings on` or `off` |
@@ -22,9 +22,8 @@ ways in than before.
 
 Left out, nothing is turned on, and running an installer again without it keeps what was chosen.
 
-The NAS image of 0.1.40 turned it on by itself at its first start. A NAS set up with that image keeps
-it on until you set `ITSANAS_REMOTE_SETTINGS: "off"` and start the container again, or type
-`itsanas tend allow off` in its terminal.
+The NAS image of 0.1.40 turned it on by itself at its first start. A later image turns it off, once,
+unless the form says `"on"`. Until you pull one, `itsanas tend allow off` in its terminal does it.
 
 ## Turn it on or off later
 
@@ -38,8 +37,8 @@ itsanas tend allow off
 
 In a container, the same commands in its terminal, or `docker exec NAME itsanas tend allow off`. On a
 computer with a screen, **Settings**, **My machines** has the box too. It takes effect at once,
-whether the background service runs or not. Turned off, what was asked and not yet done is dropped
-for good: turned on again later, the machine does not find it waiting.
+whether the background service runs or not: while it is off, nothing asked is done. Turned off for more
+than 24 hours, whatever had been asked before has expired.
 
 For a NAS whose container is set up again after you changed a line of its form, the form wins: give
 `ITSANAS_REMOTE_SETTINGS` the value you want to keep.
@@ -67,10 +66,13 @@ the account. What you asked holds 24 hours. The answer comes back the same way:
 |---|---|
 | Asked | The two have not met yet. |
 | Done, as you asked | It is changed, and written in its configuration. |
-| Its disk can offer … at most | Nothing changed: there is no room for more. |
-| It must offer at least … | Nothing changed: the files it keeps need that much. |
-| It could not do what you asked | Nothing changed; its own log says why. |
+| Its disk can offer … at most | The offer did not change: there is no room for more. |
+| It must offer at least … | The offer did not change: the files it keeps need that much. |
+| It could not do what you asked | Its own log says why. |
 | That machine does not let your other machines change it, or its clock is ahead | Turn it on there, or set its clock. |
+
+When both an offer and a pause were asked, the pause is made even if the offer is refused; `itsanas
+tend` and **My machines** show how the machine stands.
 
 **On the machine itself**, its own commands work whatever the choice: `itsanas pledge 1T`,
 `itsanas pause 8h`, `itsanas resume`, `itsanas space`.
@@ -81,7 +83,8 @@ Only the two settings above exist in what one machine can ask of another. Nothin
 reads, moves or shares a file, changes a passphrase, withdraws a machine, or runs a command.
 
 - **A pause ends by itself** within a day, whatever was asked: a paused machine calls nobody and might
-  never hear that it should resume. A longer pause chosen on the machine is not shortened.
+  never hear that it should resume. A longer pause chosen on the machine is not
+  shortened by another one; **Resume** ends any pause, that one too.
 - **The offer never goes below what the machine needs** for the files it keeps, nor above what its
   disk holds.
 
@@ -92,10 +95,10 @@ reads, moves or shares a file, changes a passphrase, withdraws a machine, or run
 - **Who can ask**: a machine enrolled in the account and not withdrawn. Each ask is signed by the
   machine that makes it and sealed for the account: the coordinator, the hosts and the other members
   can neither read nor write one.
-- **An ask is done once.** A copy of it sent again later is not done again, and one dated in the
-  future is refused.
+- **An ask is done once.** A copy of it sent again later is not done again, and one dated more
+  than five minutes ahead is refused.
 - **What is left**: somebody who holds one of your machines, unlocked, can change what the others that
-  allow it offer, and pause them for a day at a time. Withdraw a lost or stolen machine
+  allow it offer, pause them for a day at a time, and end a pause. Withdraw a lost or stolen machine
   (**Settings**, **Account and security**, **Devices of this account**) and its asks are refused.
   If nobody in the house needs it, leave it off.
 

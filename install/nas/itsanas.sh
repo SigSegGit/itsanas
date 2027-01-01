@@ -224,6 +224,13 @@ start() {
     # Left to the daemon, it would be a container started again every minute.
     "$PROGRAM" check-passphrase >/dev/null 2>&1 ||
         stop_here "ITSANAS_PASSPHRASE does not open this machine's keys: it is the one it joined with."
+    # 0.1.40 let the other machines change this one and nobody had chosen it:
+    # ended once, unless the form says.
+    if [ -e "$STATE/tended" ]; then
+        [ -n "${ITSANAS_REMOTE_SETTINGS:-}" ] || "$PROGRAM" tend allow off ||
+            stop_here "the settings from your other machines could not be turned off."
+        rm -f "$STATE/tended"
+    fi
     exec "$PROGRAM" daemon
 }
 

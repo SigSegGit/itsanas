@@ -94,6 +94,14 @@ grep -q '^setup' "$nasbed/asked" || bad "NAS image: a changed offer was ignored"
 # Changed by other machines only where the person said so, in the form.
 grep -q '^remote_settings' "$nasbed/data/start/answers.toml" && bad "NAS image: nothing was chosen, and the answers choose"
 nas_never_ran "it lets the other machines change it, and nobody chose" '^tend'
+: > "$nasbed/data/start/tended"
+# shellcheck disable=SC2086
+run_nas $ready OPENS=1 ITSANAS_OFFER=1T sh "$nas"
+grep -qx 'tend allow off' "$nasbed/asked" || bad "NAS image: what 0.1.40 turned on by itself stays on"
+: > "$nasbed/asked"
+# shellcheck disable=SC2086
+run_nas $ready OPENS=1 ITSANAS_OFFER=1T sh "$nas"
+nas_never_ran "what the person chose since is undone at every start" '^tend'
 for choice in "on true" "off false"; do
     # shellcheck disable=SC2086
     run_nas $ready OPENS=1 ITSANAS_REMOTE_SETTINGS="${choice% *}" sh "$nas"
