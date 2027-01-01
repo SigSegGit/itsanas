@@ -1,0 +1,29 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-coord",
+    "--lib",
+    "--",
+    "email",
+    "mail::"
+  ],
+  "defences": {
+    "email 39: an address only typed replaces the verified one": {
+      "file": "crates/itsanas-coord/src/directory/email.rs",
+      "live": "                .filter(|kept| kept.bound.verified);",
+      "dead": "                .filter(|_| false);"
+    },
+    "email 39: the address replaced is told nothing": {
+      "file": "crates/itsanas-coord/src/service/email.rs",
+      "live": "        let _ = outbox.send(Purpose::Changed, owner, mail, now_unix);",
+      "dead": "        let _ = (outbox, mail, now_unix);"
+    },
+    "email 39: a wrong code takes the new address": {
+      "file": "crates/itsanas-coord/src/directory/email.rs",
+      "live": "                Some(bound) if !asked.verified => Kept {",
+      "dead": "                Some(bound) if false => Kept {"
+    }
+  }
+}

@@ -104,7 +104,7 @@ fn set(home: &Path, address: &str) -> Result<()> {
     println!("Once {address} is verified, recovering this account from its passphrase");
     println!("will also need a code mailed there: lose that mailbox and only the 24 words,");
     println!("which never need one, or another machine of the account, which can remove");
-    println!("the address, get you back in.");
+    println!("the address, get you back in. An address verified before stays until then.");
     coordinator::bind_email(&node, Some(address))?;
     println!();
     println!("A code was mailed to {address}.");

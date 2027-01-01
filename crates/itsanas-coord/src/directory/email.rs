@@ -55,6 +55,37 @@ pub(super) struct Bound {
     pub(super) pending: Option<Pending>,
 }
 
+/// What [`EMAILS`] keeps of an account: the address, and after it the one that
+/// is to replace it, once its code is given back. A version that knows one
+/// address reads the first and no further.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Kept {
+    pub(super) bound: Bound,
+    pub(super) next: Option<Bound>,
+}
+
+impl Kept {
+    /// What `row` holds.
+    pub(super) fn read(row: &[u8]) -> Result<Self> {
+        let (bound, after) = postcard::take_from_bytes::<Bound>(row)?;
+        let next = if after.is_empty() {
+            None
+        } else {
+            Some(postcard::from_bytes(after)?)
+        };
+        Ok(Self { bound, next })
+    }
+
+    /// The row it is kept as.
+    pub(super) fn row(&self) -> Result<Vec<u8>> {
+        let mut row = postcard::to_stdvec(&self.bound)?;
+        if let Some(next) = &self.next {
+            row.extend(postcard::to_stdvec(next)?);
+        }
+        Ok(row)
+    }
+}
+
 /// What a code given back does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CodeCheck {
@@ -75,15 +106,16 @@ impl Directory {
         let table = txn.open_table(EMAILS)?;
         Ok(match table.get(owner.as_bytes().as_slice())? {
             Some(row) => {
-                let bound: Bound = postcard::from_bytes(row.value())?;
+                let Kept { bound, .. } = Kept::read(row.value())?;
                 Some((bound.address, bound.verified))
             }
             None => None,
         })
     }
 
-    /// Bind `address` to `owner`, waiting for `code`; the address bound
-    /// before, verified or not, is let go.
+    /// Bind `address` to `owner`, waiting for `code`. A verified address stays,
+    /// and is what a recovery asks, until that code is given back; one that
+    /// was not is let go.
     ///
     /// # Errors
     ///
@@ -107,16 +139,28 @@ impl Directory {
         {
             let mut emails = txn.open_table(EMAILS)?;
             let mut owners = txn.open_table(EMAIL_OWNERS)?;
-            let_go(&mut emails, &mut owners, owner)?;
-            let bound = Bound {
+            let asked = Bound {
                 address: address.to_owned(),
                 verified: false,
                 pending: Some(pending),
             };
-            emails.insert(
-                owner.as_bytes().as_slice(),
-                postcard::to_stdvec(&bound)?.as_slice(),
-            )?;
+            let before = emails
+                .get(owner.as_bytes().as_slice())?
+                .and_then(|row| Kept::read(row.value()).ok())
+                .filter(|kept| kept.bound.verified);
+            let kept = if let Some(Kept { bound, .. }) = before {
+                Kept {
+                    bound,
+                    next: Some(asked),
+                }
+            } else {
+                let_go(&mut emails, &mut owners, owner)?;
+                Kept {
+                    bound: asked,
+                    next: None,
+                }
+            };
+            emails.insert(owner.as_bytes().as_slice(), kept.row()?.as_slice())?;
         }
         mark(&txn, Kind::Email, owner.as_bytes())?;
         txn.commit()?;
@@ -138,7 +182,8 @@ impl Directory {
     }
 
     /// Check the code a [`Directory::bind_email`] mailed; the right one
-    /// verifies the address, unless another account has verified it since.
+    /// verifies the address, which takes the place of the one before, unless
+    /// another account has verified it since.
     ///
     /// # Errors
     ///
@@ -151,26 +196,38 @@ impl Directory {
             let Some(row) = emails.get(owner.as_bytes().as_slice())? else {
                 return Ok(CodeCheck::Refused);
             };
-            let mut bound: Bound = postcard::from_bytes(row.value())?;
+            let Kept { bound, next } = Kept::read(row.value())?;
             drop(row);
-            let mut check = spend(&mut bound.pending, &hash, now);
+            let (before, mut asked) = match next {
+                Some(next) => (Some(bound), next),
+                None => (None, bound),
+            };
+            let mut check = spend(&mut asked.pending, &hash, now);
             if check == CodeCheck::Accepted {
                 let mut owners = txn.open_table(EMAIL_OWNERS)?;
-                let folded = bound.address.to_lowercase();
+                let folded = asked.address.to_lowercase();
                 let taken = owners
                     .get(folded.as_str())?
                     .is_some_and(|holder| holder.value() != owner.as_bytes());
                 if taken {
                     check = CodeCheck::Refused;
                 } else {
-                    bound.verified = true;
+                    let_go(&mut emails, &mut owners, owner)?;
+                    asked.verified = true;
                     owners.insert(folded.as_str(), owner.as_bytes().as_slice())?;
                 }
             }
-            emails.insert(
-                owner.as_bytes().as_slice(),
-                postcard::to_stdvec(&bound)?.as_slice(),
-            )?;
+            let kept = match before {
+                Some(bound) if !asked.verified => Kept {
+                    bound,
+                    next: Some(asked),
+                },
+                _ => Kept {
+                    bound: asked,
+                    next: None,
+                },
+            };
+            emails.insert(owner.as_bytes().as_slice(), kept.row()?.as_slice())?;
             check
         };
         mark(&txn, Kind::Email, owner.as_bytes())?;
@@ -336,35 +393,32 @@ pub(super) fn forget_rows(txn: &redb::WriteTransaction, owner: UserId) -> Result
     Ok(())
 }
 
-/// Remove `owner`'s address, and the index row that names `owner` by it: an
-/// address only typed may be the verified one of another account, whose row
-/// stays. A row that does not decode goes too, its index entry found by the
-/// account: it must not keep the account from being deleted.
-/// Take `bound` for what `owner` bound, as another coordinator has it.
+/// Take `kept` for what `owner` bound, as another coordinator has it.
 pub(super) fn replace(
     txn: &redb::WriteTransaction,
     owner: UserId,
-    bound: Option<&Bound>,
+    kept: Option<&Kept>,
 ) -> Result<()> {
     let mut emails = txn.open_table(EMAILS)?;
     let mut owners = txn.open_table(EMAIL_OWNERS)?;
     let_go(&mut emails, &mut owners, owner)?;
-    let Some(bound) = bound else {
+    let Some(kept) = kept else {
         return Ok(());
     };
-    if bound.verified {
+    if kept.bound.verified {
         owners.insert(
-            bound.address.to_lowercase().as_str(),
+            kept.bound.address.to_lowercase().as_str(),
             owner.as_bytes().as_slice(),
         )?;
     }
-    emails.insert(
-        owner.as_bytes().as_slice(),
-        postcard::to_stdvec(bound)?.as_slice(),
-    )?;
+    emails.insert(owner.as_bytes().as_slice(), kept.row()?.as_slice())?;
     Ok(())
 }
 
+/// Remove `owner`'s address, and the index row that names `owner` by it: an
+/// address only typed may be the verified one of another account, whose row
+/// stays. A row that does not decode goes too, its index entry found by the
+/// account: it must not keep the account from being deleted.
 fn let_go(
     emails: &mut redb::Table<'_, &[u8], &[u8]>,
     owners: &mut redb::Table<'_, &str, &[u8]>,
@@ -373,7 +427,7 @@ fn let_go(
     let Some(row) = emails.remove(owner.as_bytes().as_slice())? else {
         return Ok(());
     };
-    if let Ok(bound) = postcard::from_bytes::<Bound>(row.value()) {
+    if let Ok(Kept { bound, .. }) = Kept::read(row.value()) {
         let folded = bound.address.to_lowercase();
         let own = owners
             .get(folded.as_str())?

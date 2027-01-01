@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-30 — 3083 test functions across 59 binaries, 29 of them
-`#[ignore]`d, plus 2 doctests. 1683 are red-team tests.**
+**Last updated: 2026-12-30 — 3084 test functions across 59 binaries, 29 of them
+`#[ignore]`d, plus 2 doctests. 1684 are red-team tests.**
 
-**2799 of the 3083 tests have an entry of their own on this page** — an *entry*,
+**2800 of the 3084 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -175,7 +175,7 @@ guarantee and is not one.
 | `itsanas-ledger` unit | 5 |
 | `itsanas-ledger` agreement (`tests/agreement.rs`) | 10 |
 | `itsanas-ledger` book (`tests/book/main.rs`) | 63 |
-| `itsanas-coord` unit | 237 (1 `#[ignore]`d) |
+| `itsanas-coord` unit | 238 (1 `#[ignore]`d) |
 | `itsanas-coord` integration (`tests/coordinator/main.rs`) | 43 |
 | `itsanas-coordinator` unit | 7 |
 | `itsanas-coordinator` crash (`tests/crash.rs`) | 2 |
@@ -233,7 +233,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `wire` | peer and coordinator framing, versions, verb numbering | 16 |
 | `tls` | handshakes, session limits | 9 |
 | `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 115 |
-| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 160 |
+| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 161 |
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 172 |
 | `placement-audit` | where copies go, audits, reliability, release | 76 |
 | `ledger` | what several coordinators agree on | 93 |
@@ -5439,6 +5439,7 @@ Three messages only: the code that verifies an address, the code a recovery need
 | **`red_team_one_line_with_many_addresses_does_not_spend_the_tries_of_a_name`** | A line with thousands of /64 has twice the tries of one for a name, and the owner still has theirs. Sabotaged (`attack-coord.json`): red. |
 | **`red_team_asking_a_code_says_nothing_of_the_name_and_mails_nothing_without_an_address`** | `AskRecovery` answers `Done` for a real name, an unknown name and an over-long one alike, and mails nothing for an account with no address; with no address, `RecoverEscrow` with an empty code still gives the container, as before. |
 | **`red_team_an_address_is_verified_by_its_code_only`** | After `BindEmail` the status is unverified; a wrong code, and the right code given by a device of another account, are `Refused`; the code from the owner's device verifies it; a stranger with no claim can neither bind nor read the status. |
+| **`red_team_an_address_only_typed_takes_the_place_of_no_verified_one`** | A machine of the account types another address: the verified one stays, and is what a recovery asks a code of, until the new one's code is given back; the address replaced is then told. Sabotaged (`scripts/sabotage/email-39.json`): red. |
 | **`red_team_a_verified_address_names_one_account`** | A second account binding the same address, in other letter case, once the first has verified it, is `Refused`. |
 | **`red_team_unbinding_and_deleting_let_the_address_go`** | Unbinding frees the address (`owner_of_email` is `None`) and puts the passphrase-alone recovery back; `forget_account` frees a verified address too. |
 | **`red_team_an_address_only_typed_takes_nothing_from_the_account_that_verified_it`** | Three accounts typed an address before its owner verified it; one then tries its code, unbinds, rebinds or is deleted: the index still names the owner. Sabotaged (no look at whose row it is): red. |
@@ -5537,7 +5538,7 @@ Work not released; its tests are listed here when it is.
 | `an_account_deleted_at_one_is_deleted_at_all` | Registered at one and deleted at another, the account is gone from all three, and each says it was deleted. |
 | **`red_team_a_stranger_is_no_coordinator`** | A device with no seat is refused the state and cannot join; who the coordinators are is told to anybody. Sabotaged (`scripts/sabotage/many-coordinators.json`: a stranger answered as a coordinator): red. |
 
-# `itsanas-coord` — claims, directory, accounting (75)
+# `itsanas-coord` — claims, directory, accounting (76)
 
 Catalogued by property rather than test by test: the crate is a library with no
 server yet, and what matters is which rule each group of tests pins down.

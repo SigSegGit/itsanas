@@ -45,10 +45,14 @@ pub enum Purpose {
     Recover = 1,
     /// A reminder of the account's name.
     Remind = 2,
+    /// To an address another has just replaced. Held by no budget, or whoever
+    /// replaced it would spend that first: each follows a code given back.
+    Changed = 3,
 }
 
 /// Messages a day, by [`Purpose`]: 200 in all, the provider's free allowance.
-pub const DAILY: [u32; 3] = [60, 110, 30];
+/// The last is never held, only counted.
+pub const DAILY: [u32; 4] = [60, 110, 30, 0];
 
 /// Messages one account is sent a day, every purpose together.
 pub const PER_ACCOUNT_DAILY: u32 = 5;
@@ -69,7 +73,7 @@ const DAY: u64 = 24 * 60 * 60;
 #[derive(Debug, Default)]
 struct Counts {
     day: u64,
-    sent: [u32; 3],
+    sent: [u32; 4],
     accounts: HashMap<UserId, (u64, u32)>,
     addresses: HashMap<String, u32>,
 }
@@ -140,7 +144,7 @@ impl Outbox {
             || today >= PER_ACCOUNT_DAILY
             || (today > 0 && now < last.saturating_add(self.spacing))
             || counts.addresses.get(&folded).copied().unwrap_or(0) >= PER_ADDRESS_DAILY;
-        if spent {
+        if spent && purpose != Purpose::Changed {
             return Err(Held::Budget);
         }
         match self.queue.try_send(mail) {

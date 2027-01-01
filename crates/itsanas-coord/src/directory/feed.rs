@@ -16,7 +16,7 @@ use itsanas_ledger::Trust;
 use redb::{ReadableTable, TableDefinition, WriteTransaction};
 use serde::{Deserialize, Serialize};
 
-use super::email::{self, Bound};
+use super::email::{self, Kept};
 use super::places::SEEN_IN;
 use super::{
     AVAILABILITY, AvailabilityRecord, BY_ID, CLAIMS, DEPARTURES, DepartureRecord, Directory,
@@ -414,11 +414,11 @@ fn take_row(txn: &WriteTransaction, row: &Row, trust: Trust) -> Result<bool> {
             };
         }
         Kind::Email => {
-            let bound = read::<Bound>(row);
-            if row.value.is_some() && bound.is_none() {
+            let kept = row.value.as_deref().and_then(|row| Kept::read(row).ok());
+            if row.value.is_some() && kept.is_none() {
                 return Ok(false);
             }
-            email::replace(txn, UserId::from_bytes(row.key), bound.as_ref())?;
+            email::replace(txn, UserId::from_bytes(row.key), kept.as_ref())?;
         }
         Kind::Recovery => plain(email::RECOVERY_CODES)?,
         Kind::Declared => plain(measure::DECLARED)?,

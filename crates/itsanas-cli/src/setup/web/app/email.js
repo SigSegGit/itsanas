@@ -1,14 +1,22 @@
   // The account's email address (/api/email): read when the section opens. What
   // binds or removes one is a job, since a window asks who is there first.
+  // The address typed last and not confirmed: a verified one stays until then,
+  // and is the one the account answers with.
+  let emailAsked = '';
+
   function showEmail(reply) {
+    const other = reply.verified && emailAsked && emailAsked.toLowerCase() !== reply.address.toLowerCase();
     $('st-email-now').textContent = !reply.address ? t('No address.')
-      : reply.address + ' \u00b7 ' + (reply.verified ? t('verified') : t('waiting for its code'));
+      : reply.address + ' \u00b7 ' + (reply.verified ? t('verified') : t('waiting for its code'))
+      + (other ? ' \u2192 ' + emailAsked + ' \u00b7 ' + t('waiting for its code') : '');
     $('st-email-remove').hidden = !reply.address;
-    $('st-email-code-box').hidden = !reply.address || reply.verified;
+    $('st-email-code-box').hidden = !reply.address || (reply.verified && !other);
   }
 
   async function email(action, typed) {
     const line = $('st-email-said');
+    if (action === 'set') { emailAsked = (typed || '').trim(); }
+    if (action === 'remove') { emailAsked = ''; }
     const done = busy(line);
     let reply;
     try {
