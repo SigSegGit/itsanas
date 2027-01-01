@@ -21,6 +21,7 @@ PASS=$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
 # Two accounts of the machine, neither of them the one that runs this.
 OWNER=4321
 GROUP=1234
+OFFER=100M
 pids=()
 
 cleanup() {
@@ -66,6 +67,8 @@ DEVICE=$(grep -oE '[0-9a-f]{64}' "$WORK/coord.log" | head -1)
         here register --recovery
 } >"$WORK/laptop.log" 2>&1 || fail "the first machine: $(tail -5 "$WORK/laptop.log")"
 echo "made on the laptop" >"$WORK/folder/hello.txt"
+mkdir "$WORK/folder/below"
+echo "in a directory" >"$WORK/folder/below/first.txt"
 here daemon >"$WORK/daemon.log" 2>&1 &
 pids+=($!)
 
@@ -75,7 +78,7 @@ start_it() {
         --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER \
         --cap-add SETGID --cap-add SETUID --cap-add SETPCAP \
         --security-opt no-new-privileges:true --stop-timeout 60 \
-        -e ITSANAS_USERNAME=camille -e ITSANAS_PASSPHRASE="$PASS" -e ITSANAS_OFFER=100M \
+        -e ITSANAS_USERNAME=camille -e ITSANAS_PASSPHRASE="$PASS" -e ITSANAS_OFFER="$OFFER" \
         -e ITSANAS_COORDINATOR="127.0.0.1:$CPORT" -e ITSANAS_COORDINATOR_DEVICE="$DEVICE" \
         -e PUID=$OWNER -e PGID=$GROUP \
         -v "$WORK/nas:/data" -v "$WORK/share:/files" "$IMAGE" >/dev/null || fail "the container does not start"
@@ -99,3 +102,31 @@ within 60 docker exec "$NAME" itsanas healthy || fail "made again, it does not c
 docker exec "$NAME" itsanas whoami >"$WORK/who2"
 cmp -s "$WORK/who" "$WORK/who2" || fail "the container made again is another machine"
 ok "stopped cleanly; made again, it is the same machine"
+
+# Its program is the image's: it says so instead of replacing itself.
+said=$(docker exec "$NAME" itsanas update 2>&1) && fail "it updated itself inside the container"
+grep -q "pull this container's image" <<<"$said" || fail "asked to update, it said $said"
+ok "asked to update, it says to pull the image"
+
+# Another user and another offer, in the form alone.
+within 60 test -f "$WORK/share/below/first.txt" || fail "a file in a directory never came"
+docker rm -f -v "$NAME" >/dev/null
+OWNER=4322
+OFFER=200M
+start_it
+echo "after the change" >"$WORK/folder/below/second.txt"
+within 180 test -f "$WORK/share/below/second.txt" || fail "under its new user, the NAS cannot write in its own directories"
+[ "$(stat -c %u "$WORK/share/below/first.txt")" = "$OWNER" ] || fail "the files of the user before were left to them"
+docker exec "$NAME" grep -q "pledge = '200M'" /data/start/answers.done || fail "the new offer was not applied"
+ok "given to another user with another offer, it takes both"
+
+# A share that is somebody's keeps its owner, and says so.
+docker rm -f "$NAME" >/dev/null
+docker run --rm -v "$WORK:/work" --entrypoint sh "$IMAGE" -c \
+    'mkdir /work/nas/other && echo x > /work/nas/other/theirs && chown -R 777:777 /work/nas/other'
+said=$(timeout 20 docker run --rm --name "$NAME" -e PUID=4321 -e ITSANAS_USERNAME=camille -e ITSANAS_PASSPHRASE=x \
+    -v "$WORK/nas/new:/data" -v "$WORK/nas/other:/files" "$IMAGE" 2>&1)
+docker rm -f "$NAME" >/dev/null 2>&1
+grep -q "cannot be written by user 4321" <<<"$said" || fail "a share of somebody else's: it said $said"
+[ "$(stat -c %u "$WORK/nas/other")" = 777 ] || fail "a share that held files changed hands"
+ok "a share that is somebody else's keeps its owner"

@@ -27,8 +27,28 @@
     },
     "NAS: healthy while stopped": {
       "file": "install/nas/itsanas.sh",
-      "live": "        '' | stopped* |",
-      "dead": "        '' |"
+      "live": "        healthy* | catching-up*",
+      "dead": "        stopped* | healthy* | catching-up*"
+    },
+    "NAS: healthy while it reaches nobody": {
+      "file": "install/nas/itsanas.sh",
+      "live": "        healthy* | catching-up*",
+      "dead": "        isolated* | healthy* | catching-up*"
+    },
+    "NAS: a setup that stopped half way is done": {
+      "file": "install/nas/itsanas.sh",
+      "live": "        if [ \"$ended\" = 0 ] || grep",
+      "dead": "        if there || grep"
+    },
+    "NAS: a spent code is said to be good": {
+      "file": "install/nas/itsanas.sh",
+      "live": "        rm -f \"$asked\"\n",
+      "dead": ""
+    },
+    "NAS: the keys inside what is sent": {
+      "file": "install/nas/itsanas.sh",
+      "live": "    ! inside \"$DATA\" \"$FILES\" ||",
+      "dead": "    true ||"
     }
   }
 }

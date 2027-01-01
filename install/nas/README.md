@@ -19,7 +19,8 @@ A prototype: keep another copy of anything that matters.
 Everywhere the same four things: a directory for the keys and what you hold for
 others (`/data`, on the disk whose space you offer), the folder of your files
 (`/files`), your account, and the user of the NAS the files belong to. Make the two
-directories first; on most NAS, make the second a shared folder.
+directories first, neither inside the other; on most NAS, make the second a shared
+folder that this user can write.
 
 [`compose.yml`](compose.yml) is the whole configuration. Change the lines marked
 `<--` and paste it here:
@@ -45,7 +46,8 @@ container again.
 
 ## After
 
-- **It is healthy** in the NAS's list when it runs and its rounds reach somewhere.
+- **It is healthy** in the NAS's list when it runs, reaches another machine and waits for
+  nobody; otherwise the log says why.
 - **Change the offer or the user** in the same form, and start it
   again. What you changed from a phone or a computer since is left alone.
 - **Update**: the log and `itsanas status` name a newer release. Pull the image and

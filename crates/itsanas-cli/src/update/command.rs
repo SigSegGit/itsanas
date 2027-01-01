@@ -42,6 +42,13 @@ pub(crate) fn command(check_only: bool, plain: Option<usize>, home: Option<&Path
     if check_only {
         return look(&updater);
     }
+    // Replaced here, the program would come back old with the next container.
+    if super::of_an_image() {
+        return Err(CliError::Usage(format!(
+            "not in a container: {}",
+            super::how(true)
+        )));
+    }
     let drive = crate::portable::refresh::drive_of(&updater.exe, home)?;
     if let Some(root) = &drive {
         crate::portable::refresh::not_in_use(root)?;

@@ -20,7 +20,9 @@ DATA="${ITSANAS_DATA_DIR:-/data}"
 FILES="${ITSANAS_FILES_DIR:-/files}"
 MOUNTS="${ITSANAS_MOUNTS:-/proc/self/mountinfo}"
 export ITSANAS_HOME="$DATA/home"
-export HOME="$DATA"
+# What this script remembers from one start to the next.
+STATE="$DATA/start"
+export HOME="$STATE"
 
 say() { printf 'itsanas: %s\n' "$*"; }
 
@@ -44,6 +46,19 @@ stop_here() {
     exit 1
 }
 
+# Whether the directory mounted at $1 is the one mounted at $2, or inside it.
+# The two have other names in here, so the NAS's own are compared: the disk,
+# and the path on it.
+inside() {
+    awk -v a="$1" -v b="$2" '
+        $5 == a { disk_a = $3; path_a = $4 }
+        $5 == b { disk_b = $3; path_b = $4 }
+        END {
+            sub(/\/$/, "", path_a); sub(/\/$/, "", path_b)
+            exit !(disk_a == disk_b && index(path_a "/", path_b "/") == 1)
+        }' "$MOUNTS"
+}
+
 mounted() {
     awk -v at="$1" '$5 == at { found = 1 } END { exit !found }' "$MOUNTS"
 }
@@ -60,6 +75,23 @@ plain() {
     esac
 }
 
+# Docker makes a missing directory as root, so an empty one is given to the
+# user. A share that holds something keeps its owner: that is the person's to
+# decide, and the start says so if nothing can be written there.
+give_the_directories() {
+    mkdir -p "$DATA" "$FILES"
+    for at in "$DATA" "$FILES"; do
+        [ -n "$(ls -A "$at")" ] || chown "$uid:$gid" "$at"
+    done
+    mkdir -p "$ITSANAS_HOME" "$STATE"
+    was=$(stat -c %u:%g "$ITSANAS_HOME")
+    [ "$was" != "$uid:$gid" ] || return 0
+    # Another user than last time, or a first start: what is ITSaNAS's goes to
+    # the new one, and so do the files it had written for the one before.
+    chown -R "$uid:$gid" "$ITSANAS_HOME" "$STATE"
+    [ "${was%%:*}" = 0 ] || find "$FILES" -user "${was%%:*}" -exec chown -h "$uid:$gid" {} +
+}
+
 become_the_user() {
     [ "$(id -u)" = 0 ] || return 0
     uid="${PUID:-1000}"
@@ -67,11 +99,7 @@ become_the_user() {
     number "$uid" && number "$gid" || stop_here "PUID and PGID are numbers: on the NAS, \`id NAME\` shows them."
     [ "$uid" != 0 ] || stop_here "PUID is 0, the administrator: choose the user your files belong to."
     if [ "${1:-}" = start ]; then
-        mkdir -p "$ITSANAS_HOME" "$FILES"
-        # Docker makes a missing directory as root. One that holds something
-        # else is left alone: its owner is the person's to decide.
-        chown "$uid:$gid" "$DATA" "$FILES" 2>/dev/null
-        [ "$(stat -c %u "$ITSANAS_HOME")" = "$uid" ] || chown -R "$uid:$gid" "$ITSANAS_HOME"
+        give_the_directories
     fi
     export ITSANAS_DROPPED=1
     exec setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs \
@@ -101,9 +129,16 @@ answers() {
 there() { [ -f "$ITSANAS_HOME/keystore.bin" ]; }
 
 # An account with an address needs the code mailed there. Asked for once per
-# ten minutes at most, whatever restarts the container.
+# ten minutes at most, whatever restarts the container -- unless the one mailed
+# was tried: a code works once, whatever else was wrong.
 mail_a_code() {
-    asked="$DATA/code-asked"
+    asked="$STATE/code-asked"
+    tried="$STATE/code-tried"
+    if [ -n "${ITSANAS_EMAIL_CODE:-}" ] && [ "$(cat "$tried" 2>/dev/null)" != "$ITSANAS_EMAIL_CODE" ]; then
+        printf '%s' "$ITSANAS_EMAIL_CODE" > "$tried"
+        say "The code given is spent: a code works once. A new one is asked for."
+        rm -f "$asked"
+    fi
     [ -z "$(find "$asked" -mmin -10 2>/dev/null)" ] || return 0
     : > "$asked"
     set -- email code "$ITSANAS_USERNAME"
@@ -113,8 +148,8 @@ mail_a_code() {
 }
 
 set_up() {
-    wanted="$DATA/answers.toml"
-    done_with="$DATA/answers.done"
+    wanted="$STATE/answers.toml"
+    done_with="$STATE/answers.done"
     if [ -z "${ITSANAS_USERNAME:-}" ]; then
         there && return 0
         stop_here "ITSANAS_USERNAME is the name of your account. Make the account on a phone or a computer first."
@@ -129,16 +164,27 @@ set_up() {
     there && cmp -s "$wanted" "$done_with" && return 0
     pause=60
     while :; do
-        said="$DATA/setup.said"
-        "$PROGRAM" setup --answers "$wanted" 2>&1 | tee "$said"
-        # Judged by what is there, not by the last check: a NAS whose router
-        # lets nobody in is set up all the same.
+        said="$STATE/setup.said"
+        # Waited for rather than run in front, so that a stop is heard.
+        "$PROGRAM" setup --answers "$wanted" > "$said" 2>&1 &
+        busy=$!
+        trap 'kill "$busy" 2>/dev/null; exit 0' TERM INT
+        wait "$busy"
+        ended=$?
+        trap - TERM INT
+        cat "$said"
         if there && grep -q 'already holds the account' "$said"; then
             stop_here "this data directory is another account's. ITSANAS_USERNAME changed?"
         fi
-        if there && [ -f "$ITSANAS_HOME/registered" ]; then
+        # The last two steps look at the network and change nothing: a NAS
+        # whose router lets nobody in is set up all the same. Any other that
+        # failed left something undone, and running would hide it.
+        if [ "$ended" = 0 ] || grep -q 'setup stopped at step [0-9]* (\(Connectivity\|Does it work?\))' "$said"; then
             cp "$wanted" "$done_with"
             return 0
+        fi
+        if grep -q 'setup stopped at step [0-9]* (Space offered to others)' "$said"; then
+            stop_here "the space of ITSANAS_OFFER was refused, for the reason above: offer less, or put /data on a bigger disk."
         fi
         if grep -q 'nothing opens with this username' "$said"; then
             mail_a_code
@@ -157,12 +203,14 @@ set_up() {
 start() {
     mounted "$DATA" || stop_here "$DATA is not a directory of the NAS: this machine's keys would be lost with the container."
     mounted "$FILES" || stop_here "$FILES is not a directory of the NAS: your files would be lost with the container."
-    for at in "$DATA" "$FILES"; do
+    mkdir -p "$ITSANAS_HOME" "$STATE" 2>/dev/null
+    for at in "$ITSANAS_HOME" "$STATE" "$FILES"; do
         [ -w "$at" ] || stop_here "$at cannot be written by user $(id -u):$(id -g). Give that user the directory, or set PUID and PGID."
     done
+    ! inside "$DATA" "$FILES" ||
+        stop_here "the directory of /data is inside the one of /files: the keys would be sent as files. Put it elsewhere."
     [ -n "${ITSANAS_PASSPHRASE:-}" ] || stop_here "ITSANAS_PASSPHRASE is your account's passphrase."
-    mkdir -p "$ITSANAS_HOME"
-    chmod 700 "$ITSANAS_HOME"
+    chmod 700 "$ITSANAS_HOME" "$STATE"
     set_up
     unset ITSANAS_EMAIL_CODE
     # Left to the daemon, it would be a container started again every minute.
@@ -173,9 +221,11 @@ start() {
 
 healthy() {
     case "$("$PROGRAM" status --brief 2>/dev/null)" in
-        '' | stopped* | unknown* | departed* | unwritable*) exit 1 ;;
+        # Another machine of the account is missing or a file has few copies:
+        # said where there is a screen, and nothing to do on the NAS.
+        healthy* | catching-up* | exposed* | unseen* | paused*) exit 0 ;;
     esac
-    exit 0
+    exit 1
 }
 
 umask "${UMASK:-022}"

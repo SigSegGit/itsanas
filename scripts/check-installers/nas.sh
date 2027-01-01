@@ -24,7 +24,9 @@ case "$1" in
             mkdir -p "$ITSANAS_HOME"
             : > "$ITSANAS_HOME/keystore.bin"
             : > "$ITSANAS_HOME/registered"
-            # A check that fails at the very end, as behind a closed router.
+            echo "the space asked for is more than this disk has"
+            # At the very end, as behind a closed router, unless said.
+            echo "error: setup stopped at step 9 (${STOPS:-Does it work?}). Fix what it says above"
             exit 1
         fi
         echo "${REFUSED:-nothing opens with this username and passphrase: either is wrong}"
@@ -39,7 +41,7 @@ chmod 755 "$nasbed/program"
 nas_fresh() {
     rm -rf "$nasbed/data" "$nasbed/files" "$nasbed/asked"
     mkdir -p "$nasbed/data" "$nasbed/files"
-    printf '1 1 0:1 / %s rw - ext4 a rw\n2 1 0:1 / %s rw - ext4 a rw\n' \
+    printf '1 1 0:1 /nas/keys %s rw - ext4 a rw\n2 1 0:1 /nas/share %s rw - ext4 a rw\n' \
         "$nasbed/data" "$nasbed/files" > "$nasbed/mounts"
     : > "$nasbed/asked"
 }
@@ -75,7 +77,7 @@ nas_fresh
 run_nas $ready OPENS=1 ITSANAS_OFFER=500G ITSANAS_EMAIL_CODE=01234567 sh "$nas"
 nas_says "a first start joins the account and runs, though the last check failed" "the daemon runs; code=unset"
 for line in "account = 'join'" "username = 'camille'" "pledge = '500G'" "service = false"; do
-    grep -qxF "$line" "$nasbed/data/answers.toml" || bad "NAS image: the answers lack: $line"
+    grep -qxF "$line" "$nasbed/data/start/answers.toml" || bad "NAS image: the answers lack: $line"
 done
 grep -rq 'a-long-one' "$nasbed/data" && bad "NAS image: the passphrase was written beside the keys"
 : > "$nasbed/asked"
@@ -89,6 +91,23 @@ nas_says "a passphrase changed in the form alone is said, not retried for ever" 
 run_nas $ready OPENS=1 ITSANAS_OFFER=1T sh "$nas"
 grep -q '^setup' "$nasbed/asked" || bad "NAS image: a changed offer was ignored"
 
+# Red team, 2027-01-01: an offer bigger than the disk left no folder and no
+# offer, was noted as done, and the NAS ran for nothing.
+nas_fresh
+# shellcheck disable=SC2086
+run_nas $ready OPENS=1 STOPS="Space offered to others" ITSANAS_OFFER=500G sh "$nas"
+nas_says "an offer the disk refuses is said" "ITSANAS_OFFER was refused"
+[ -e "$nasbed/data/start/answers.done" ] && bad "NAS image: a setup that stopped half way was noted as done"
+nas_never_ran "it runs with a setup that stopped half way" '^daemon'
+nas_fresh
+# shellcheck disable=SC2086
+run_nas $ready OPENS=1 STOPS="Your folder" sh "$nas"
+nas_says "any other step that fails is tried again" "tried again in 60 seconds"
+for title in "Space offered to others" "Connectivity" "Does it work?"; do
+    grep -qF "=> \"$title\"" crates/itsanas-cli/src/setup/mod.rs || bad "$nas waits for a step setup no longer names: $title"
+    grep -qF "$title" "$nas" || bad "$nas no longer knows the step: $title"
+done
+
 nas_fresh
 # shellcheck disable=SC2086
 run_nas $ready sh "$nas"
@@ -99,6 +118,15 @@ grep -q '^email code camille$' "$nasbed/asked" || bad "NAS image: no code was ma
 run_nas $ready sh "$nas"
 nas_never_ran "a container started again mailed a second code at once" '^email'
 nas_never_ran "the daemon ran with no account" '^daemon'
+# A code works once: tried with a wrong passphrase, it is spent.
+# shellcheck disable=SC2086
+run_nas $ready ITSANAS_EMAIL_CODE=01234567 sh "$nas"
+nas_says "a code that was tried is said to be spent" "a code works once"
+grep -q '^email' "$nasbed/asked" || bad "NAS image: a spent code was not replaced"
+: > "$nasbed/asked"
+# shellcheck disable=SC2086
+run_nas $ready ITSANAS_EMAIL_CODE=01234567 sh "$nas"
+nas_never_ran "the same spent code mailed another at every start" '^email'
 
 nas_fresh
 # shellcheck disable=SC2086
@@ -116,6 +144,19 @@ for gone in data files; do
     nas_never_ran "keys were made in a container that forgets them" '^setup'
 done
 
+# The share given for the files holds the directory of the keys.
+nas_fresh
+printf '1 1 0:9 /share/appdata/itsanas %s rw - ext4 a rw\n2 1 0:9 /share %s rw - ext4 a rw\n' \
+    "$nasbed/data" "$nasbed/files" > "$nasbed/mounts"
+# shellcheck disable=SC2086
+run_nas $ready OPENS=1 sh "$nas"
+nas_says "keys inside the folder that is sent are refused" "the keys would be sent as files"
+printf '1 1 0:9 /share-of-keys %s rw - ext4 a rw\n2 1 0:9 /share %s rw - ext4 a rw\n' \
+    "$nasbed/data" "$nasbed/files" > "$nasbed/mounts"
+# shellcheck disable=SC2086
+run_nas $ready OPENS=1 sh "$nas"
+nas_says "a neighbour with a longer name is not inside" "the daemon runs"
+
 nas_fresh
 run_nas ITSANAS_USERNAME=camille sh "$nas"
 nas_says "no passphrase is said" "ITSANAS_PASSPHRASE is your account's"
@@ -128,12 +169,12 @@ printf 'from-a-file\n' > "$nasbed/secret"
 run_nas ITSANAS_PASSPHRASE_FILE="$nasbed/secret" sh "$nas" whoami
 grep -qx whoami "$nasbed/asked" || bad "NAS image: a command typed in the terminal did not reach the program"
 
-for brief in "healthy 60" "exposed 60 1 2" stopped "departed"; do
+for brief in "healthy 60" "exposed 60 1 2" stopped departed "isolated 60 9999" "stale 9999" "twin 60" "held 60 5"; do
     nas_fresh
     BRIEF=$brief NASBED="$nasbed" ITSANAS_DROPPED=1 ITSANAS_PROGRAM="$nasbed/program" \
         ITSANAS_DATA_DIR="$nasbed/data" sh "$nas" healthy
     got=$?
-    case "$brief" in stopped | departed) want=1 ;; *) want=0 ;; esac
+    case "$brief" in healthy* | exposed*) want=0 ;; *) want=1 ;; esac
     [ "$got" = "$want" ] || bad "NAS image: the health check says $got of '$brief'"
 done
 
