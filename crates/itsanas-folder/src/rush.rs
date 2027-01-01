@@ -102,9 +102,10 @@ impl Held {
         for line in text.lines() {
             let (what, of) = line.split_once(' ')?;
             match what {
+                // Under a word of its own: an older version goes on holding.
                 "since" => held.since = of.parse().ok()?,
                 "answer" if of == "apply" => held.answer = Some(Answer::Apply),
-                "answer" if of == "only-here" => held.answer = Some(Answer::OnlyHere),
+                "gone-stay" if of == "only-here" => held.answer = Some(Answer::OnlyHere),
                 "answer" => held.answer = Some(Answer::Undo),
                 "rewritten" => drop(held.rewritten.insert(of.to_owned())),
                 "gone" => drop(held.gone.insert(of.to_owned())),
@@ -121,7 +122,7 @@ impl Held {
         match self.answer {
             Some(Answer::Apply) => text.push_str("answer apply\n"),
             Some(Answer::Undo) => text.push_str("answer undo\n"),
-            Some(Answer::OnlyHere) => text.push_str("answer only-here\n"),
+            Some(Answer::OnlyHere) => text.push_str("gone-stay only-here\n"),
             None => {}
         }
         for (what, paths) in [
@@ -145,11 +146,25 @@ impl Held {
     ///
     /// If it cannot be written.
     pub fn answer(root: &Path, answer: Answer) -> std::io::Result<bool> {
+        Self::say(root, answer, answer == Answer::OnlyHere)
+    }
+
+    /// Delete the files gone, and nothing else: false, and nothing said, when
+    /// any was rewritten since the person was asked.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::answer`].
+    pub fn delete_gone(root: &Path) -> std::io::Result<bool> {
+        Self::say(root, Answer::Apply, true)
+    }
+
+    fn say(root: &Path, answer: Answer, gone_alone: bool) -> std::io::Result<bool> {
         let _alone = writing();
         let Some(mut held) = Self::read(root) else {
             return Ok(false);
         };
-        if answer == Answer::OnlyHere && held.changed() > 0 {
+        if gone_alone && held.changed() > 0 {
             return Ok(false);
         }
         held.answer = Some(answer);
@@ -401,6 +416,10 @@ impl Folder {
             }
         }
         let freeing = always::without(root, gone.iter().map(String::as_str));
+        // A name the record cannot hold is written back like those.
+        let freeing = freeing
+            .into_iter()
+            .filter(|path| !path.contains(['\n', '\r']));
         freed::add_many(root, freeing).map_err(|error| FolderError::io(root, error))?;
         for path in &gone {
             store.clear_local_state(path)?;

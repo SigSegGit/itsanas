@@ -420,6 +420,9 @@ fn red_team_files_taken_off_this_machine_alone_stay_in_the_account() {
         Held::read(&root).expect("held").answer,
         Some(Answer::OnlyHere)
     );
+    // An older version started again on this does not take it for another answer.
+    let written = std::fs::read_to_string(root.join("held-changes")).expect("read");
+    assert!(!written.contains("answer "), "{written}");
     // One more goes between the answer and the pass.
     std::fs::remove_file(node.folder.root().join(&all[50])).expect("remove");
 
@@ -473,6 +476,41 @@ fn red_team_rewritten_files_are_not_answered_as_taken_off_this_machine() {
     let pass = || node.folder.reconcile(&node.store, false).expect("pass");
     assert_eq!(pass().held_changes, 30);
     assert!(!Held::answer(node.store.root(), Answer::OnlyHere).expect("answer"));
+    // Nor are they deleted files: somebody asked about those alone.
+    assert!(!Held::delete_gone(node.store.root()).expect("answer"));
     assert_eq!(pass().held_changes, 30);
     assert!(itsanas_store::freed::list(node.store.root()).is_empty());
+}
+
+/// The folder was emptied with everything in it, the marker too: an ordinary
+/// pass takes it for a disk that is not mounted, and the command and the
+/// answer that say otherwise get past that without a delete. Sabotage: refuse
+/// them as any other pass.
+#[test]
+fn red_team_a_folder_emptied_whole_can_be_said_to_be_so_here_alone() {
+    for answered in [false, true] {
+        let node = full_folder(60);
+        let root = node.store.root().to_owned();
+        if answered {
+            std::fs::remove_dir_all(node.folder.root().join("photos")).expect("remove");
+            node.folder.reconcile(&node.store, false).expect("pass");
+            assert!(Held::answer(&root, Answer::OnlyHere).expect("answer"));
+        }
+        std::fs::remove_dir_all(node.folder.root()).expect("remove");
+        std::fs::create_dir(node.folder.root()).expect("an empty one");
+        let pass = if answered {
+            node.folder.reconcile(&node.store, false)
+        } else {
+            let refused = node.folder.reconcile(&node.store, false);
+            let refused = refused.expect_err("taken for the folder").to_string();
+            assert!(refused.contains("--only-here"), "{refused}");
+            node.folder.reconcile_only_here(&node.store)
+        };
+        let pass = pass.expect("pass");
+        assert!(pass.removed_from_store.is_empty(), "{pass:?}");
+        assert_eq!(itsanas_store::freed::list(&root).len(), 60);
+        assert_eq!(node.store.list().expect("list").len(), 60);
+        let pass = node.folder.reconcile(&node.store, false).expect("pass");
+        assert!(pass.removed_from_store.is_empty() && pass.held_deletions == 0);
+    }
 }

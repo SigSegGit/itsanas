@@ -185,16 +185,19 @@ fn choose_here(store: &Store, vault: &Vault, keeping: &Keeping) -> Result<Chosen
     left.extend(choice.leave.iter().map(|(index, _)| path(*index)));
     whole.extend(choice.keep.iter().copied().map(path));
     let fetched = choice.to_fetch(&candidates).into_iter().map(path);
+    let mut to_release: Vec<String> = choice
+        .to_release(&candidates)
+        .into_iter()
+        .map(path)
+        .chain(still_here)
+        .collect();
+    let unnamed = itsanas_store::unnamed_copies(store, vault, to_release.iter().map(|p| &**p))?;
+    to_release.retain(|path| !unnamed.contains(path));
     Ok(Chosen {
         kept: whole,
         to_fetch: fetched.chain(elsewhere).collect(),
         left,
-        to_release: choice
-            .to_release(&candidates)
-            .into_iter()
-            .map(path)
-            .chain(still_here)
-            .collect(),
+        to_release,
         too_large: choice.left_because(Left::TooLarge),
         not_room: choice.left_because(Left::NoRoom),
         filtered: choice.left_because(Left::Filtered),

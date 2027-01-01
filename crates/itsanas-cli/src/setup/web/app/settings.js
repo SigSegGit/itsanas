@@ -117,20 +117,20 @@
   }
 
   async function answerHeld(answer) {
-    const gone = !$('st-held-only').hidden;
     const asked = answer === 'only-here'
-      ? N('Keep these files in the account, on your other machines, and off this computer?')
-      : answer === 'apply' && gone ? N('Delete these files from every machine of the account?')
+      ? N('Keep these files in the account and off this computer? For each one a sealed copy stays here until your other machines have proved they hold it.')
+      : answer === 'delete-gone' ? N('Delete these files from every machine of the account?')
       : answer === 'undo' ? N('Put these files back as they were, on every machine? What they are now stays a version of each.')
       : N('Send these changes to your other machines?');
     if (!window.confirm(t(asked))) { return; }
     try {
       await api('POST', '/api/held', { answer: answer });
       $('st-said').textContent = t(answer === 'undo' ? N('The files are being put back.')
-        : answer === 'only-here' ? N('They stay in your account, and off this computer.') : N('The changes go on.'));
+        : answer === 'only-here' ? N('They stay in your account, and out of this folder.') : N('The changes go on.'));
       refreshSettings();
     } catch (e) {
       $('st-said').textContent = e.message;
+      refreshSettings();
     }
   }
 

@@ -75,6 +75,9 @@ enum Deletions {
     Apply,
     /// Somebody said so out loud, with `itsanas folder --confirm`.
     ApplyWhateverTheCount,
+    /// They were taken off this machine alone ([`Answer::OnlyHere`]): none is
+    /// a deletion.
+    OnlyHere,
 }
 
 /// How one pass goes, the same for every file of it.
@@ -148,7 +151,23 @@ impl Folder {
     /// mutates the store through a folder can forget to announce it — which is
     /// exactly the bug this call was added to fix.
     pub fn reconcile(&self, store: &Store, deep: bool) -> Result<ReconcileReport> {
-        self.reconcile_with(store, deep, Deletions::Apply)
+        let answer = Held::read(store.root()).and_then(|held| held.answer);
+        let deletions = if answer == Some(Answer::OnlyHere) {
+            Deletions::OnlyHere
+        } else {
+            Deletions::Apply
+        };
+        self.reconcile_with(store, deep, deletions)
+    }
+
+    /// The same, the files gone having been taken off this machine alone:
+    /// what `itsanas folder --only-here` runs, whether or not a pass held them.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::reconcile`].
+    pub fn reconcile_only_here(&self, store: &Store) -> Result<ReconcileReport> {
+        self.reconcile_with(store, false, Deletions::OnlyHere)
     }
 
     /// The same, applying deletions however many there are.
@@ -192,7 +211,7 @@ impl Folder {
         };
         let asked = Held::read(store.root());
         let answer = asked.as_ref().and_then(|held| held.answer);
-        if answer == Some(Answer::OnlyHere) {
+        if deletions == Deletions::OnlyHere {
             Self::only_here(store, &on_disk, &mut ledger)?;
         }
         let hold = match (deletions, answer) {

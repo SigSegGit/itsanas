@@ -755,7 +755,8 @@ That is tested end to end in
 **You emptied the synced folder to make room, or a program did.** When more than half of it goes at
 once, nothing is deleted from your account: ITSaNAS waits for your answer, in Settings or by
 command. `itsanas folder --undo` puts the files back. `itsanas folder --only-here` keeps them in the
-account, on your other machines, and off this computer; `itsanas free PATH --keep` brings one back.
+account and off this computer: a sealed copy of each stays here until your other machines have proved
+they hold it, and it says how many still wait for that. `itsanas free PATH --keep` brings one back.
 `itsanas folder --confirm` deletes them everywhere. `itsanas status` opens with the question until it
 is answered.
 

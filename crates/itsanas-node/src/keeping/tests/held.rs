@@ -58,3 +58,29 @@ fn red_team_no_leftover_copy_goes_while_the_deletes_of_its_file_wait_for_a_yes()
         assert!(folder.root().join(copy).exists(), "{copy} went");
     }
 }
+
+/// A conflict copy an older version left in no log, freed here: others may hold
+/// its content and can list none of it, so a round does not let go of it until
+/// it is settled, freed or over the limit. Sabotage: let it go like any file.
+#[test]
+fn red_team_a_copy_no_log_names_is_not_let_go_of() {
+    let master = MasterSecret::from_bytes([0xB5; 32]);
+    let (here, there) = (machine(&master, 1), machine(&master, 2));
+    let entry = there.store.write_file("a.jpg", b"theirs").expect("write");
+    here.store.write_file("a.jpg", b"mine").expect("write");
+    here.store.write_file("b.jpg", b"freed").expect("write");
+    here.store.flush_segment().expect("flush");
+    for segment in here.store.segments().expect("segments") {
+        here.vault.put_segment(&segment).expect("put");
+    }
+    let (author, sequence) = entry.authorship();
+    let copy = sibling_path("a.jpg", author, sequence);
+    let seen = here.store.version_at(&copy).expect("version");
+    here.store.adopt(&[(&copy, &seen, &entry)]).expect("adopt");
+    let paths = [copy.as_str(), "b.jpg"];
+    itsanas_store::freed::add_many(here.store.root(), paths).expect("freed");
+
+    let all = itsanas_policy::keeping::Keeping::everything();
+    let chosen = crate::keeping::choose_here(&here.store, &here.vault, &all).expect("chosen");
+    assert_eq!(chosen.to_release, ["b.jpg"]);
+}

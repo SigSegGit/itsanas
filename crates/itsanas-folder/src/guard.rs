@@ -73,10 +73,10 @@ impl Folder {
         let device = store.device_id();
         match read_marker(&self.root, device) {
             Marker::Ours => return Ok(()),
-            // Somebody typed `itsanas folder --confirm` about this directory:
-            // it is the folder, emptied or moved on purpose. The refusal names
-            // that command, so the command must get past it.
-            Marker::Missing if deletions == Deletions::ApplyWhateverTheCount => {
+            // Somebody typed `itsanas folder --confirm` or `--only-here` about
+            // this directory: it is the folder, emptied or moved on purpose. The
+            // refusal names those commands, so they must get past it.
+            Marker::Missing if deletions != Deletions::Apply => {
                 write_marker(&self.root, device);
                 return Ok(());
             }

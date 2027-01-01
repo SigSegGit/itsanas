@@ -630,26 +630,21 @@ pub(crate) fn folder(home: &Path, command: crate::cli::Command) -> Result<()> {
                 );
             }
         }
-        if let Some(answer) = answer.filter(|answer| *answer != itsanas_folder::Answer::Apply) {
-            let answered = itsanas_folder::Held::answer(node.store.root(), answer);
+        if answer == Some(itsanas_folder::Answer::OnlyHere) {
+            return emptied_here(&node, &configured);
+        }
+        if answer == Some(itsanas_folder::Answer::Undo) {
+            let answered =
+                itsanas_folder::Held::answer(node.store.root(), itsanas_folder::Answer::Undo);
             if !answered.map_err(|source| CliError::Io {
                 path: node.store.root().to_owned(),
                 source,
             })? {
-                if answer == itsanas_folder::Answer::OnlyHere {
-                    println!(
-                        "  no file gone waits for that answer; rewritten ones take `--confirm` or `--undo`."
-                    );
-                } else {
-                    println!("  no change is held: `itsanas rewind` goes back to any date.");
-                }
+                println!("  no change is held: `itsanas rewind` goes back to any date.");
                 return Ok(());
             }
             let folder = itsanas_folder::Folder::open(&configured)?;
             crate::daemon::reconciling::reconcile_once(&node, &folder, false);
-            if answer == itsanas_folder::Answer::OnlyHere {
-                println!("  they stay in the account and off this computer.");
-            }
         }
         return Ok(());
     }
@@ -657,6 +652,41 @@ pub(crate) fn folder(home: &Path, command: crate::cli::Command) -> Result<()> {
     folder_of(&node, &mut config, path)?;
     node.config = config;
     node.save_config()
+}
+
+/// `itsanas folder --only-here`: what is gone from the folder stays in the
+/// account. Says how much of it no other machine has proved it holds.
+fn emptied_here(node: &Node, configured: &Path) -> Result<()> {
+    let root = node.store.root();
+    if itsanas_folder::Held::read(root).is_some_and(|held| held.changed() > 0) {
+        return Err(CliError::Usage(
+            "files were rewritten too: answer with `--undo` or `--confirm`".to_owned(),
+        ));
+    }
+    let before = itsanas_store::freed::list(root);
+    itsanas_folder::Folder::open(configured)?.reconcile_only_here(&node.store)?;
+    let freed = itsanas_store::freed::list(root);
+    let now = itsanas_store::now_unix();
+    let (mut count, mut alone) = (0, 0);
+    for path in freed.difference(&before) {
+        count += 1;
+        let Some(entry) = node.store.stat(path)? else {
+            continue;
+        };
+        for chunk in &entry.chunks {
+            if !itsanas_store::holders::enough(&node.store.holder_evidence(chunk, now)?) {
+                alone += 1;
+                break;
+            }
+        }
+    }
+    println!("  {count} file(s) stay in the account and off this folder.");
+    if alone > 0 {
+        println!(
+            "  {alone} of them no two other machines have proved they hold yet: a sealed copy stays on this computer until they do. Keep it until then."
+        );
+    }
+    Ok(())
 }
 
 /// Say which folder is synced, or sync `path` from now on; what

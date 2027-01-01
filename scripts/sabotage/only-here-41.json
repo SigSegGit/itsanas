@@ -5,11 +5,15 @@
     "-p",
     "itsanas-folder",
     "-p",
+    "itsanas-node",
+    "-p",
     "itsanas-cli",
     "--",
     "red_team_files",
     "red_team_a_rush",
-    "red_team_rewritten"
+    "red_team_rewritten",
+    "red_team_a_folder_emptied",
+    "red_team_a_copy_no_log"
   ],
   "defences": {
     "only here: the files gone are deletes": {
@@ -25,12 +29,12 @@
     "only here: what is kept here always goes": {
       "file": "crates/itsanas-folder/src/rush.rs",
       "live": "let freeing = always::without(root, gone.iter().map(String::as_str));",
-      "dead": "let freeing = gone.iter().map(String::as_str);"
+      "dead": "let freeing: Vec<&str> = gone.iter().map(String::as_str).collect();"
     },
     "only here: an answer to files rewritten too": {
       "file": "crates/itsanas-folder/src/rush.rs",
-      "live": "if answer == Answer::OnlyHere && held.changed() > 0 {",
-      "dead": "if answer == Answer::OnlyHere && held.changed() > usize::MAX - 1 {"
+      "live": "if gone_alone && held.changed() > 0 {",
+      "dead": "if gone_alone && held.changed() > usize::MAX - 1 {"
     },
     "only here: a rush that follows goes through": {
       "file": "crates/itsanas-folder/src/lib.rs",
@@ -46,6 +50,21 @@
       "file": "crates/itsanas-cli/src/agreement.rs",
       "live": "        if found.is_confirmed() && !(waits && found.here == found.files) {",
       "dead": "        if found.is_confirmed() && !(waits && found.here > found.files) {"
+    },
+    "only here: an older version puts the files back": {
+      "file": "crates/itsanas-folder/src/rush.rs",
+      "live": "\"gone-stay only-here\\n\"",
+      "dead": "\"answer only-here\\n\""
+    },
+    "only here: a folder emptied whole is refused": {
+      "file": "crates/itsanas-folder/src/guard.rs",
+      "live": "Marker::Missing if deletions != Deletions::Apply => {",
+      "dead": "Marker::Missing if deletions == Deletions::ApplyWhateverTheCount => {"
+    },
+    "only here: a copy no log names is let go": {
+      "file": "crates/itsanas-node/src/keeping.rs",
+      "live": "    to_release.retain(|path| !unnamed.contains(path));",
+      "dead": "    to_release.retain(|path| !unnamed.contains(path) || path.is_ascii());"
     }
   }
 }
