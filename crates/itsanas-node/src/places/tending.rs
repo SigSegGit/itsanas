@@ -231,7 +231,7 @@ impl Node {
         }
         let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
         let known = self.known_tended()?;
-        let Some((row, _)) = known.get(asked).filter(|(row, _)| row.stands.allows) else {
+        let Some((row, _)) = known.get(asked) else {
             return Ok(false);
         };
         let mut wishes = self.known_wishes(now, &known)?;
@@ -256,7 +256,8 @@ impl Node {
                 pause: change.pause.or(before.pause),
             },
         };
-        // The last answer came from a clock far ahead: nobody would hold this.
+        // It lets nobody, or its last answer came from a clock far ahead:
+        // nobody would hold this.
         if !wish.holds(now, &known) {
             return Ok(false);
         }

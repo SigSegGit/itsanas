@@ -8,7 +8,8 @@
     "itsanas-cli",
     "--lib",
     "--",
-    "tend"
+    "tend",
+    "my_machines"
   ],
   "defences": {
     "tend: a machine that refuses obeys": {
@@ -45,11 +46,6 @@
       "file": "crates/itsanas-cli/src/tending.rs",
       "live": "        if longer {",
       "dead": "        if longer && now == 0 {"
-    },
-    "tend: a machine that refuses is asked": {
-      "file": "crates/itsanas-node/src/places/tending.rs",
-      "live": "known.get(asked).filter(|(row, _)| row.stands.allows)",
-      "dead": "known.get(asked)"
     },
     "tend: the daemon looks at no wish": {
       "file": "crates/itsanas-cli/src/desk/tended.rs",
